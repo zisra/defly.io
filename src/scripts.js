@@ -398,12 +398,12 @@ var iz,
   cl = {};
 function Pl(z) {
   if (cl[z]) return cl[z];
-  if (uV[z]) return (cl[z] = AV[uV[z] - 1]), cl[z];
-  if (z == HV && Qz >= 0) return (cl[z] = kV[Qz]), cl[z];
+  if (uV[z]) return ((cl[z] = AV[uV[z] - 1]), cl[z]);
+  if (z == HV && Qz >= 0) return ((cl[z] = kV[Qz]), cl[z]);
   do {
     var V = kV[Math.floor(Math.random() * kV.length)];
   } while (z != HV && cl[HV] == V);
-  return (cl[z] = V), V;
+  return ((cl[z] = V), V);
 }
 function Ll(z) {
   return AV[z - 1];
@@ -492,7 +492,7 @@ function tl() {
 }
 var jl = tl().dpcm();
 function al(z) {
-  (zz = z),
+  ((zz = z),
     1 == z
       ? document
           .getElementById("button-quality-high")
@@ -513,7 +513,7 @@ function al(z) {
           .classList.remove("unselected")
       : document
           .getElementById("button-quality-low")
-          .classList.add("unselected");
+          .classList.add("unselected"));
   try {
     "undefined" != typeof Storage && localStorage.setItem("quality", z);
   } catch (z) {}
@@ -596,9 +596,9 @@ function ol(z, V) {
   for (var z = 0; z < pl.length; z++) {
     var V = pl[z].toUpperCase(),
       l = V.charAt(0);
-    -1 !== V.indexOf(" ") && (l = " "),
+    (-1 !== V.indexOf(" ") && (l = " "),
       void 0 === Yl[l] && (Yl[l] = []),
-      Yl[l].push(V);
+      Yl[l].push(V));
   }
 })();
 var Zl = false;
@@ -663,7 +663,7 @@ function dl(z, V, l) {
       },
     });
   }
-  (L.className = "close-button"),
+  ((L.className = "close-button"),
     (L.textContent = "OK"),
     c.appendChild(L),
     document.body.appendChild(D),
@@ -674,19 +674,19 @@ function dl(z, V, l) {
       opacity: [0, 1],
     }),
     v.addEventListener("click", W),
-    L.addEventListener("click", W);
+    L.addEventListener("click", W));
 }
 function sl(z, V, l) {
   var D = document.createElement("div");
   D.className = "confirm-popup" + (V ? " " + V : "");
   var v = document.createElement("div");
-  (v.className = "popup-outer"), D.appendChild(v);
+  ((v.className = "popup-outer"), D.appendChild(v));
   var c = document.createElement("div");
-  (c.className = "wrapper"), D.appendChild(c);
+  ((c.className = "wrapper"), D.appendChild(c));
   var P = document.createElement("div");
-  (P.innerHTML = z), c.appendChild(P);
+  ((P.innerHTML = z), c.appendChild(P));
   var L = document.createElement("div");
-  (L.className = "yes-button"), (L.textContent = "YES");
+  ((L.className = "yes-button"), (L.textContent = "YES"));
   var W = document.createElement("div");
   function g(z) {
     anime({
@@ -695,11 +695,11 @@ function sl(z, V, l) {
       easing: "easeInQuad",
       opacity: [1, 0],
       complete: () => {
-        document.body.removeChild(D), "function" == typeof l && l(z);
+        (document.body.removeChild(D), "function" == typeof l && l(z));
       },
     });
   }
-  (W.className = "no-button"),
+  ((W.className = "no-button"),
     (W.textContent = "NO"),
     c.appendChild(L),
     c.appendChild(W),
@@ -711,7 +711,7 @@ function sl(z, V, l) {
       opacity: [0, 1],
     }),
     L.addEventListener("click", () => g(true)),
-    W.addEventListener("click", () => g(false));
+    W.addEventListener("click", () => g(false)));
 }
 function getWebsocketUri(z) {
   return "https:" === window.location.protocol.toLowerCase() ||
@@ -787,10 +787,10 @@ var Sl,
 function bl() {
   if (regions) {
     for (var z in regions)
-      websocketConnections[z] &&
+      (websocketConnections[z] &&
         ((websocketConnections[z].cancelled = true),
         websocketConnections[z].close()),
-        delete websocketConnections[z];
+        delete websocketConnections[z]);
     A = [];
     document.getElementById("server").innerHTML = "<option>Loading...</option>";
     $("#server").selectmenu("refresh");
@@ -1227,9 +1227,9 @@ function Gl() {
   if (_P || pV) return false;
   try {
     if (((wl = true), window.famobi))
-      window.famobi.showAd(kl),
+      (window.famobi.showAd(kl),
         "undefined" != typeof gtag &&
-          gtag("event", "ShowFamobiVideo", { event_category: "Ads" });
+          gtag("event", "ShowFamobiVideo", { event_category: "Ads" }));
     else {
       if (
         "undefined" == typeof aiptag ||
@@ -1242,16 +1242,16 @@ function Gl() {
             gtag("event", "BlockedAdInPlayVideo", { event_category: "Ads" }),
           false
         );
-      aiptag.cmd.player.push(() => {
+      (aiptag.cmd.player.push(() => {
         adplayer.startPreRoll();
       }),
         "undefined" != typeof gtag &&
           gtag("event", "ShowAdInPlayVideo", { event_category: "Ads" }),
-        (document.getElementById("defly-io_300x250").style.display = "none");
+        (document.getElementById("defly-io_300x250").style.display = "none"));
     }
     return true;
   } catch (z) {
-    return console.error(z), (wl = false), false;
+    return (console.error(z), (wl = false), false);
   }
 }
 function kl() {
@@ -1262,7 +1262,7 @@ function kl() {
     (document.getElementById("defly-io_300x250").style.display = "block"));
 }
 function Il() {
-  MainLoop.stop(),
+  (MainLoop.stop(),
     q && 1 == q.readyState && ((O = true), q.close()),
     (document.getElementById("fps").style.display = "none"),
     (h.view.style.display = "none"),
@@ -1274,7 +1274,7 @@ function Il() {
       document.title,
       window.location.pathname + window.location.search,
     ),
-    window.location.reload();
+    window.location.reload());
 }
 var Al = 0;
 function Ol(z) {
@@ -1283,7 +1283,7 @@ function Ol(z) {
 
   switch (opcode) {
     case 1:
-      console.error("received map unavailable"),
+      (console.error("received map unavailable"),
         Al++,
         (0 != hz && 1 != hz && 3 != hz) || 1 != e
           ? 1 == hz && -1 != yv
@@ -1293,7 +1293,7 @@ function Ol(z) {
             : ((O = true), q.close(), (Rl = setTimeout(Xl, 250)))
           : setTimeout(Wc, 250),
         Al >= 20 &&
-          (document.getElementById("spawn-warning").style.display = "block");
+          (document.getElementById("spawn-warning").style.display = "block"));
       break;
     case 2:
       !((z) => {
@@ -1351,7 +1351,7 @@ function Ol(z) {
         Az = z.getFloat32(25);
         QV = z.getFloat32(29);
         dV = z.getFloat32(33);
-        (84 * dV) / 128, (fV = z.getFloat32(37));
+        ((84 * dV) / 128, (fV = z.getFloat32(37)));
         TV = z.getFloat32(41);
         $V = z.getFloat32(45);
         z.getFloat32(49);
@@ -1367,7 +1367,9 @@ function Ol(z) {
           (0 == hz || 3 == hz || 4 == hz) && Pz >= 1 && (cl[1] = 5066061));
         if (z.byteLength >= 83) {
           var v = z.getUint8(82);
-          (oV = (1 & v) > 0), (FV = (2 & v) > 0), (SV = 2 != hz && (4 & v) > 0);
+          ((oV = (1 & v) > 0),
+            (FV = (2 & v) > 0),
+            (SV = 2 != hz && (4 & v) > 0));
         }
         if (z.byteLength >= 83 + Mz.length)
           for (var c = 0; c < Mz.length; c++) Mz[c] = z.getUint8(83 + c);
@@ -1383,13 +1385,13 @@ function Ol(z) {
             c++
           ) {
             var $ = z.getUint8(W + 1 + c);
-            (U += "<td>" + ll[$] + "</td>"),
+            ((U += "<td>" + ll[$] + "</td>"),
               (f +=
                 '<td><div class="icon" onclick="defly.selectSuperpower(' +
                 $ +
                 ');"><img src="img/sp' +
                 $ +
-                '.png"></div></td>');
+                '.png"></div></td>'));
           }
           if (
             ((U += "</tr>"),
@@ -1402,23 +1404,23 @@ function Ol(z) {
             z.byteLength >= W + 1)
           )
             for (var s = z.getUint8(W), c = 0; c < s; c++)
-              (Dl[c] = z.getFloat32(W + 1 + 8 * c + 0)),
-                (vl[c] = z.getFloat32(W + 1 + 8 * c + 4));
+              ((Dl[c] = z.getFloat32(W + 1 + 8 * c + 0)),
+                (vl[c] = z.getFloat32(W + 1 + 8 * c + 4)));
         }
-        jD(),
+        (jD(),
           0 == hz || 1 == hz || 2 == hz || 4 == hz
             ? ((E = new zP(Oz, ez, 2)), (_ = new zP(Oz, ez, 2)))
             : 3 == hz &&
               ((E = new zP(Oz, ez, 2)),
               (_ = new zP(Oz, ez, 2)),
-              (i = new zP(Oz, ez, 2)));
+              (i = new zP(Oz, ez, 2))));
         4 != hz && (nz[HV] = m);
-        (Tz[HV] = $z), gD(HV);
+        ((Tz[HV] = $z), gD(HV));
         var J = cl[HV],
           x = {};
         for (var R in cl) R != HV && cl[R] == J && (x[R] = true);
         for (var R in x) delete cl[R];
-        (XV[HV].x = l),
+        ((XV[HV].x = l),
           (XV[HV].y = D),
           (iz = new PIXI.Sprite(F["wall-line"])).anchor.set(0.5),
           (iz.height = dV),
@@ -1445,7 +1447,7 @@ function Ol(z) {
               .getElementById(
                 `respawn-promo${2 == hz ? "-gm2" : 4 == hz ? "-gm4" : ""}`,
               )
-              .appendChild(y));
+              .appendChild(y)));
         if (2 == hz && !_P) {
           var y = document.getElementById("defly-io_728x90");
           y &&
@@ -1470,7 +1472,7 @@ function Ol(z) {
           }
           document.getElementById("score-bars").innerHTML = b;
         }
-        (document.getElementById("play-button").style.display = "block"),
+        ((document.getElementById("play-button").style.display = "block"),
           (document.getElementById("play-spinner").style.display = "none"),
           (document.getElementById("respawn-button").style.display =
             "inline-block"),
@@ -1481,13 +1483,13 @@ function Ol(z) {
           (document.getElementById("upgrade-block").style.display = "none"),
           document.getElementById("choose-team-popup") &&
             (document.getElementById("choose-team-popup").style.display =
-              "none");
+              "none"));
         2 != hz &&
           (document.getElementById("xp-block").style.display = "block");
         if (4 == hz) {
           var r = document.getElementById("xp-block");
-          (r.getElementsByClassName("score-bar")[0].style.display = "none"),
-            (document.getElementById("xp-bar").style.display = "none");
+          ((r.getElementsByClassName("score-bar")[0].style.display = "none"),
+            (document.getElementById("xp-bar").style.display = "none"));
         }
         if (
           ((document.getElementById("level-value").innerHTML = 0),
@@ -1502,20 +1504,20 @@ function Ol(z) {
           Oz > ez)
         ) {
           var M = Math.ceil((96 / Oz) * ez);
-          (d.width = 96), (d.height = M);
+          ((d.width = 96), (d.height = M));
         } else if (ez > Oz) {
           var u = Math.ceil((96 / ez) * Oz);
-          (document.getElementById("minimap").style.width = u + "px"),
+          ((document.getElementById("minimap").style.width = u + "px"),
             (d.width = u),
-            (d.height = 96);
-        } else (d.width = 96), (d.height = 96);
+            (d.height = 96));
+        } else ((d.width = 96), (d.height = 96));
         if (
           ((document.getElementById("minimap").style.width = d.width + "px"),
           (document.getElementById("minimap").style.height = d.height + "px"),
           2 == hz)
         ) {
           var G = document.getElementById("minimap-target-positions");
-          G ||
+          (G ||
             ((G = document.createElement("div")).setAttribute(
               "id",
               "minimap-target-positions",
@@ -1526,16 +1528,16 @@ function Ol(z) {
                 G,
                 document.getElementById("minimap-team-positions"),
               )),
-            (G.innerHTML = "");
+            (G.innerHTML = ""));
         }
         1 == iV
           ? (document.getElementById("minimap").style.clipPath =
               "polygon(0 50%, 25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%)")
           : 2 == iV &&
             (document.getElementById("minimap").style.borderRadius = "50%");
-        nv(),
+        (nv(),
           4 != hz &&
-            (document.getElementById("minimap").style.display = "block");
+            (document.getElementById("minimap").style.display = "block"));
         Fl &&
           ((document.getElementById("minimap").style.right = "unset"),
           (document.getElementById("minimap").style.left = "4px"),
@@ -1550,10 +1552,10 @@ function Ol(z) {
           document.getElementById("skill-plus-" + c).style.display = "block";
         document.getElementById("map-vote") &&
           (document.getElementById("map-vote").style.display = "none");
-        (() => {
+        ((() => {
           P = new Date().getTime();
           var z = new Uint8Array(1);
-          z.set([99], 0), q.send(z);
+          (z.set([99], 0), q.send(z));
         })(),
           (1 != hz && 2 != hz) ||
             Fl ||
@@ -1570,22 +1572,22 @@ function Ol(z) {
                     "] to show your teammates positions"
                   : ""),
               PV ? "info-dark" : "info",
-            );
+            ));
         if (2 != hz || mc) {
           if (!L && 3 == hz) {
             var I = document.getElementById("choose-superpower"),
               A = I.getElementsByTagName("td");
-            (A[3].innerHTML = "Grenade"),
+            ((A[3].innerHTML = "Grenade"),
               (A[9].innerHTML =
-                '<div class="icon" onclick="defly.selectSuperpower(6);"><img src="img/sp6.png"></div>');
+                '<div class="icon" onclick="defly.selectSuperpower(6);"><img src="img/sp6.png"></div>'));
           }
         } else document.getElementById("buy-screen").style.display = "block";
-        CD(),
+        (CD(),
           (oD = new Date().getTime()),
           mc &&
             ((XV[HV].visible = iz.visible = wz.visible = false),
             (n = XV[HV].position),
-            clearTimeout(Sv));
+            clearTimeout(Sv)));
         BV ||
           (window.location.hash = "#" + hz + "-" + k.replace(".defly.io", ""));
         !pV ||
@@ -1631,7 +1633,7 @@ function Ol(z) {
                   }))
                 : (O.innerText = Math.ceil((5e3 - l) / 1e3));
             }, 100);
-          } else (n = XV[HV].position), (XV[HV].visible = false);
+          } else ((n = XV[HV].position), (XV[HV].visible = false));
       })(view);
       break;
     case 3:
@@ -1643,11 +1645,11 @@ function Ol(z) {
         var V = z.getInt32(1);
         if (lz - (Vz = V) >= 4) {
           var l = Math.max(1, Math.ceil((lz - Vz) / 10));
-          0, (lz -= Math.max(1, Math.ceil((lz - Vz) / 10))), uv(-l);
+          (0, (lz -= Math.max(1, Math.ceil((lz - Vz) / 10))), uv(-l));
         }
         if (Vz - lz >= 4) {
           var l = Math.max(1, Math.ceil((Vz - lz) / 10));
-          0, (lz += l), uv(l);
+          (0, (lz += l), uv(l));
         }
         if (Vz > lz) return void Dz.push({ turn: Vz, dv: z });
         if ((YD(z), lz - Vz > 0))
@@ -1670,7 +1672,7 @@ function Ol(z) {
           ),
           l.setAttribute("id", "user-error"),
           window.document.body.appendChild(l));
-        (l.innerHTML = fD[V - 1]),
+        ((l.innerHTML = fD[V - 1]),
           (l.style.opacity = 1),
           clearTimeout(ZD),
           clearInterval(FD),
@@ -1682,7 +1684,7 @@ function Ol(z) {
                 ? (clearInterval(FD), window.document.body.removeChild(l))
                 : (l.style.opacity = 1 - V / 500);
             }, 20);
-          }, 1e3));
+          }, 1e3)));
       })(view);
       break;
     case 6:
@@ -1703,7 +1705,7 @@ function Ol(z) {
           else {
             var U = Wv(P, g, q),
               t = new PIXI.Sprite(F[U]);
-            (t.x = L),
+            ((t.x = L),
               (t.y = W),
               (t.width = 2 * V),
               (t.height = 2 * V),
@@ -1735,7 +1737,7 @@ function Ol(z) {
                   (t.healthBar.width * t.hp) / t.maxHP)),
               m > 0 && Lv(t, m),
               (0 != hz && 3 != hz) || P != HV || (jP = true),
-              E && (E.add(t, t.position), 3 == hz && av(t));
+              E && (E.add(t, t.position), 3 == hz && av(t)));
           }
         }
       })(view);
@@ -1763,7 +1765,7 @@ function Ol(z) {
             0;
           else {
             var h = VD(q, m);
-            (h.lineId = v),
+            ((h.lineId = v),
               (h.owner = c),
               (h.tint = 1 == hz || 2 == hz ? Ll(c) : Pl(c)),
               tV && 15642415 == q.tint && (h.tint = 15642415),
@@ -1782,7 +1784,7 @@ function Ol(z) {
                     duration: 250,
                     easing: "linear",
                   }))
-                : 3 == hz && q.isCaptured && (h.alpha = 0.6);
+                : 3 == hz && q.isCaptured && (h.alpha = 0.6));
           }
         }
       })(view);
@@ -1831,7 +1833,7 @@ function Ol(z) {
           g < c;
           g++
         ) {
-          (P[g] = { id: z.getInt32(L), points: z.getInt32(L + 4) }), (L += 8);
+          ((P[g] = { id: z.getInt32(L), points: z.getInt32(L + 4) }), (L += 8));
           var q = l == g;
           if (!Fl || g < 5) {
             var m = 1 == hz || 2 == hz ? Ll(uV[P[g].id]) : Pl(P[g].id);
@@ -1848,7 +1850,7 @@ function Ol(z) {
           !mc)
         ) {
           var h = (100 * v) / tD;
-          1 != hz &&
+          (1 != hz &&
             ((document.getElementById("map-control-value").innerHTML = rv(
               h > 99.9 ? 100 : h,
             )),
@@ -1860,7 +1862,7 @@ function Ol(z) {
               h >= 80 &&
               !vv &&
               showAlert("You reached 80%, now kill everyone to win!", 2e4),
-            (Mv = h);
+            (Mv = h));
         }
         4 != hz &&
           (document.getElementById("leaderboard-block").style.display =
@@ -1870,7 +1872,7 @@ function Ol(z) {
     case 12:
       !((z) => {
         var V = z.getInt32(1);
-        if (0 == V) (Nc = null), (iz.visible = false);
+        if (0 == V) ((Nc = null), (iz.visible = false));
         else {
           var l = RV[V];
           Nc = l;
@@ -1895,7 +1897,7 @@ function Ol(z) {
             else var m = "shoot";
           else var m = "shoot-enemy";
           var q = new PIXI.Sprite(F[m]);
-          (q.width = 2 * Az * (qV ? 1.1 : 1)),
+          ((q.width = 2 * Az * (qV ? 1.1 : 1)),
             (q.height = 2 * Az * (qV ? 1.1 : 1)),
             q.anchor.set(0.5),
             (q.owner = D),
@@ -1906,19 +1908,19 @@ function Ol(z) {
             )),
             o.addChild(q),
             (q.shootId = l),
-            (Uz[l] = q);
+            (Uz[l] = q));
         }
-        (q.x = c),
+        ((q.x = c),
           (q.y = P),
           (q.sx = L),
           (q.sy = W),
-          (hV || UV) && (q.rotation = Math.atan2(W, L));
-        (q.initialTurn = V),
+          (hV || UV) && (q.rotation = Math.atan2(W, L)));
+        ((q.initialTurn = V),
           (q.initialX = c),
           (q.initialY = P),
-          (q.lifetime = g);
+          (q.lifetime = g));
         var h = lz - V;
-        Ev(q, h), 0;
+        (Ev(q, h), 0);
       })(view);
       break;
     case 14:
@@ -1926,7 +1928,7 @@ function Ol(z) {
         var V = z.getInt32(1);
         if (Uz[V]) {
           var l = Uz[V];
-          delete Uz[V], o.removeChild(l);
+          (delete Uz[V], o.removeChild(l));
         }
       })(view);
       break;
@@ -1952,18 +1954,18 @@ function Ol(z) {
       !((z) => {
         var V = T;
         T = z.getUint8(1);
-        (Q = z.getFloat32(2)), (jz = z.getUint8(6));
+        ((Q = z.getFloat32(2)), (jz = z.getUint8(6)));
         for (var l = 0, D = 0; D < Bz.length; D++)
-          (Bz[D] = z.getUint8(7 + D)),
+          ((Bz[D] = z.getUint8(7 + D)),
             (l += Bz[D]),
             (document.getElementById("skill-bar-" + D).innerHTML =
               wv('<span class="full"></span>', Bz[D]) +
               wv("<span></span>", Mz[D] - Bz[D])),
             (document.getElementById("skill-plus-" + D).style.display =
-              0 == jz || Bz[D] >= Mz[D] ? "none" : "block");
-        (() => {
+              0 == jz || Bz[D] >= Mz[D] ? "none" : "block"));
+        ((() => {
           for (let z = 0; z < Bz.length; z++)
-            Bz[z] != Cz[z] && az.push(z), (Cz[z] = Bz[z]);
+            (Bz[z] != Cz[z] && az.push(z), (Cz[z] = Bz[z]));
         })(),
           jz > 0
             ? ((document.getElementById("upgrade-points").innerHTML = jz),
@@ -1982,7 +1984,7 @@ function Ol(z) {
                       "none"));
                 },
               }))
-            : (document.getElementById("upgrade-points").innerHTML = jz);
+            : (document.getElementById("upgrade-points").innerHTML = jz));
         jz > 0 &&
           0 == l &&
           (() => {
@@ -1991,9 +1993,9 @@ function Ol(z) {
                 .getElementById("upgrade-block")
                 .classList.add("ask-redo");
               for (var z = [], V = 0; V < Bz.length; V++)
-                (document.getElementById("skill-plus-" + V).style.display =
+                ((document.getElementById("skill-plus-" + V).style.display =
                   "none"),
-                  (z[V] = 0);
+                  (z[V] = 0));
               for (
                 var l = 0, V = 0;
                 V < az.length &&
@@ -2010,13 +2012,13 @@ function Ol(z) {
           c = true,
           P = 1e3 / (T - V + 1),
           L = () => {
-            !c &&
+            (!c &&
               V < T &&
               ((document.getElementById("xp-value").style.width = "0%"),
               V++,
               (document.getElementById("level-value").innerHTML = V),
               (v = V == T ? Q : 1)),
-              (c = false);
+              (c = false));
             var z = {
               targets: "#xp-value",
               width: [
@@ -2026,7 +2028,7 @@ function Ol(z) {
               easing: "linear",
               duration: P,
             };
-            V < T && (z.complete = L), anime(z);
+            (V < T && (z.complete = L), anime(z));
           };
         L();
         T > V && T >= 32
@@ -2045,18 +2047,18 @@ function Ol(z) {
         0;
         if (Uz[l]) {
           var D = Uz[l];
-          delete Uz[l], o.removeChild(D);
+          (delete Uz[l], o.removeChild(D));
         }
         if (RV[V]) {
           var v = RV[V];
-          v.healthBar ||
+          (v.healthBar ||
             3 == hz ||
             ((v.healthBar = Zv(v)), p.addChild(v.healthBar)),
             (v.hp -= 1),
             3 == hz
               ? (v.texture = F["dot" + v.hp + "-" + v.maxHP])
               : (v.healthBar.outer.width =
-                  (v.healthBar.width * v.hp) / v.maxHP);
+                  (v.healthBar.width * v.hp) / v.maxHP));
         }
       })(view);
       break;
@@ -2069,16 +2071,17 @@ function Ol(z) {
           if (z.byteLength >= 10) {
             l.maxHP = z.getUint8(5);
             var D = z.getFloat32(6);
-            l.shield || Lv(l, D),
+            (l.shield || Lv(l, D),
               (l.shield.appearPercent = D),
               (l.shield.lastAppearTurn = -1e3),
               (l.shield.state = 0),
-              (l.shield.alpha = 0);
+              (l.shield.alpha = 0));
           }
-          (l.hp = l.maxHP),
+          ((l.hp = l.maxHP),
             3 == hz
               ? (l.texture = F["dot" + l.hp + "-" + l.maxHP])
-              : l.healthBar && (p.removeChild(l.healthBar), delete l.healthBar);
+              : l.healthBar &&
+                (p.removeChild(l.healthBar), delete l.healthBar));
         }
       })(view);
       break;
@@ -2089,7 +2092,7 @@ function Ol(z) {
       !((z) => {
         Zz = z.getFloat32(1);
         var V = Fz;
-        (Fz = 1 == z.getUint8(5)),
+        ((Fz = 1 == z.getUint8(5)),
           Ov(),
           !V &&
             Fz &&
@@ -2100,13 +2103,13 @@ function Ol(z) {
               width: ["100%", "0%"],
               easing: "linear",
               duration: 1e3 * Dl[oz],
-            });
+            }));
       })(view);
       break;
     case 25: {
       var D = view.getInt32(1),
         v = view.getInt32(5);
-      cl[v] || Pl(v), (cl[D] = cl[v]), v == HV && (rV = D);
+      (cl[v] || Pl(v), (cl[D] = cl[v]), v == HV && (rV = D));
       break;
     }
     case 26:
@@ -2117,11 +2120,11 @@ function Ol(z) {
           v = z.getFloat32(13),
           c = z.getFloat32(17),
           P = new PIXI.Sprite(F.flashbang);
-        P.anchor.set(0.5),
+        (P.anchor.set(0.5),
           P.position.set(l, D),
           (P.width = 0.75 * kz),
           (P.height = 0.75 * kz),
-          o.addChild(P);
+          o.addChild(P));
         var L = 0;
         V == HV
           ? (L = 0.5)
@@ -2136,13 +2139,13 @@ function Ol(z) {
           rotation: 2 * Math.PI,
           easing: "easeOutCubic",
           complete: ((z) => () => {
-            o.removeChild(z),
+            (o.removeChild(z),
               anime({
                 targets: U,
                 alpha: [L, 1],
                 easing: "easeInQuint",
                 duration: 5e3,
-              });
+              }));
           })(P),
         });
       })(view);
@@ -2155,7 +2158,7 @@ function Ol(z) {
           D = z.getFloat32(13),
           v = z.getFloat32(17),
           c = new PIXI.Sprite(F.emp);
-        c.anchor.set(0.5),
+        (c.anchor.set(0.5),
           c.position.set(V, l),
           (c.width = 0.75 * kz),
           (c.height = 0.75 * kz),
@@ -2169,10 +2172,10 @@ function Ol(z) {
             easing: "easeOutCubic",
             complete: ((z) => () => {
               setTimeout(() => {
-                o.removeChild(z), $v(z.x, z.y, 6);
+                (o.removeChild(z), $v(z.x, z.y, 6));
               }, 1400);
             })(c),
-          });
+          }));
       })(view);
       break;
     case 53:
@@ -2183,7 +2186,7 @@ function Ol(z) {
           v = z.getFloat32(13),
           c = z.getFloat32(17),
           P = new PIXI.Sprite(F.grenade);
-        (P.tint = Pl(V)),
+        ((P.tint = Pl(V)),
           P.anchor.set(0.5),
           P.position.set(l, D),
           (P.width = kz),
@@ -2198,10 +2201,10 @@ function Ol(z) {
             easing: "easeOutCubic",
             complete: ((z) => () => {
               setTimeout(() => {
-                o.removeChild(z), $v(z.x, z.y, 6);
+                (o.removeChild(z), $v(z.x, z.y, 6));
               }, 1400);
             })(P),
-          });
+          }));
       })(view);
       break;
     case 27:
@@ -2210,19 +2213,19 @@ function Ol(z) {
           l = z.getFloat32(5),
           D = z.getFloat32(9),
           v = new PIXI.Sprite(F.portal1);
-        (v.width = 2 * kz),
+        ((v.width = 2 * kz),
           (v.height = 2 * kz),
           v.anchor.set(0.5),
           XV[V]
             ? v.position.set(XV[V].position.x, XV[V].position.y)
-            : v.position.set(-1e4, -1e4);
+            : v.position.set(-1e4, -1e4));
         Z.addChildAt(v, 0);
         var c = new PIXI.Sprite(F.portal2);
-        (c.width = 2 * kz),
+        ((c.width = 2 * kz),
           (c.height = 2 * kz),
           c.anchor.set(0.5),
           c.position.set(l, D),
-          Z.addChildAt(c, 1);
+          Z.addChildAt(c, 1));
         var P = XV[V] ? XV[V].scale.x : 1,
           L = XV[V] ? XV[V].scale.y : 1;
         anime({
@@ -2232,7 +2235,7 @@ function Ol(z) {
           easing: "easeInCubic",
           duration: 500 * Dl[5],
           complete: ((z, v) => () => {
-            Z.removeChild(z),
+            (Z.removeChild(z),
               XV[V]
                 ? (XV[V] && XV[V].position.set(l, D),
                   anime({
@@ -2242,17 +2245,17 @@ function Ol(z) {
                     easing: "easeOutCubic",
                     duration: 500 * Dl[5],
                     complete: ((z) => () => {
-                      Z.removeChild(z), XV[V] && XV[V].scale.set(1, 1);
+                      (Z.removeChild(z), XV[V] && XV[V].scale.set(1, 1));
                     })(v),
                   }))
-                : Z.removeChild(v);
+                : Z.removeChild(v));
           })(v, c),
         });
       })(view);
       break;
     case 28:
       !((z) => {
-        (Kz = z.getInt32(1)),
+        ((Kz = z.getInt32(1)),
           2 != hz || n
             ? 4 == hz &&
               0 != Kz &&
@@ -2272,14 +2275,14 @@ function Ol(z) {
               (document.getElementById("buy-screen").style.display = "none"),
               showAlert("You are spectating until end of round", 1e4),
               (Gv = setTimeout(() => {
-                2 == JV &&
+                (2 == JV &&
                   showAlert(
                     (Fl ? "Tap" : "Click") +
                       " anywhere to spectate next teammate",
                     1e4,
                   ),
-                  (Gv = null);
-              }, 1e4)));
+                  (Gv = null));
+              }, 1e4))));
         pV &&
           hD &&
           mc &&
@@ -2301,8 +2304,9 @@ function Ol(z) {
         z.byteLength >= 6 + 2 * l.length + 4 + 4 + 1 &&
           ((c = z.getUint8(6 + 2 * l.length + 4 + 4)), (fz[V] = c));
         0;
-        (nz[V] = ol(l, " ").substring(0, 12)),
-          (V != HV || "?skin-editor" !== window.location.search) && (Tz[V] = D);
+        ((nz[V] = ol(l, " ").substring(0, 12)),
+          (V != HV || "?skin-editor" !== window.location.search) &&
+            (Tz[V] = D));
         XV[V] && (XV[V].usernameText.text = nz[V]);
         -1 != v && ((uV[V] = v), V == HV && (MV = v));
         2 == hz &&
@@ -2332,10 +2336,10 @@ function Ol(z) {
           var g = z.getUint8(L),
             q = z.getUint8(L + 1),
             m = z.getUint8(L + 2);
-          W.push({ y: g, x1: q, x2: m }), (L += 3);
+          (W.push({ y: g, x1: q, x2: m }), (L += 3));
         }
         0 != V || mc || x.data.set(J.data);
-        ((z, V, l, D, v, c) => {
+        (((z, V, l, D, v, c) => {
           for (var P = 0; P < z.length; P++)
             for (var L = z[P].x1; L <= z[P].x2; L++) {
               var W = 4 * (z[P].y * J.width + L);
@@ -2350,16 +2354,16 @@ function Ol(z) {
                 (J.data[W + 3] = v));
             }
         })(W, D, v, c, P, FV),
-          kv && clearTimeout(kv);
+          kv && clearTimeout(kv));
         kv = setTimeout(() => {
           if (
             (s.putImageData(J, 0, 0), Iv && clearInterval(Iv), 0 == V && !mc)
           ) {
             var z = 0;
             Iv = setInterval(() => {
-              z++,
+              (z++,
                 s.putImageData(z % 2 == 0 ? J : x, 0, 0),
-                z >= 10 && clearInterval(Iv);
+                z >= 10 && clearInterval(Iv));
             }, 250);
           }
         }, 100);
@@ -2388,7 +2392,7 @@ function Ol(z) {
             : '<span style="text-decoration: line-through;">' +
               Math.floor(D) +
               "</span> 0";
-        (document.getElementById(
+        ((document.getElementById(
           "respawn-panel-earnings" + (2 == hz ? "-gm2" : ""),
         ).style.display = "table-cell"),
           Zl &&
@@ -2399,15 +2403,15 @@ function Ol(z) {
               '<img style="cursor: pointer;" onclick="defly.showMyAccount();" src="img/premium-inc.png">'),
             (document.getElementById(
               "respawn-promo" + (2 == hz ? "-gm2" : ""),
-            ).style.backgroundColor = "transparent"));
+            ).style.backgroundColor = "transparent")));
         if (!_P && (sz || Jz) && !Zl && qz > 5) {
           var c = Math.random() < 0.5;
-          (document.getElementById(
+          ((document.getElementById(
             "respawn-feedback" + (2 == hz ? "-gm2" : ""),
           ).style.display = c ? "none" : "block"),
             (document.getElementById(
               "respawn-get-premium" + (2 == hz ? "-gm2" : ""),
-            ).style.display = c ? "block" : "none");
+            ).style.display = c ? "block" : "none"));
         }
       })(view);
       break;
@@ -2433,20 +2437,20 @@ function Ol(z) {
           D += 10;
           for (var q = [], m = 0; m < g; m++) {
             var h = z.getInt32(D);
-            (D += 4), q.push(h);
+            ((D += 4), q.push(h));
           }
           v[P] = { mapPercent: L, members: q, available: W };
         }
         var U = '<tr class="team-name">';
         for (var t in v) {
           var j = AV[t - 1];
-          16252714 == j && (j = 13817893),
+          (16252714 == j && (j = 13817893),
             (U +=
               "<td" +
               (V ? ' style="background-color: ' + HP(j) + ';"' : "") +
               ">" +
               colorNamesNew[t - 1] +
-              "</td>");
+              "</td>"));
         }
         if (1 == hz)
           for (var t in ((U += '</tr><tr class="map-percent">'), v)) {
@@ -2455,8 +2459,8 @@ function Ol(z) {
           }
         if (!V)
           for (var t in ((U += '</tr><tr class="player-count">'), v))
-            v[t].members || console.error(v, t, v[t]),
-              (U += "<td>" + v[t].members.length + "/" + l + " players</td>");
+            (v[t].members || console.error(v, t, v[t]),
+              (U += "<td>" + v[t].members.length + "/" + l + " players</td>"));
         for (var t in ((U += '</tr><tr class="player-names">'), v)) {
           var a = v[t];
           if (((U += "<td>"), pV && V && a.members.length > 6)) {
@@ -2473,14 +2477,14 @@ function Ol(z) {
           for (var c = 0; c < Math.min(a.members.length, 6); c++) {
             var Y = a.members[c],
               o = nz[Y] ? nz[Y] : "Unknown";
-            c > 0 && (U += "<br />"), (U += Cl(o));
+            (c > 0 && (U += "<br />"), (U += Cl(o)));
           }
-          a.members.length > 6 && (U += "<br />..."), (U += "</td>");
+          (a.members.length > 6 && (U += "<br />..."), (U += "</td>"));
         }
         if (((U += "</tr><tr>"), !V)) {
           for (var t in ((U += '<tr id="team-choice-buttons">'), v)) {
             var j = AV[t - 1];
-            16252714 == j && (j = 13817893),
+            (16252714 == j && (j = 13817893),
               v[t].available
                 ? (U +=
                     '<td><button class="button" style="background-color: ' +
@@ -2491,17 +2495,17 @@ function Ol(z) {
                 : (U +=
                     '<td><button class="button disabled" style="background-color: ' +
                     HP(j) +
-                    '">Unavailable</button></td>');
+                    '">Unavailable</button></td>'));
           }
           U += "</tr>";
         }
         if (V) {
           var Z = document.createElement("table");
-          Z.setAttribute("id", "admin-player-list"),
+          (Z.setAttribute("id", "admin-player-list"),
             (Z.innerHTML = U),
-            document.body.appendChild(Z);
+            document.body.appendChild(Z));
         } else
-          (document.getElementById("team-choice-table").innerHTML = U),
+          ((document.getElementById("team-choice-table").innerHTML = U),
             (document.getElementById("team-choice-loading").style.display =
               "none"),
             (document.getElementById("choose-team-popup").style.display =
@@ -2509,19 +2513,19 @@ function Ol(z) {
             clearTimeout(Sv),
             (Sv = setTimeout(Xv, CV ? 1e3 : 1e4)),
             document.getElementById("youtube-live") &&
-              (document.getElementById("youtube-live").style.display = "none");
+              (document.getElementById("youtube-live").style.display = "none"));
         pV &&
           !hD &&
           ((hD = setInterval(() => {
             hc(5);
           }, 6e4)),
           (UD = setInterval(() => {
-            hc(8),
+            (hc(8),
               setTimeout(() => {
                 document.body.removeChild(
                   document.getElementById("admin-player-list"),
                 );
-              }, 1e4);
+              }, 1e4));
           }, 6e4)));
       })(view);
       break;
@@ -2537,7 +2541,7 @@ function Ol(z) {
           l = Pz >= 1 ? 2 : 1;
         for (; V + 4 <= z.byteLength; ) {
           var D = z.getFloat32(V);
-          1 != hz ||
+          (1 != hz ||
             l != MV ||
             mc ||
             ((document.getElementById("map-control-value").innerHTML = rv(
@@ -2545,11 +2549,11 @@ function Ol(z) {
             )),
             (document.getElementById("map-control-bar-value").style.width =
               D + "%")),
-            (V += 4);
+            (V += 4));
           var v = document.getElementById(
             "map-control-bar-team-" + (l - (Pz >= 1 ? 0 : 1)),
           );
-          v && (v.style.width = D + "%"), l++;
+          (v && (v.style.width = D + "%"), l++);
         }
       })(view);
       break;
@@ -2570,7 +2574,7 @@ function Ol(z) {
           var V = z.getInt32(1),
             l = z.getInt32(5),
             D = z.byteLength >= 10 && 1 == z.getUint8(9);
-          (document.getElementById("gm-1v1-result-title").innerHTML = D
+          ((document.getElementById("gm-1v1-result-title").innerHTML = D
             ? "Match cancelled (opponent disconnected)"
             : 0 == V
               ? "No winner, rematch?"
@@ -2584,16 +2588,16 @@ function Ol(z) {
                 : 0),
             (document.getElementById(
               "respawn-total-earned-coins-gm4",
-            ).innerHTML = 10 * Rz);
+            ).innerHTML = 10 * Rz));
         } else {
           document.getElementById("game-won") &&
             document.body.removeChild(document.getElementById("game-won"));
           var v = Math.round((1 * z.getInt32(1)) / 60),
             c = document.createElement("div");
-          c.setAttribute("id", "game-won"),
+          (c.setAttribute("id", "game-won"),
             PV && (c.style.color = "white"),
             document.body.appendChild(c),
-            (vv = true);
+            (vv = true));
           var P = c;
           if (!n) {
             P = document.createElement("div");
@@ -2607,7 +2611,7 @@ function Ol(z) {
             var h = Math.floor(m / 60),
               U = Math.floor(m % 60),
               t = (h > 0 ? h + " min. " : "") + U + " s";
-            (W.innerHTML =
+            ((W.innerHTML =
               '<tr><td class="stat">Score:</td><td class="value" >' +
               g +
               '</td></tr><tr><td class="stat">Map controlled:</td><td class="value">' +
@@ -2624,12 +2628,12 @@ function Ol(z) {
                   '</span> <img src="img/coin.png"></td></tr>'),
               c.appendChild(P),
               L.appendChild(W),
-              c.appendChild(L);
+              c.appendChild(L));
             var j = document.createElement("div");
             j.className = "buttons";
             var a = document.createElement("button"),
               B = document.createElement("button");
-            a.setAttribute("type", "button"),
+            (a.setAttribute("type", "button"),
               B.setAttribute("type", "button"),
               (a.className = "back button"),
               (B.className = "button homepage"),
@@ -2639,11 +2643,11 @@ function Ol(z) {
               j.appendChild(B),
               c.appendChild(j),
               a.addEventListener("click", () => {
-                (L.style.display = "none"), (j.style.display = "none");
+                ((L.style.display = "none"), (j.style.display = "none"));
               }),
-              B.addEventListener("click", Il);
+              B.addEventListener("click", Il));
           }
-          anime({
+          (anime({
             targets: c,
             delay: 1e3,
             opacity: [0, 1],
@@ -2651,19 +2655,19 @@ function Ol(z) {
             duration: 500,
           }),
             setInterval(() => {
-              v--,
+              (v--,
                 (P.innerHTML =
                   (n
                     ? "Game has been won!"
                     : "Congratulations, You won the game !") +
                   '<div class="sub"> (server will restart in ' +
                   v +
-                  " seconds...)</div>");
+                  " seconds...)</div>"));
             }, 1e3),
             n ||
               (!(() => {
                 eD = new PIXI.Container();
-                window.innerWidth, window.innerHeight;
+                (window.innerWidth, window.innerHeight);
                 for (
                   var z = 0.05 * window.innerWidth,
                     V = 0.12 * window.innerWidth,
@@ -2678,20 +2682,20 @@ function Ol(z) {
                     L =
                       (window.innerHeight / 40) *
                       ((m = 1.33), (q = 0.66) + Math.random() * (m - q));
-                  (P.size = L),
+                  ((P.size = L),
                     (P.width = L),
                     (P.height = L / 2),
                     (P.x =
                       c < 150
                         ? 0.25 * window.innerWidth
                         : 0.75 * window.innerWidth),
-                    (P.y = window.innerHeight);
+                    (P.y = window.innerHeight));
                   var W =
                       Math.random() * (v - D) +
                       D +
                       (c < 150 ? 0 : (0 * -Math.PI) / 2),
                     g = Math.random() * (V - z) + z;
-                  (P.sx = Math.cos(W) * g),
+                  ((P.sx = Math.cos(W) * g),
                     (P.sy = Math.sin(W) * g),
                     (P.tint =
                       (Dv(30, 255) << 16) + (Dv(30, 230) << 8) + Dv(30, 230)),
@@ -2701,14 +2705,14 @@ function Ol(z) {
                     (P.tiltAngleIncremental = 0.07 * Math.random() + 0.05),
                     (P.tiltAngle = 0),
                     P.anchor.set(0.5),
-                    eD.addChild(P);
+                    eD.addChild(P));
                 }
                 var q, m;
-                clearInterval(ND),
+                (clearInterval(ND),
                   (ND = setInterval(() => {
                     for (var z = 0; z < eD.children.length; z++) {
                       var V = eD.children[z];
-                      (V.x += V.sx),
+                      ((V.x += V.sx),
                         (V.y += V.sy),
                         (V.sx *= 0.9),
                         (V.sy *= 0.9),
@@ -2721,13 +2725,13 @@ function Ol(z) {
                           (0.8 * Math.abs(Math.sin(V.tiltAngle)) + 0.2)),
                         (V.height =
                           (V.size / 2) *
-                          (0.8 * Math.abs(Math.cos(V.tiltAngle)) + 0.2));
+                          (0.8 * Math.abs(Math.cos(V.tiltAngle)) + 0.2)));
                     }
-                  }, 20));
+                  }, 20)));
               })(),
               setTimeout(() => {
-                clearInterval(ND), (eD = null);
-              }, 1e4));
+                (clearInterval(ND), (eD = null));
+              }, 1e4)));
         }
       })(view);
       break;
@@ -2816,12 +2820,12 @@ function Ol(z) {
           }
         }
         var P = new PIXI.Graphics();
-        P.position.set(l, D),
+        (P.position.set(l, D),
           (P.visible = false),
           (P.alpha = 0.5),
-          a.addChild(P);
+          a.addChild(P));
         var L = new PIXI.Sprite(F[c]);
-        L.position.set(l, D),
+        (L.position.set(l, D),
           (L.width = 2 * v),
           (L.height = 2 * v),
           L.anchor.set(0.5),
@@ -2833,28 +2837,28 @@ function Ol(z) {
             radius: v,
             progress: P,
             sprite: L,
-          });
+          }));
         var W = document.getElementById("minimap-target-positions");
         if (l >= -12 && D >= -12 && l <= Oz + 12 && D <= ez + 12) {
           var g = document.createElement("div");
-          (g.innerHTML = 0 == V ? "A" : "B"),
+          ((g.innerHTML = 0 == V ? "A" : "B"),
             (g.style.left = (l / Oz) * 100 + "%"),
             (g.style.top = (D / ez) * 100 + "%"),
-            W.appendChild(g);
+            W.appendChild(g));
         }
       })(view);
       break;
     case 44:
       !((z) => {
         var V = JV;
-        (JV = z.getUint8(1)), (xV = z.getFloat32(2)), 0;
+        ((JV = z.getUint8(1)), (xV = z.getFloat32(2)), 0);
         if (
           ((document.getElementById("countdown").style.display = "block"),
           lv(),
           V != JV)
         )
           if (1 == JV)
-            showAlert("Round will start shortly", 1e3 * (xV - 1)),
+            (showAlert("Round will start shortly", 1e3 * (xV - 1)),
               mc ||
                 ((n = null),
                 (Kz = 0),
@@ -2867,7 +2871,7 @@ function Ol(z) {
                   bz + "/" + Xz),
                 (document.getElementById("buy-screen").style.display = "block"),
                 (Sc = [false, false, false, false]),
-                Xc());
+                Xc()));
           else if (2 == JV)
             showAlert(
               2 == uV[HV]
@@ -2878,7 +2882,7 @@ function Ol(z) {
           else if (3 == JV) {
             var l = z.getUint8(6),
               D = z.getUint8(7);
-            2 == D && ((Hz = true), (rz = new Date().getTime())),
+            (2 == D && ((Hz = true), (rz = new Date().getTime())),
               showAlert(MD[(l == MV ? 0 : 4) + D], 5e3),
               l == MV && bz++,
               Xz++,
@@ -2890,7 +2894,7 @@ function Ol(z) {
                 gtag("event", "RoundEnded", {
                   event_category: "Game",
                   event_label: l == MV ? "Win" : "Lose",
-                });
+                }));
           } else
             4 == JV &&
               (showAlert(
@@ -2921,7 +2925,7 @@ function Ol(z) {
               var z = new Date().getTime() - v.startTime;
               v.clear();
               var V = Math.min(z, D) / D;
-              4 == JV && (V = 1 - V),
+              (4 == JV && (V = 1 - V),
                 V > 0 &&
                   (v.beginFill(AV[2]),
                   v.arc(
@@ -2936,7 +2940,7 @@ function Ol(z) {
                 z > D &&
                   (clearInterval(v.animInterval),
                   delete v.animInterval,
-                  delete v.startTime);
+                  delete v.startTime));
             }, 20)))
           : 1 == V
             ? (l.progress.visible = false)
@@ -2960,12 +2964,12 @@ function Ol(z) {
         for (var v = z.getUint8(13), c = 0; c <= 5; c++)
           document.getElementById("vehicule-" + c + "-gm2").className =
             v == c ? "selected" : "";
-        (document.getElementById("gear-100-gm2").innerHTML = z.getUint8(14)),
+        ((document.getElementById("gear-100-gm2").innerHTML = z.getUint8(14)),
           (document.getElementById("gear-101-gm2").innerHTML = z.getUint8(15)),
           (document.getElementById("gear-102-gm2").innerHTML = z.getUint8(16)),
           (document.getElementById("gear-103-gm2").innerHTML = z.getUint8(17)),
           (document.getElementById("gear-104-gm2").innerHTML = z.getUint8(18)),
-          dD();
+          dD());
       })(view);
       break;
     case 47:
@@ -2982,30 +2986,30 @@ function Ol(z) {
         for (var l = 2, D = "", v = 0; v < V; v++) {
           var c = z.getUint8(l),
             P = Nl(z, l + 1);
-          (l += 2 + 2 * P.length),
+          ((l += 2 + 2 * P.length),
             uD.push({ id: c, name: P }),
             (D +=
-              '<div onclick="defly.voteForMap(' + v + ');">' + P + "</div>");
+              '<div onclick="defly.voteForMap(' + v + ');">' + P + "</div>"));
         }
-        console.log("received map to vote for", uD),
+        (console.log("received map to vote for", uD),
           (document.getElementById("map-vote-candidates").innerHTML = D),
-          (document.getElementById("map-vote").style.display = "block");
+          (document.getElementById("map-vote").style.display = "block"));
       })(view);
       break;
     case 55:
-      (document.getElementById("spawn-lose").style.display = "block"),
-        (document.getElementById("respawn-button").style.display = "none");
+      ((document.getElementById("spawn-lose").style.display = "block"),
+        (document.getElementById("respawn-button").style.display = "none"));
       break;
     case 56:
       !((z) => {
-        (jV = {
+        ((jV = {
           x1: z.getFloat32(1),
           y1: z.getFloat32(5),
           x2: z.getFloat32(9),
           y2: z.getFloat32(13),
         }),
           (tV = true),
-          (F["tower-kh"] = PIXI.Texture.fromImage("img/tower-kh.png"));
+          (F["tower-kh"] = PIXI.Texture.fromImage("img/tower-kh.png")));
       })(view);
       break;
     case 57:
@@ -3034,7 +3038,7 @@ function Ol(z) {
           P = z.getFloat32(18);
         if ((console.log("INPUT", V, v, l, D, c, P), XV[Kz])) {
           var L = new PIXI.Sprite(F.shoot);
-          L.anchor.set(0.5),
+          (L.anchor.set(0.5),
             isFinite(c)
               ? ((L.width = L.height = 0.2 * kz),
                 (L.tint = 255),
@@ -3053,15 +3057,15 @@ function Ol(z) {
               complete: () => {
                 Z.removeChild(L);
               },
-            });
+            }));
           var W =
             XV[Kz].filters && XV[Kz].filters.length > 0
               ? XV[Kz].filters[0]
               : null;
-          W ||
+          (W ||
             ((W = new PIXI.filters.ColorMatrixFilter()),
             (XV[Kz].filters = [W])),
-            v ? W.brightness(2) : W.reset();
+            v ? W.brightness(2) : W.reset());
         }
       })(view);
       break;
@@ -3094,7 +3098,7 @@ function Ol(z) {
             document
               .getElementById("back-to-1v1-lobby-button")
               .addEventListener("click", () => {
-                Tc(-1),
+                (Tc(-1),
                   _D(),
                   "undefined" != typeof aiptag &&
                     aiptag.cmd.display.push &&
@@ -3103,7 +3107,7 @@ function Ol(z) {
                     (aiptag.cmd.display.push(() => {
                       aipDisplayTag.display("defly-io_300x250");
                     }),
-                    (uz = Date.now()));
+                    (uz = Date.now())));
               }),
             document
               .getElementById("spectate-1v1-previous-button")
@@ -3125,14 +3129,14 @@ function Ol(z) {
                 AD(V);
               });
           }
-          "undefined" != typeof aiptag &&
+          ("undefined" != typeof aiptag &&
             aiptag.cmd.display.push &&
             !_P &&
             (aiptag.cmd.display.push(() => {
               aipDisplayTag.display("defly-io_300x250");
             }),
             (uz = Date.now())),
-            (wD = true);
+            (wD = true));
         }
         for (var l = z.getInt32(1), D = 5, v = 0; v < l; v++) {
           var c = z.getInt32(D),
@@ -3141,14 +3145,14 @@ function Ol(z) {
             W = z.getUint8(D + 12);
           D += 13;
           var g = nz[c];
-          V ||
+          (V ||
             EV[c] ||
             XD(Cl(g) + " entered the lobby", PV ? "info-dark" : "info"),
             (EV[c] = { name: g, kills: P, deaths: L, status: W }),
             zv == c &&
               ((Vv && 1 == W) || (!Vv && 0 == W)) &&
               (document.getElementById("gm-1v1-confirm-duel").style.visibility =
-                "hidden");
+                "hidden"));
         }
         OD();
       })(view);
@@ -3156,14 +3160,14 @@ function Ol(z) {
     case 61:
       !((z) => {
         var V = z.getInt32(1);
-        XD(Cl(EV[V].name) + " left the lobby", PV ? "info-dark" : "info"),
+        (XD(Cl(EV[V].name) + " left the lobby", PV ? "info-dark" : "info"),
           delete EV[V],
           OD(),
           delete cl[V],
           delete nz[V],
           zv == V &&
             (document.getElementById("gm-1v1-confirm-duel").style.visibility =
-              "hidden");
+              "hidden"));
       })(view);
       break;
     case 62:
@@ -3216,7 +3220,7 @@ function Ol(z) {
       })(view);
       break;
     case 98:
-      (xz = true), console.log("Received: kicked for inactivity");
+      ((xz = true), console.log("Received: kicked for inactivity"));
       try {
         q.close();
       } catch (z) {}
@@ -3224,7 +3228,7 @@ function Ol(z) {
       break;
     case 99: {
       var c = new Date().getTime() - P;
-      el(c), console.log("ping is", c), 0;
+      (el(c), console.log("ping is", c), 0);
       break;
     }
     default:
@@ -3248,8 +3252,8 @@ function zD(z, V, l) {
   z.setUint8(V, l.length);
   for (var D = 0; D < l.length; D++) {
     var v = l.charCodeAt(D);
-    z.setUint8(V + 1 + 2 * D + 1, 255 & v),
-      z.setUint8(V + 1 + 2 * D + 0, v >>> 8);
+    (z.setUint8(V + 1 + 2 * D + 1, 255 & v),
+      z.setUint8(V + 1 + 2 * D + 0, v >>> 8));
   }
 }
 function VD(z, V) {
@@ -3734,11 +3738,11 @@ function PD(z, V) {
   else {
     var D = V,
       v = V;
-    z.width > z.height && (v = (V / z.width) * z.height),
-      z.width < z.height && (D = (V / z.height) * z.width);
+    (z.width > z.height && (v = (V / z.width) * z.height),
+      z.width < z.height && (D = (V / z.height) * z.width));
     var c = vD(D, v),
       P = c.getContext("2d");
-    P.clearRect(0, 0, D, v),
+    (P.clearRect(0, 0, D, v),
       P.drawImage(
         z.baseTexture.source,
         z.orig.x,
@@ -3749,7 +3753,7 @@ function PD(z, V) {
         0,
         D,
         v,
-      );
+      ));
     l = c.toDataURL("image/png");
     cD[z.textureCacheIds[0] + "-" + V] = l;
   }
@@ -3768,9 +3772,9 @@ function LD(z, V) {
     var L = l.data[P + 0],
       W = l.data[P + 1],
       g = l.data[P + 2];
-    (l.data[P + 0] = (L * D) / 255),
+    ((l.data[P + 0] = (L * D) / 255),
       (l.data[P + 1] = (W * v) / 255),
-      (l.data[P + 2] = (g * c) / 255);
+      (l.data[P + 2] = (g * c) / 255));
   }
   z.putImageData(l, 0, 0);
 }
@@ -3788,10 +3792,10 @@ function WD(z, V) {
     (c.style.backgroundColor = "#F2F7FF"),
     !v)
   )
-    return (c.className = "loading"), c;
-  D.clearRect(0, 0, 256, 256), (D.globalCompositeOperation = "source-over");
+    return ((c.className = "loading"), c);
+  (D.clearRect(0, 0, 256, 256), (D.globalCompositeOperation = "source-over"));
   var P = document.createElement("img");
-  (P.style.position = "absolute"),
+  ((P.style.position = "absolute"),
     (P.style.top = (V * (1 - 0.9)) / 2 + "px"),
     (P.style.left = (V * (1 - 0.9)) / 2 + "px"),
     (P.style.width = 0.9 * V + "px"),
@@ -3820,9 +3824,9 @@ function WD(z, V) {
         0,
         256,
         256,
-      );
+      ));
   var L = l.toDataURL("image/png");
-  (P.src = L), c.appendChild(P);
+  ((P.src = L), c.appendChild(P));
   var W =
     -1 !=
     [81, 82, 83, 84, 85, 86, 87, 88, 90, 95, 57, 62, 63, 70].indexOf(Tz[z])
@@ -3856,7 +3860,7 @@ function WD(z, V) {
           "px"),
         q.tinted)
       ) {
-        D.clearRect(0, 0, 256, 256),
+        (D.clearRect(0, 0, 256, 256),
           D.save(),
           q.size < 0 && (D.translate(256, 0), D.scale(-1, 1)),
           D.drawImage(
@@ -3871,10 +3875,10 @@ function WD(z, V) {
             256,
           ),
           D.restore(),
-          LD(D, Pl(z));
+          LD(D, Pl(z)));
         L = l.toDataURL("image/png");
       } else L = PD(F[q.img], 256);
-      (m.src = L),
+      ((m.src = L),
         q.speed > 0
           ? (m.style.animation =
               "spinInverse " + (2 * Math.PI) / q.speed + "s linear infinite")
@@ -3883,7 +3887,7 @@ function WD(z, V) {
               "spin " + (2 * Math.PI) / -q.speed + "s linear infinite"),
         void 0 !== q.layer
           ? c.insertBefore(m, c.childNodes[q.layer])
-          : c.appendChild(m);
+          : c.appendChild(m));
     }
   }
   return c;
@@ -3900,21 +3904,21 @@ function gD(z) {
   V || (V = DD[1]);
   var l = new PIXI.Container(),
     D = new PIXI.Sprite(F[V.base]);
-  (D.width = 2 * kz * V.size),
+  ((D.width = 2 * kz * V.size),
     (D.height = 2 * kz * V.size),
     D.anchor.set(0.5),
     (D.tint = Pl(z)),
-    l.addChild(D);
+    l.addChild(D));
   var v = new PIXI.Sprite(F[V.notint]);
-  (v.width = 2 * kz * V.size),
+  ((v.width = 2 * kz * V.size),
     (v.height = 2 * kz * V.size),
     v.anchor.set(0.5),
     l.addChild(v),
-    (l.rotors = []);
+    (l.rotors = []));
   for (var c = 0; c < V.rotors.length; c++) {
     var P = V.rotors[c],
       L = new PIXI.Sprite(F[P.img]);
-    (L.width = 2 * kz * V.size * P.size),
+    ((L.width = 2 * kz * V.size * P.size),
       (L.height = (L.width / L.texture.width) * L.texture.height),
       L.anchor.set(0.5),
       (L.baseRotation = 0),
@@ -3930,14 +3934,14 @@ function gD(z) {
         visibility: void 0 !== P.visibility ? P.visibility : 0,
         fixedRotation: void 0 !== P.fixedRotation && P.fixedRotation,
         noRotation: void 0 !== P.noRotation && P.noRotation,
-      });
+      }));
   }
   var W = new PIXI.Sprite(F.shield);
-  (W.width = 2 * kz),
+  ((W.width = 2 * kz),
     (W.height = 2 * kz),
     W.anchor.set(0.5),
     (W.tint = Pl(z)),
-    (W.visible = false);
+    (W.visible = false));
   var g = new PIXI.Text(nz[z] ? nz[z] : "", {
     fontFamily: "Arial",
     fontSize: Math.round(window.innerHeight / 60),
@@ -3962,24 +3966,24 @@ function gD(z) {
   )
     if (F["badge-" + fz[z]]) {
       var q = new PIXI.Sprite(F["badge-" + fz[z]]);
-      (q.height = 0.6 * kz),
+      ((q.height = 0.6 * kz),
         (q.width = (q.height / q.texture.height) * q.texture.width),
         Y.addChild(q),
         q.anchor.set(0.5),
-        (l.badge = q);
+        (l.badge = q));
     } else {
       var m = new PIXI.loaders.Loader();
-      m.add("badge-" + fz[z], "img/badges/" + fz[z] + ".png"),
+      (m.add("badge-" + fz[z], "img/badges/" + fz[z] + ".png"),
         m.load((V, D) => {
           if (((F["badge-" + fz[z]] = D["badge-" + fz[z]].texture), l.parent)) {
             var v = new PIXI.Sprite(F["badge-" + fz[z]]);
-            (v.height = 0.6 * kz),
+            ((v.height = 0.6 * kz),
               (v.width = (v.height / v.texture.height) * v.texture.width),
               Y.addChild(v),
               v.anchor.set(0.5),
-              (l.badge = v);
+              (l.badge = v));
           }
-        });
+        }));
     }
   return l;
 }
@@ -3989,7 +3993,7 @@ var qD,
   UD,
   tD = 0;
 function jD() {
-  (tD =
+  ((tD =
     1 == iV
       ? ((3 * Math.sqrt(3)) / 2) * (Oz / 2) ** 2
       : 2 == iV
@@ -4009,14 +4013,14 @@ function jD() {
       ez - ((3 * qD[1]) / 4) * Oz,
       0 - ((1 * qD[2]) / 4) * Oz,
       ez - ((1 * qD[3]) / 4) * Oz,
-    ]);
+    ]));
 }
 function aD(z) {
   if (0 == iV)
-    z.x < 0 && (z.x = 0),
+    (z.x < 0 && (z.x = 0),
       z.x > Oz && (z.x = Oz),
       z.y < 0 && (z.y = 0),
-      z.y > ez && (z.y = ez);
+      z.y > ez && (z.y = ez));
   else if (1 == iV) {
     if (
       (z.x < 0 && (z.x = 0),
@@ -4030,15 +4034,15 @@ function aD(z) {
         D = (z.y - l) / V;
       z.x > D && (z.x = D);
     } else if (z.x < (1 * Oz) / 4) {
-      (V = qD[z.y < ez / 2 ? 2 : 3]), (l = mD[z.y < ez / 2 ? 2 : 3]);
+      ((V = qD[z.y < ez / 2 ? 2 : 3]), (l = mD[z.y < ez / 2 ? 2 : 3]));
       var v = (z.y - l) / V;
       z.x < v && (z.x = v);
     }
   } else if (2 == iV) {
     if (z.dst2XY(Oz / 2, Oz / 2) > (Oz / 2) ** 2) {
       var c = Math.atan2(z.y - ez / 2, z.x - Oz / 2);
-      (z.x = Oz / 2 + (Math.cos(c) * Oz) / 2),
-        (z.y = ez / 2 + (Math.sin(c) * ez) / 2);
+      ((z.x = Oz / 2 + (Math.cos(c) * Oz) / 2),
+        (z.y = ez / 2 + (Math.sin(c) * ez) / 2));
     }
   }
 }
@@ -4049,15 +4053,15 @@ function BD(z) {
     for (var l = 0; l < V.length; l++) Lc(V[l], true);
   } else if (((az = []), jz > 0))
     for (l = 0; l < Bz.length; l++)
-      (document.getElementById("skill-plus-" + l).style.display =
+      ((document.getElementById("skill-plus-" + l).style.display =
         Bz[l] >= Mz[l] ? "none" : "block"),
         (document.getElementById("skill-bar-" + l).innerHTML =
           wv('<span class="full"></span>', Bz[l]) +
-          wv("<span></span>", Mz[l] - Bz[l]));
+          wv("<span></span>", Mz[l] - Bz[l])));
   document.getElementById("upgrade-block").classList.remove("ask-redo");
 }
 function CD() {
-  (document.getElementById("respawn").style.color = PV ? "white" : ""),
+  ((document.getElementById("respawn").style.color = PV ? "white" : ""),
     (document.getElementById("respawn").style.backgroundColor = PV
       ? "rgba(255, 255, 255, 0.2)"
       : ""),
@@ -4075,7 +4079,7 @@ function CD() {
       ? "white"
       : ""),
     (document.getElementById("upgrade-block").style.color = PV ? "white" : ""),
-    (document.getElementById("countdown").style.color = PV ? "white" : "");
+    (document.getElementById("countdown").style.color = PV ? "white" : ""));
   for (
     var z = document.getElementsByClassName("bars-bg"), V = 0;
     V < z.length;
@@ -4096,10 +4100,10 @@ function CD() {
 }
 function pD(z, V, l) {
   var D = (l.x - z) ** 2 + (l.y - V) ** 2;
-  if (D < 0.01 || D > 1) (l.x = z), (l.y = V);
+  if (D < 0.01 || D > 1) ((l.x = z), (l.y = V));
   else {
     var v = 0.01 / D;
-    (l.x = v * l.x + (1 - v) * z), (l.y = v * l.y + (1 - v) * V);
+    ((l.x = v * l.x + (1 - v) * z), (l.y = v * l.y + (1 - v) * V));
   }
 }
 function YD(z) {
@@ -4114,7 +4118,7 @@ function YD(z) {
       g = z.getFloat32(V + 16),
       q = z.getFloat32(V + 20),
       m = z.getUint8(V + 24);
-    (V += 25),
+    ((V += 25),
       XV[c] || gD(c),
       (D[c] = true),
       c != HV
@@ -4127,26 +4131,26 @@ function YD(z) {
           (XV[c].shield.visible = 3 == m),
           XV[c].shield.visible && XV[c].shield.position.set(P, L))
         : ((XV[c].sx = W), (XV[c].sy = g), (XV[c].shield.visible = 3 == m)),
-      pD(P, L, XV[c]);
+      pD(P, L, XV[c]));
   }
   for (var c in XV)
     if ("ghost" != c && !D[c]) {
       var h = XV[c];
-      delete XV[c],
+      (delete XV[c],
         Z.removeChild(h),
         Y.removeChild(h.usernameText),
         h.shield && Z.removeChild(h.shield),
-        h.badge && Y.removeChild(h.badge);
+        h.badge && Y.removeChild(h.badge));
     }
   if (XV[HV])
-    ((U = document.getElementById("minimap-position")).style.left =
+    (((U = document.getElementById("minimap-position")).style.left =
       (XV[HV].x / Oz) * 100 + "%"),
-      (U.style.top = (XV[HV].y / ez) * 100 + "%");
+      (U.style.top = (XV[HV].y / ez) * 100 + "%"));
   else if (XV[Kz]) {
     var U;
-    ((U = document.getElementById("minimap-position")).style.left =
+    (((U = document.getElementById("minimap-position")).style.left =
       (XV[Kz].x / Oz) * 100 + "%"),
-      (U.style.top = (XV[Kz].y / ez) * 100 + "%");
+      (U.style.top = (XV[Kz].y / ez) * 100 + "%"));
   }
   if (!oV && (1 == hz || 2 == hz || 3 == hz)) {
     var t = "";
@@ -4177,7 +4181,7 @@ var ZD,
   TD = 0;
 function showAlert(z, V, l) {
   var D = document.getElementById("user-info");
-  D && l && (window.document.body.removeChild(D), (D = null)),
+  (D && l && (window.document.body.removeChild(D), (D = null)),
     D ||
       ((D = document.createElement("div")).setAttribute("class", "user-info"),
       D.setAttribute("id", "user-info"),
@@ -4195,11 +4199,11 @@ function showAlert(z, V, l) {
           ? (clearInterval(nD), window.document.body.removeChild(D))
           : (D.style.opacity = 1 - V / 500);
       }, 20);
-    }, V));
+    }, V)));
 }
 function QD(z) {
   var V = document.getElementById("fade-screen");
-  V ||
+  (V ||
     ((V = document.createElement("div")).setAttribute("id", "fade-screen"),
     window.document.body.appendChild(V)),
     anime({
@@ -4208,7 +4212,7 @@ function QD(z) {
       easing: "linear",
       duration: 500,
       complete: z,
-    });
+    }));
 }
 function dD(z) {
   var V = document.getElementById("fade-screen");
@@ -4219,7 +4223,7 @@ function dD(z) {
       easing: "linear",
       duration: 500,
       complete: () => {
-        window.document.body.removeChild(V), "function" == typeof z && z();
+        (window.document.body.removeChild(V), "function" == typeof z && z());
       },
     });
 }
@@ -4246,7 +4250,7 @@ function JD() {
   z.innerHTML = V;
 }
 function xD(z, V) {
-  sD.push({ t: new Date().getTime(), s: z, c: V }), JD(), setTimeout(JD, 1e4);
+  (sD.push({ t: new Date().getTime(), s: z, c: V }), JD(), setTimeout(JD, 1e4));
 }
 var SD = [],
   RD = [];
@@ -4287,11 +4291,11 @@ function bD(z) {
     D +=
       "<div" + (RD[v].c ? " class=" + RD[v].c : "") + ">" + RD[v].s + "</div>";
   }
-  (l.innerHTML = D),
+  ((l.innerHTML = D),
     z &&
       V &&
       (document.getElementById("chat-history-full").scrollTop =
-        document.getElementById("chat-history-full").scrollHeight);
+        document.getElementById("chat-history-full").scrollHeight));
 }
 function XD(z, V) {
   for (SD.push({ t: new Date().getTime(), s: z, c: V }); SD.length > 10; )
@@ -4304,10 +4308,10 @@ function XD(z, V) {
 function HD(z) {
   z = z.substring(0, 255);
   var V = new DataView(new ArrayBuffer(2 + 2 * z.length));
-  V.setUint8(0, 10), V.setUint8(1, z.length);
+  (V.setUint8(0, 10), V.setUint8(1, z.length));
   for (var l = 0; l < z.length; l++) {
     var D = z.charCodeAt(l);
-    V.setUint8(2 + 2 * l + 1, 255 & D), V.setUint8(2 + 2 * l + 0, D >>> 8);
+    (V.setUint8(2 + 2 * l + 1, 255 & D), V.setUint8(2 + 2 * l + 0, D >>> 8));
   }
   q.send(V.buffer);
 }
@@ -4324,7 +4328,7 @@ var MD = [
 ];
 var uD = [];
 function ED() {
-  (document.getElementById("gm-1v1-continue-spinner").style.display =
+  ((document.getElementById("gm-1v1-continue-spinner").style.display =
     "inline-block"),
     (document.getElementById("gm-1v1-button-continue").style.display = "none"),
     (Ml = iD),
@@ -4339,14 +4343,14 @@ function ED() {
           gtag("event", "Respawn", {
             event_category: "Click",
             event_label: "NoVideoAd",
-          }));
+          })));
 }
 function _D() {
-  (document.getElementById("gm-1v1-lobby").style.display = "block"),
+  ((document.getElementById("gm-1v1-lobby").style.display = "block"),
     document.getElementById("chat-block").classList.add("typing"),
     document.getElementById("chat-block").classList.add("gm-1v1-lobby"),
     (document.getElementById("spectate-1v1-ui").style.display = "none"),
-    sz || Jz || (document.getElementById("chat-input").style.display = "none");
+    sz || Jz || (document.getElementById("chat-input").style.display = "none"));
 }
 function iD() {
   var z = document.getElementById("gm-1v1-main"),
@@ -4373,7 +4377,7 @@ let GD = 0,
   kD = 0,
   ID = ["name", "kills", "deaths", "statusText"];
 function AD(z) {
-  GD == z ? (kD = (kD + 1) % 3) : ((GD = z), (kD = 1)), OD();
+  (GD == z ? (kD = (kD + 1) % 3) : ((GD = z), (kD = 1)), OD());
 }
 function OD() {
   const z = [];
@@ -4426,9 +4430,9 @@ var eD,
 function lv() {
   var z = Math.floor(xV / 60),
     V = Math.ceil(xV % 60);
-  60 == V && ((V = 0), z++),
+  (60 == V && ((V = 0), z++),
     (document.getElementById("countdown-value").textContent =
-      (z > 0 ? "0" + z + ":" : "00:") + (V > 9 ? V : "0" + V));
+      (z > 0 ? "0" + z + ":" : "00:") + (V > 9 ? V : "0" + V)));
 }
 function Dv(z, V) {
   return z + Math.floor(Math.random() * (V - z));
@@ -4448,7 +4452,7 @@ function Pv(z) {
   if (RV[V]) 0;
   else {
     var q = new PIXI.Sprite(F.dot1);
-    (q.x = D),
+    ((q.x = D),
       (q.y = v),
       (q.width = 2 * g),
       (q.height = 2 * g),
@@ -4477,12 +4481,12 @@ function Pv(z) {
         p.addChild(q.healthBar),
         (q.healthBar.outer.width = (q.healthBar.width * q.hp) / q.maxHP)),
       L > 0 && Lv(q, L),
-      (0 != hz && 3 != hz) || l != HV || (jP = true);
+      (0 != hz && 3 != hz) || l != HV || (jP = true));
   }
 }
 function Lv(z, V) {
   var l = new PIXI.Sprite(F.shield);
-  (l.x = z.x),
+  ((l.x = z.x),
     (l.y = z.y),
     (l.width = 1.709089011247097 * z.width),
     (l.height = 1.709089011247097 * z.height),
@@ -4493,7 +4497,7 @@ function Lv(z, V) {
     (l.state = 0),
     (l.alpha = 0),
     a.addChild(l),
-    (z.shield = l);
+    (z.shield = l));
 }
 function Wv(z, V, l) {
   return 3 == hz && 0 != l
@@ -4521,7 +4525,7 @@ function gv(z) {
     0;
   else {
     var g = VD(L, W);
-    (g.lineId = V),
+    ((g.lineId = V),
       (g.owner = l),
       (g.tint = 1 == hz || 2 == hz ? Ll(l) : Pl(l)),
       tV && 15642415 == L.tint && (g.tint = 15642415),
@@ -4533,7 +4537,7 @@ function gv(z) {
       (yV[V] = g),
       _ && _.addLine(g, L.position, W.position),
       (g.alpha = 0),
-      anime({ targets: g, alpha: 1, duration: 250, easing: "linear" });
+      anime({ targets: g, alpha: 1, duration: 250, easing: "linear" }));
   }
 }
 function qv(z, V, l, D, v, c) {
@@ -4542,17 +4546,17 @@ function qv(z, V, l, D, v, c) {
 function mv(z, V, l, D, v, c, P, L) {
   if (z > c) {
     var W = (c - l) / (z - l);
-    (z = c), (V = (V - D) * W + D);
+    ((z = c), (V = (V - D) * W + D));
   } else if (z < v) {
     W = (v - l) / (z - l);
-    (z = v), (V = (V - D) * W + D);
+    ((z = v), (V = (V - D) * W + D));
   }
   if (V > L) {
     W = (L - D) / (V - D);
-    (V = L), (z = (z - l) * W + l);
+    ((V = L), (z = (z - l) * W + l));
   } else if (V < P) {
     W = (P - D) / (V - D);
-    (V = P), (z = (z - l) * W + l);
+    ((V = P), (z = (z - l) * W + l));
   }
   return { x: z, y: V };
 }
@@ -4564,9 +4568,9 @@ function hv(z, V) {
     P = z.byteLength > 15 + 5 * c;
   if (P && bV[l]) {
     for (var L = bV[l], W = 0; W < L.linePath.length; W++)
-      L.linePath[W].leftZoneId == l && (L.linePath[W].leftZoneId = 0),
-        L.linePath[W].rightZoneId == l && (L.linePath[W].rightZoneId = 0);
-    C.removeChild(L),
+      (L.linePath[W].leftZoneId == l && (L.linePath[W].leftZoneId = 0),
+        L.linePath[W].rightZoneId == l && (L.linePath[W].rightZoneId = 0));
+    (C.removeChild(L),
       delete bV[l],
       i &&
         i.removeZone(
@@ -4575,7 +4579,7 @@ function hv(z, V) {
           L.zoneBounds.maxX,
           L.zoneBounds.minY,
           L.zoneBounds.maxY,
-        );
+        ));
   }
   if (bV[l]) 0;
   else {
@@ -4594,8 +4598,8 @@ function hv(z, V) {
           ? (a = j.dot1)
           : (j.dot2 != g.dot1 && j.dot2 != g.dot2) || (a = j.dot2);
         var B = g.dot1 == a ? g.dot2 : g.dot1;
-        P || (h.push(B.x, B.y), h.push(a.x, a.y)),
-          (q = j.dot1 == a ? j.dot2 : j.dot1);
+        (P || (h.push(B.x, B.y), h.push(a.x, a.y)),
+          (q = j.dot1 == a ? j.dot2 : j.dot1));
       } else
         W > 1 && (P || h.push(q.x, q.y), (q = j.dot1 != q ? j.dot1 : j.dot2));
       g = j;
@@ -4609,17 +4613,17 @@ function hv(z, V) {
         RV[Z] || console.error("new simplified zone: dot not found: " + Z);
         var F = RV[Z].x,
           K = RV[Z].y;
-        h.push(F, K), o.push(RV[Z]);
+        (h.push(F, K), o.push(RV[Z]));
       }
       var n = 0,
         f = 0,
         T = Oz,
         $ = ez;
       if (z.byteLength >= p + 2 + 4 * Y + 16) {
-        (n = z.getFloat32(p + 2 + 4 * Y)),
+        ((n = z.getFloat32(p + 2 + 4 * Y)),
           (T = z.getFloat32(p + 2 + 4 * Y + 4)),
           (f = z.getFloat32(p + 2 + 4 * Y + 8)),
-          ($ = z.getFloat32(p + 2 + 4 * Y + 12));
+          ($ = z.getFloat32(p + 2 + 4 * Y + 12)));
         var Q = [],
           d = h[h.length - 2],
           s = h[h.length - 1],
@@ -4627,8 +4631,8 @@ function hv(z, V) {
           x = h[1];
         for (W = 0; W < h.length / 2; W++) {
           if (((F = J), (K = x), W < h.length / 2 - 1))
-            (J = h[2 * (W + 1) + 0]), (x = h[2 * (W + 1) + 1]);
-          else (J = h[0]), (x = h[1]);
+            ((J = h[2 * (W + 1) + 0]), (x = h[2 * (W + 1) + 1]));
+          else ((J = h[0]), (x = h[1]));
           var S = qv(d, s, n, T, f, $),
             R = qv(F, K, n, T, f, $),
             y = qv(J, x, n, T, f, $);
@@ -4644,7 +4648,7 @@ function hv(z, V) {
             }
           } else
             Q.push(Math.max(n, Math.min(T, F)), Math.max(f, Math.min($, K)));
-          (d = F), (s = K);
+          ((d = F), (s = K));
         }
         h = Q;
       }
@@ -4665,7 +4669,7 @@ function hv(z, V) {
       (bV[l] = L),
       V && D == HV)
     ) {
-      pz++, Oc(L.areaScore / 4);
+      (pz++, Oc(L.areaScore / 4));
       var X = Math.ceil(L.areaScore / 4);
       if (pz <= 5 || X >= 50) {
         var H = {
@@ -4675,10 +4679,10 @@ function hv(z, V) {
         Ic(H.x, H.y, "+" + X);
       }
     }
-    V &&
+    (V &&
       ((L.alpha = 0),
       anime({ targets: L, alpha: 1, duration: 250, easing: "linear" })),
-      (0 != hz && 3 != hz) || D != HV || (aP = true);
+      (0 != hz && 3 != hz) || D != HV || (aP = true));
   }
 }
 function Uv(z, V, l, D) {
@@ -4688,9 +4692,9 @@ function Uv(z, V, l, D) {
     L = z.getInt16(V + 12);
   if (((V += 14), l && bV[v])) {
     for (var W = bV[v], g = 0; g < W.linePath.length; g++)
-      W.linePath[g].leftZoneId == v && (W.linePath[g].leftZoneId = 0),
-        W.linePath[g].rightZoneId == v && (W.linePath[g].rightZoneId = 0);
-    C.removeChild(W),
+      (W.linePath[g].leftZoneId == v && (W.linePath[g].leftZoneId = 0),
+        W.linePath[g].rightZoneId == v && (W.linePath[g].rightZoneId = 0));
+    (C.removeChild(W),
       delete bV[v],
       i &&
         i.removeZone(
@@ -4699,7 +4703,7 @@ function Uv(z, V, l, D) {
           W.zoneBounds.maxX,
           W.zoneBounds.minY,
           W.zoneBounds.maxY,
-        );
+        ));
   }
   if (bV[v]) V += 5 * L;
   else {
@@ -4710,7 +4714,7 @@ function Uv(z, V, l, D) {
     for (g = 0; g < L; g++) {
       var t = z.getInt32(V),
         j = 0 == z.getUint8(V + 4);
-      (V += 5), yV[t] || console.error("new zone: line not found: " + t);
+      ((V += 5), yV[t] || console.error("new zone: line not found: " + t));
       var a = yV[t];
       if ((h.push(a), j ? (a.leftZoneId = v) : (a.rightZoneId = v), 1 == g)) {
         var B;
@@ -4718,8 +4722,8 @@ function Uv(z, V, l, D) {
           ? (B = a.dot1)
           : (a.dot2 != q.dot1 && a.dot2 != q.dot2) || (B = a.dot2);
         var p = q.dot1 == B ? q.dot2 : q.dot1;
-        l || (U.push(p.x, p.y), U.push(B.x, B.y)),
-          (m = a.dot1 == B ? a.dot2 : a.dot1);
+        (l || (U.push(p.x, p.y), U.push(B.x, B.y)),
+          (m = a.dot1 == B ? a.dot2 : a.dot1));
       } else
         g > 1 && (l || U.push(m.x, m.y), (m = a.dot1 != m ? a.dot1 : a.dot2));
       q = a;
@@ -4730,11 +4734,11 @@ function Uv(z, V, l, D) {
       var o = [];
       for (g = 0; g < Y; g++) {
         var Z = z.getInt32(V);
-        (V += 4),
-          RV[Z] || console.error("new simplified zone: dot not found: " + Z);
+        ((V += 4),
+          RV[Z] || console.error("new simplified zone: dot not found: " + Z));
         var F = RV[Z].x,
           K = RV[Z].y;
-        U.push(F, K), o.push(RV[Z]);
+        (U.push(F, K), o.push(RV[Z]));
       }
       var n = z.getFloat32(V),
         f = z.getFloat32(V + 4),
@@ -4748,8 +4752,8 @@ function Uv(z, V, l, D) {
         x = U[1];
       for (g = 0; g < U.length / 2; g++) {
         if (((F = J), (K = x), g < U.length / 2 - 1))
-          (J = U[2 * (g + 1) + 0]), (x = U[2 * (g + 1) + 1]);
-        else (J = U[0]), (x = U[1]);
+          ((J = U[2 * (g + 1) + 0]), (x = U[2 * (g + 1) + 1]));
+        else ((J = U[0]), (x = U[1]));
         var S = qv(d, s, n, f, T, $),
           R = qv(F, K, n, f, T, $),
           y = qv(J, x, n, f, T, $);
@@ -4764,7 +4768,7 @@ function Uv(z, V, l, D) {
             Q.push(b.x, b.y);
           }
         } else Q.push(Math.max(n, Math.min(f, F)), Math.max(T, Math.min($, K)));
-        (d = F), (s = K);
+        ((d = F), (s = K));
       }
       U = Q;
     }
@@ -4784,7 +4788,7 @@ function Uv(z, V, l, D) {
       (bV[v] = W),
       D && c == HV)
     ) {
-      pz++, Oc(W.areaScore / 4);
+      (pz++, Oc(W.areaScore / 4));
       var X = Math.floor(W.areaScore / 4);
       if (pz <= 10 || X >= 200) {
         var H = {
@@ -4807,10 +4811,10 @@ function Uv(z, V, l, D) {
         g++
       ) {
         var r;
-        (r = U[2 * g]) < n ? (n = r) : r > f && (f = r),
-          (r = U[2 * g + 1]) < T ? (T = r) : r > $ && ($ = r);
+        ((r = U[2 * g]) < n ? (n = r) : r > f && (f = r),
+          (r = U[2 * g + 1]) < T ? (T = r) : r > $ && ($ = r));
       }
-      (W.zoneBounds = { minX: n, maxX: f, minY: T, maxY: $ }),
+      ((W.zoneBounds = { minX: n, maxX: f, minY: T, maxY: $ }),
         i.addZone(W, n, f, T, $),
         3 == hz &&
           ((z) => {
@@ -4828,17 +4832,17 @@ function Uv(z, V, l, D) {
               var D = V[l];
               D.owner != z.owner && Cv(z.polygon, D.position) && tv(D);
             }
-          })(W);
+          })(W));
     }
   }
   return V;
 }
 function tv(z) {
-  (z.alpha = 0.6), (z.isCaptured = true);
+  ((z.alpha = 0.6), (z.isCaptured = true));
   for (var V = 0; V < z.lines.length; V++) z.lines[V].alpha = 0.6;
 }
 function jv(z) {
-  (z.alpha = 1), (z.isCaptured = false);
+  ((z.alpha = 1), (z.isCaptured = false));
   for (var V = 0; V < z.lines.length; V++) z.lines[V].alpha = 1;
 }
 function av(z) {
@@ -4871,11 +4875,11 @@ function Cv(z, V) {
   ) {
     var P = z[c],
       L = z[c + 1];
-    ((L < V.y && D >= V.y) || (D < V.y && L >= V.y)) &&
+    (((L < V.y && D >= V.y) || (D < V.y && L >= V.y)) &&
       P + ((V.y - L) / (D - L)) * (l - P) < V.x &&
       (v = !v),
       (l = P),
-      (D = L);
+      (D = L));
   }
   return v;
 }
@@ -4883,7 +4887,8 @@ function pv(z) {
   var V = XV[HV] || XV[Kz] || n;
   if (!V)
     return (
-      console.log("Unkown current position in isDotOutOfView", HV, Kz), true
+      console.log("Unkown current position in isDotOutOfView", HV, Kz),
+      true
     );
   var l = Math.floor(V.x / wV),
     D = Math.floor(V.y / wV),
@@ -4910,12 +4915,12 @@ function Yv(z) {
     duration: 300,
     easing: "linear",
     complete: () => {
-      (z.shield.width = V), (z.shield.height = V), (z.dotBlastAnim = null);
+      ((z.shield.width = V), (z.shield.height = V), (z.dotBlastAnim = null));
     },
   });
 }
 function ov(z, V, l) {
-  delete bV[z.zoneId],
+  (delete bV[z.zoneId],
     i &&
       (i.removeZone(
         z,
@@ -4936,10 +4941,10 @@ function ov(z, V, l) {
           })(z),
         })
       : C.removeChild(z),
-    z.owner == HV && V && !l && Oc(-z.areaScore / 4);
+    z.owner == HV && V && !l && Oc(-z.areaScore / 4));
   for (var D = {}, v = 0; v < z.linePath.length; v++) {
     var c = z.linePath[v];
-    c.leftZoneId == z.zoneId && (c.leftZoneId = 0),
+    (c.leftZoneId == z.zoneId && (c.leftZoneId = 0),
       c.rightZoneId == z.zoneId && (c.rightZoneId = 0),
       V &&
         !l &&
@@ -4957,7 +4962,7 @@ function ov(z, V, l) {
             (c.dot2.shield.alpha = 0)))),
       bV[c.leftZoneId] ||
         bV[c.rightZoneId] ||
-        SL ||
+        isMapEditor ||
         (pv(c.dot1) &&
           pv(c.dot2) &&
           (B.removeChild(c),
@@ -4966,7 +4971,7 @@ function ov(z, V, l) {
           c.dot1.lines.splice(c.dot1.lines.indexOf(c), 1),
           c.dot2.lines.splice(c.dot2.lines.indexOf(c), 1),
           Fv(c.dot1),
-          Fv(c.dot2)));
+          Fv(c.dot2))));
   }
   for (var P in D) {
     var L = RV[P];
@@ -4976,10 +4981,10 @@ function ov(z, V, l) {
 function Zv(z) {
   var V = new PIXI.Container(),
     l = new PIXI.Graphics();
-  l.beginFill(32768),
+  (l.beginFill(32768),
     l.drawRoundedRect(0, 0, 4 * Iz, Iz, Iz / 4),
     l.endFill(),
-    V.addChild(l);
+    V.addChild(l));
   var D = new PIXI.Graphics();
   return (
     D.beginFill(65280),
@@ -5002,36 +5007,36 @@ function Fv(z) {
     z.text && a.removeChild(z.text));
 }
 function Kv(z, V, l, D, v, c, P) {
-  z < 0 && (z = 0), V >= J.width && (V = J.width - 1);
+  (z < 0 && (z = 0), V >= J.width && (V = J.width - 1));
   for (
     var L = 4 * (l * J.width + z), W = 4 * (l * J.width + V), g = L;
     g <= W;
     g += 4
   )
-    (J.data[g + 0] = D),
+    ((J.data[g + 0] = D),
       (J.data[g + 1] = v),
       (J.data[g + 2] = c),
-      (J.data[g + 3] = P);
+      (J.data[g + 3] = P));
 }
 function nv() {
-  (J = s.createImageData(d.width, d.height)),
+  ((J = s.createImageData(d.width, d.height)),
     (x = s.createImageData(d.width, d.height)),
-    s.putImageData(J, 0, 0);
+    s.putImageData(J, 0, 0));
 }
 function fv(z, V) {
   if (mc && V && BV) {
     if (Oz > ez) {
       var l = Math.ceil((256 / Oz) * ez);
-      (d.width = 256), (d.height = l);
+      ((d.width = 256), (d.height = l));
     } else if (ez > Oz) {
       var D = Math.ceil((256 / ez) * Oz);
-      (document.getElementById("minimap").style.width = D + "px"),
+      ((document.getElementById("minimap").style.width = D + "px"),
         (d.width = D),
-        (d.height = 256);
-    } else (d.width = 256), (d.height = 256);
-    (d.style.transformOrigin = "top left"),
+        (d.height = 256));
+    } else ((d.width = 256), (d.height = 256));
+    ((d.style.transformOrigin = "top left"),
       "256px" != document.getElementById("minimap").style.width &&
-        (d.style.transform = "scale(0.375)");
+        (d.style.transform = "scale(0.375)"));
   }
   nv();
   for (
@@ -5046,7 +5051,7 @@ function fv(z, V) {
   ) {
     if (V) {
       var q = z.getInt32(W);
-      (c =
+      ((c =
         (16711680 &
           (v =
             (Pz >= 1 || 2 == hz) && 1 == q
@@ -5057,17 +5062,17 @@ function fv(z, V) {
         16),
         (P = (65280 & v) >> 8),
         (L = 255 & v),
-        (W += 4);
+        (W += 4));
     }
     var m = z.getUint8(W),
       h = z.getUint8(W + 1),
       U = z.getUint8(W + 2);
-    (W += 3), Kv(h, U, m, c, P, L, 255);
+    ((W += 3), Kv(h, U, m, c, P, L, 255));
   }
-  kv && clearTimeout(kv),
+  (kv && clearTimeout(kv),
     (kv = setTimeout(() => {
       s.putImageData(J, 0, 0);
-    }, 100));
+    }, 100)));
 }
 function Tv(z) {
   var V = z.getInt32(1),
@@ -5075,7 +5080,7 @@ function Tv(z) {
     D = Uz[l];
   if (RV[V]) {
     var v = RV[V];
-    delete RV[V],
+    (delete RV[V],
       E && E.remove(v, v.position),
       a.removeChild(v),
       Hv(
@@ -5090,10 +5095,10 @@ function Tv(z) {
       ),
       v.healthBar && p.removeChild(v.healthBar),
       v.shield && a.removeChild(v.shield),
-      v.text && a.removeChild(v.text);
+      v.text && a.removeChild(v.text));
     for (var c = 0; c < v.lines.length; c++) {
       var P = v.lines[c];
-      delete yV[P.lineId],
+      (delete yV[P.lineId],
         _ && _.removeLine(P, P.dot1.position, P.dot2.position),
         anime({
           targets: P,
@@ -5105,9 +5110,9 @@ function Tv(z) {
           })(P),
         }),
         P.leftZoneId && bV[P.leftZoneId] && ov(bV[P.leftZoneId], true),
-        P.rightZoneId && bV[P.rightZoneId] && ov(bV[P.rightZoneId], true);
+        P.rightZoneId && bV[P.rightZoneId] && ov(bV[P.rightZoneId], true));
       var L = P.dot1 == v ? P.dot2 : P.dot1;
-      L.lines.splice(L.lines.indexOf(P), 1), Fv(L);
+      (L.lines.splice(L.lines.indexOf(P), 1), Fv(L));
     }
   } else if (z.byteLength >= 21) {
     const V = z.getInt32(9),
@@ -5131,7 +5136,7 @@ function Tv(z) {
 }
 function $v(z, V, l) {
   var D = new PIXI.Sprite(F["death-blast"] ? F["death-blast"] : F.shoot);
-  (D.x = z),
+  ((D.x = z),
     (D.y = V),
     D.anchor.set(0.5),
     mV || (D.tint = 16739353),
@@ -5146,7 +5151,7 @@ function $v(z, V, l) {
       complete: ((z) => () => {
         p.removeChild(z);
       })(D),
-    });
+    }));
 }
 var Qv = false;
 function dv(z, V, l) {
@@ -5157,7 +5162,7 @@ function dv(z, V, l) {
     fill: V || 56576,
     align: "center",
   });
-  D.anchor.set(0.5),
+  (D.anchor.set(0.5),
     D.position.set(window.innerWidth / 2, 0.1 * window.innerHeight),
     S.addChild(D),
     anime({
@@ -5177,7 +5182,7 @@ function dv(z, V, l) {
         y: [0.5, 1],
         easing: "easeOutBack",
         duration: 500,
-      });
+      }));
 }
 function sv(z) {
   var V = {},
@@ -5197,7 +5202,7 @@ function sv(z) {
       })(bV[v]),
     });
     var c = bV[v];
-    delete bV[v],
+    (delete bV[v],
       i &&
         (i.removeZone(
           c,
@@ -5206,11 +5211,11 @@ function sv(z) {
           c.zoneBounds.minY,
           c.zoneBounds.maxY,
         ),
-        3 == hz && Bv(c));
+        3 == hz && Bv(c)));
   }
   for (var v in l) {
     var P = yV[v];
-    anime({
+    (anime({
       targets: P,
       alpha: 0,
       duration: 250,
@@ -5220,10 +5225,10 @@ function sv(z) {
       })(P),
     }),
       delete yV[v],
-      _ && _.removeLine(P, P.dot1.position, P.dot2.position);
+      _ && _.removeLine(P, P.dot1.position, P.dot2.position));
   }
   for (var v in D) {
-    RV[v].healthBar && p.removeChild(RV[v].healthBar),
+    (RV[v].healthBar && p.removeChild(RV[v].healthBar),
       RV[v].shield && a.removeChild(RV[v].shield),
       RV[v].text && a.removeChild(RV[v].text),
       anime({
@@ -5234,9 +5239,9 @@ function sv(z) {
         complete: ((z) => () => {
           a.removeChild(z);
         })(RV[v]),
-      });
+      }));
     var L = RV[v];
-    delete RV[v], E && E.remove(L, L.position);
+    (delete RV[v], E && E.remove(L, L.position));
   }
 }
 function Jv(z) {
@@ -5266,7 +5271,7 @@ function xv(z) {
       Rz++,
     1 != hz && 2 != hz)
   )
-    (3 == hz && 0 != l) || sv(V),
+    ((3 == hz && 0 != l) || sv(V),
       V != HV &&
         XV[V] &&
         (1 == l
@@ -5333,7 +5338,7 @@ function xv(z) {
                         Cl(nz[V]) +
                         "</span><span> has been exploded</span>",
                       PV ? "info-dark" : "info",
-                    )));
+                    ))));
   else
     try {
       1 == l && (uV[V] == MV || uV[D] == MV || (BV && mc))
@@ -5420,55 +5425,55 @@ function xv(z) {
           "You were exploded by " + (nz[D] ? Cl(nz[D]) : " an unknown player");
     }
     if (4 == hz) {
-      (Wz = []),
+      ((Wz = []),
         (K.moving = false),
         (XV[HV].moving = false),
         (Sc[0] = false),
         (Sc[1] = false),
         (Sc[2] = false),
         (Sc[3] = false),
-        (mz = q = lz / 60);
+        (mz = q = lz / 60));
       var W = Math.floor(q / 60),
         g = Math.floor(q % 60);
-      (document.getElementById("gm-1v1-fight-duration").innerHTML =
+      ((document.getElementById("gm-1v1-fight-duration").innerHTML =
         (W > 0 ? W + " min. " : "") + g + " s"),
-        (ZV = 0);
+        (ZV = 0));
     } else if (2 == hz)
-      (document.getElementById("respawn-kill-reason-gm2").innerHTML = P),
+      ((document.getElementById("respawn-kill-reason-gm2").innerHTML = P),
         (document.getElementById("respawn-score-gm2").innerHTML =
           document.getElementById("lb-player-points").innerHTML),
         (document.getElementById("respawn-kills-gm2").innerHTML = Rz),
         (Rz = 0),
         (document.getElementById("respawn-deaths-gm2").innerHTML = yz),
         (document.getElementById("respawn-rounds-won-gm2").innerHTML =
-          bz + "/" + Xz);
+          bz + "/" + Xz));
     else {
       var q;
-      (document.getElementById("respawn-kill-reason").innerHTML = P),
+      ((document.getElementById("respawn-kill-reason").innerHTML = P),
         (document.getElementById("respawn-score").innerHTML =
           document.getElementById("lb-player-points").innerHTML),
         (document.getElementById("respawn-map").innerHTML =
           document.getElementById("map-control-value").innerHTML + "%"),
-        (mz = q = lz / 60);
-      (W = Math.floor(q / 60)), (g = Math.floor(q % 60));
-      (document.getElementById("respawn-alive").innerHTML =
+        (mz = q = lz / 60));
+      ((W = Math.floor(q / 60)), (g = Math.floor(q % 60)));
+      ((document.getElementById("respawn-alive").innerHTML =
         (W > 0 ? W + " min. " : "") + g + " s"),
         (document.getElementById("respawn-level").innerHTML =
-          document.getElementById("level-value").innerHTML);
+          document.getElementById("level-value").innerHTML));
     }
-    (document.getElementById("choose-superpower").style.display = "none"),
+    ((document.getElementById("choose-superpower").style.display = "none"),
       (document.getElementById("xp-block").style.display = "none"),
       (document.getElementById("upgrade-block").style.display = "none"),
       (Qv = true),
       setTimeout(() => {
-        mc || 4 != hz
+        (mc || 4 != hz
           ? mc ||
             (2 == hz && 3 == JV) ||
             (document.getElementById(
               "respawn" + (2 == hz ? "-gm2" : ""),
             ).style.display = "block")
           : (QD(() => {
-              (document.getElementById("gm-1v1-button-back").style.display =
+              ((document.getElementById("gm-1v1-button-back").style.display =
                 "none"),
                 (document.getElementById(
                   "gm-1v1-button-continue",
@@ -5483,7 +5488,7 @@ function xv(z) {
                 bD(),
                 (document.getElementById("chat-history-full").scrollTop =
                   document.getElementById("chat-history-full").scrollHeight),
-                dD();
+                dD());
             }),
             "undefined" != typeof aiptag &&
               aiptag.cmd.display.push &&
@@ -5493,7 +5498,7 @@ function xv(z) {
                 aipDisplayTag.display("defly-io_300x250");
               }),
               (uz = Date.now()))),
-          (Qv = false);
+          (Qv = false));
       }, 1500),
       (iz.visible = false),
       (wz.visible = false),
@@ -5539,9 +5544,9 @@ function xv(z) {
         "none"),
       (document.getElementById("buy-screen").style.display = "none"),
       document.getElementById("game-won") &&
-        document.body.removeChild(document.getElementById("game-won"));
+        document.body.removeChild(document.getElementById("game-won")));
   } else V == Kz && XV[V] && (n = XV[V].position);
-  4 == hz &&
+  (4 == hz &&
     XV[V] &&
     (4 != l &&
       ((XV[V].visible = false),
@@ -5558,33 +5563,33 @@ function xv(z) {
       (1 != l && 5 != l) ||
       D != HV ||
       !XV[V] ||
-      (Ic(XV[V].x, XV[V].y, 2 == hz ? "+1000" : "+500"), Oc(500));
+      (Ic(XV[V].x, XV[V].y, 2 == hz ? "+1000" : "+500"), Oc(500)));
 }
 var Sv,
   Rv = false;
 var yv = -1;
 function bv(z) {
-  clearTimeout(Sv), (yv = z);
+  (clearTimeout(Sv), (yv = z));
   var V = new DataView(new ArrayBuffer(5));
-  V.setUint8(0, 8),
+  (V.setUint8(0, 8),
     V.setInt32(1, z),
     q.send(V.buffer),
     document.getElementById("team-choice-buttons") &&
       (document.getElementById("team-choice-buttons").style.display = "none"),
-    (document.getElementById("team-choice-loading").style.display = "block");
+    (document.getElementById("team-choice-loading").style.display = "block"));
 }
 function Xv() {
   var z = new DataView(new ArrayBuffer(1));
-  z.setUint8(0, 9), q.send(z.buffer);
+  (z.setUint8(0, 9), q.send(z.buffer));
 }
 function Hv(z, V, l, D, v, c, P, L) {
   void 0 === L && (L = 1);
   for (var W = P ? Math.atan2(P.y, P.x) : null, g = 0; g < D; g++) {
     var q = new PIXI.Sprite(F.debris);
-    (q.tint = z),
+    ((q.tint = z),
       (q.alpha = L),
       (q.width = v),
-      (q.height = (v / q.texture.width) * q.texture.height);
+      (q.height = (v / q.texture.width) * q.texture.height));
     var m = W
         ? W + Math.random() * Math.PI - Math.PI / 2
         : Math.random() * Math.PI * 2,
@@ -5618,10 +5623,10 @@ function uv(z) {
 }
 function Ev(z, V) {
   if (lz + V <= z.initialTurn)
-    return (z.x = z.initialX), void (z.y = z.initialY);
-  (z.lifetime -= V),
+    return ((z.x = z.initialX), void (z.y = z.initialY));
+  ((z.lifetime -= V),
     (z.x += ((1 * z.sx) / 60) * V),
-    (z.y += ((1 * z.sy) / 60) * V);
+    (z.y += ((1 * z.sy) / 60) * V));
 }
 function _v(z, V) {
   var l = z.getInt32(1);
@@ -5653,7 +5658,7 @@ function iv(z, V, l) {
   }
   for (var W in c) {
     var m = bV[W];
-    0,
+    (0,
       delete bV[W],
       i &&
         i.removeZone(
@@ -5663,9 +5668,9 @@ function iv(z, V, l) {
           m.zoneBounds.minY,
           m.zoneBounds.maxY,
         ),
-      C.removeChild(m);
+      C.removeChild(m));
     for (q = 0; q < m.linePath.length; q++) {
-      (h = m.linePath[q]).leftZoneId == m.zoneId && (h.leftZoneId = 0),
+      ((h = m.linePath[q]).leftZoneId == m.zoneId && (h.leftZoneId = 0),
         h.rightZoneId == m.zoneId && (h.rightZoneId = 0),
         h.leftZoneId ||
           h.rightZoneId ||
@@ -5674,7 +5679,7 @@ function iv(z, V, l) {
             ((h.dot1.shield.state = 0), (h.dot1.shield.alpha = 0)),
           h.dot2.shield &&
             !gP(h.dot2) &&
-            ((h.dot2.shield.state = 0), (h.dot2.shield.alpha = 0)));
+            ((h.dot2.shield.state = 0), (h.dot2.shield.alpha = 0))));
     }
   }
   for (var W in yV) {
@@ -5686,11 +5691,11 @@ function iv(z, V, l) {
   for (var W in P) {
     yV[W] || console.error("could not find line ", W);
     h = yV[W];
-    delete yV[W],
+    (delete yV[W],
       _ && _.removeLine(h, h.dot1.position, h.dot2.position),
       B.removeChild(h),
       h.dot1.lines.splice(h.dot1.lines.indexOf(h), 1),
-      h.dot2.lines.splice(h.dot2.lines.indexOf(h), 1);
+      h.dot2.lines.splice(h.dot2.lines.indexOf(h), 1));
   }
   for (var W in RV) {
     if (0 == (t = RV[W]).lines.length) v(t) && (L[W] = true);
@@ -5701,12 +5706,12 @@ function iv(z, V, l) {
   }
   for (var W in L) {
     var t = RV[W];
-    delete RV[W],
+    (delete RV[W],
       E && E.remove(t, t.position),
       a.removeChild(t),
       t.healthBar && p.removeChild(t.healthBar),
       t.shield && a.removeChild(t.shield),
-      t.text && a.removeChild(t.text);
+      t.text && a.removeChild(t.text));
   }
 }
 function wv(z, V) {
@@ -5719,7 +5724,7 @@ var Gv,
   Av = 0;
 function Ov() {
   var z = "";
-  customKeyboardCommands.SUPERPOWER.length >= 1 &&
+  (customKeyboardCommands.SUPERPOWER.length >= 1 &&
     customKeyboardCommands.SUPERPOWER[0] &&
     Object.keys(customKeyboardCommands.SUPERPOWER[0]).length > 0 &&
     (z = oL(customKeyboardCommands.SUPERPOWER[0])),
@@ -5728,7 +5733,7 @@ function Ov() {
       Object.keys(customKeyboardCommands.SUPERPOWER[1]).length > 0 &&
       (z +=
         (z.length > 0 ? " or " : "") +
-        oL(customKeyboardCommands.SUPERPOWER[1]));
+        oL(customKeyboardCommands.SUPERPOWER[1])));
   var V = Fz
     ? ll[oz] + " active"
     : Zz >= 100
@@ -5740,26 +5745,26 @@ function Ov() {
   document.getElementById("superpower-fuel-value").style.width != l &&
     (document.getElementById("superpower-fuel-value").style.width = l);
 }
-function ev() {
+function useSuperpower() {
   var z = new DataView(new ArrayBuffer(9));
-  z.setUint8(0, 7),
-    z.setFloat32(1, K.aimDirection),
-    z.setFloat32(5, K.aimDistance),
-    q.send(z.buffer);
+  z.setUint8(0, 7);
+  z.setFloat32(1, K.aimDirection);
+  z.setFloat32(5, K.aimDistance);
+  q.send(z.buffer);
 }
-function Nv(z) {
+function snapToGrid(z) {
   return tz ? Math.round(z / nV) * nV + (nV / 2) * 0 : z;
 }
 function zc(z) {
-  XV[z].parent.removeChild(XV[z]),
+  (XV[z].parent.removeChild(XV[z]),
     XV[z].usernameText.parent.removeChild(XV[z].usernameText),
     XV[z].shield && XV[z].shield.parent.removeChild(XV[z].shield),
-    XV[z].badge && XV[z].badge.parent.removeChild(XV[z].badge);
+    XV[z].badge && XV[z].badge.parent.removeChild(XV[z].badge));
   var V = XV[z];
-  delete XV[z],
+  (delete XV[z],
     gD(z),
     XV[z].position.set(V.x, V.y),
-    (XV[z].rotation = V.rotation);
+    (XV[z].rotation = V.rotation));
 }
 anime.easings.flashbangCurve = (z) =>
   z < 0.5
@@ -5769,8 +5774,8 @@ var Vc = [],
   lc = false;
 function Dc() {
   for (var z = 0; z < Vc.length; z++)
-    p.removeChild(Vc[z].playerText), p.removeChild(Vc[z]);
-  (Vc = []), (lc = false);
+    (p.removeChild(Vc[z].playerText), p.removeChild(Vc[z]));
+  ((Vc = []), (lc = false));
 }
 function vc(z) {
   var V = window.innerWidth / 2,
@@ -5788,7 +5793,7 @@ function vc(z) {
         : { x: V - l / D, y: 0, s: 1 }
       : null;
 }
-function cc(z) {
+function getLocationWithBuildDistance(z) {
   if (n) return n;
   var V = Bz[4] / 2;
   !Fl && K.aimDistance > 0 && (V = Math.min(K.aimDistance, V));
@@ -5796,28 +5801,30 @@ function cc(z) {
     (z ? z.x : XV[HV].x) + V * Math.cos(K.aimDirection),
     (z ? z.y : XV[HV].y) + V * Math.sin(K.aimDirection),
   );
-  return aD(l), l;
+  return (aD(l), l);
 }
 function Pc() {
   if (!n) {
-    var z = cc();
-    if (SL) {
+    var z = getLocationWithBuildDistance();
+    if (isMapEditor) {
       for (var V in RV) {
         var l = RV[V];
         if (l.owner == MV)
           if (
-            (((z = cc()).x = Nv(z.x)), (z.y = Nv(z.y)), l.position.dst(z) < Iz)
+            (((z = getLocationWithBuildDistance()).x = snapToGrid(z.x)),
+            (z.y = snapToGrid(z.y)),
+            l.position.dst(z) < Iz)
           ) {
             if (Nc && Nc != l)
               if (!EL(l, Nc))
-                (D = new DataView(new ArrayBuffer(25))).setInt32(1, RL++),
+                ((D = new DataView(new ArrayBuffer(25))).setInt32(1, RL++),
                   D.setInt32(5, l.owner),
                   D.setInt32(9, Nc.dotId),
                   D.setInt32(13, l.dotId),
                   D.setInt32(17, 0),
                   D.setInt32(21, 0),
-                  gv(D);
-            return (Nc = l), void (iz.visible = true);
+                  gv(D));
+            return ((Nc = l), void (iz.visible = true));
           }
       }
       var D = new DataView(new ArrayBuffer(27)),
@@ -5825,8 +5832,8 @@ function Pc() {
       if (
         (D.setInt32(1, v),
         D.setInt32(5, MV),
-        D.setFloat32(9, Nv(z.x)),
-        D.setFloat32(13, Nv(z.y)),
+        D.setFloat32(9, snapToGrid(z.x)),
+        D.setFloat32(13, snapToGrid(z.y)),
         D.setUint8(17, 1),
         D.setUint8(18, 1),
         D.setFloat32(19, 0),
@@ -5834,18 +5841,18 @@ function Pc() {
         Pv(D),
         null != Nc)
       )
-        (D = new DataView(new ArrayBuffer(25))).setInt32(1, RL++),
+        ((D = new DataView(new ArrayBuffer(25))).setInt32(1, RL++),
           D.setInt32(5, MV),
           D.setInt32(9, Nc.dotId),
           D.setInt32(13, v),
           D.setInt32(17, 0),
           D.setInt32(21, 0),
-          gv(D);
-      (Nc = RV[v]), (iz.visible = true), (sc = false);
+          gv(D));
+      ((Nc = RV[v]), (iz.visible = true), (sc = false));
     } else {
-      (D = new DataView(new ArrayBuffer(1))).setUint8(0, 16),
+      ((D = new DataView(new ArrayBuffer(1))).setUint8(0, 16),
         q.send(D.buffer),
-        (sc = false);
+        (sc = false));
     }
   }
 }
@@ -5857,12 +5864,12 @@ function Lc(z, V) {
     jz <= 0)
   )
     setTimeout(() => {
-      (document.getElementById("upgrade-block").style.left = "-264px"),
-        (document.getElementById("upgrade-block").style.display = "none");
+      ((document.getElementById("upgrade-block").style.left = "-264px"),
+        (document.getElementById("upgrade-block").style.display = "none"));
     }, 300);
   else {
     var l = new DataView(new ArrayBuffer(2));
-    l.setUint8(0, 5),
+    (l.setUint8(0, 5),
       l.setUint8(1, z),
       q.send(l.buffer),
       Bz[z] < Mz[z] &&
@@ -5879,19 +5886,19 @@ function Lc(z, V) {
                 "none"));
           },
         }),
-      window.event && window.event.preventDefault();
+      window.event && window.event.preventDefault());
   }
 }
 function Wc() {
   var z = new DataView(new ArrayBuffer(5));
-  z.setUint8(0, 4), z.setInt32(1, $z), q.send(z.buffer);
+  (z.setUint8(0, 4), z.setInt32(1, $z), q.send(z.buffer));
 }
 function gc() {
-  (document.getElementById("respawn-gm2").style.display = "none"),
+  ((document.getElementById("respawn-gm2").style.display = "none"),
     showAlert(
       (Fl ? "Tap" : "Click") + " anywhere to spectate next player",
       1e4,
-    );
+    ));
 }
 var qc,
   mc = false;
@@ -5899,39 +5906,50 @@ function hc(z, V) {
   if (q && 1 == q.readyState) {
     V || (V = "");
     var l = new DataView(new ArrayBuffer(3 + 2 * V.length));
-    l.setUint8(0, 128),
+    (l.setUint8(0, 128),
       l.setUint8(1, z),
       zD(l, 2, V),
       q.send(l.buffer),
-      (mc = true);
+      (mc = true));
   }
 }
 var Uc = 0;
 function tc() {
-  if (q && 1 == q.readyState && ((XV[HV] && !n) || mc)) {
-    var z = new DataView(new ArrayBuffer(20));
-    z.setUint8(0, 2);
-    var V = (K.shooting ? 1 : 0) + (K.moving ? 2 : 0) + (1 == sV ? 4 : 0);
-    z.setUint8(1, V),
-      z.setFloat32(2, K.moveDirection),
-      z.setFloat32(6, K.aimDirection),
-      z.setInt16(10, L || 0),
-      z.setFloat32(12, K.aimDistance),
-      q.send(z.buffer),
-      (Uc = new Date().getTime()),
-      Lz.push(Uc),
-      Wz.push({
-        turn: lz + (60 * (L || 0)) / 1e3,
-        input: {
-          shooting: K.shooting,
-          moving: K.moving,
-          aimDirection: K.aimDirection,
-          moveDirection: K.moveDirection,
-        },
-      }),
-      (Fc = false);
+  if (q && q.readyState === 1 && ((XV[HV] && !n) || mc)) {
+    const buffer = new ArrayBuffer(20);
+    const view = new DataView(buffer);
+
+    view.setUint8(0, 2);
+
+    // Compose flags:
+    // shooting: 1, moving: 2, sV === 1: 4
+    const flags =
+      (K.shooting ? 1 : 0) + (K.moving ? 2 : 0) + (sV === 1 ? 4 : 0);
+
+    view.setUint8(1, flags);
+    view.setFloat32(2, K.moveDirection);
+    view.setFloat32(6, K.aimDirection);
+    view.setInt16(10, L || 0);
+    view.setFloat32(12, K.aimDistance);
+
+    q.send(buffer);
+
+    Uc = Date.now();
+    Lz.push(Uc);
+    Wz.push({
+      turn: lz + (60 * (L || 0)) / 1000,
+      input: {
+        shooting: K.shooting,
+        moving: K.moving,
+        aimDirection: K.aimDirection,
+        moveDirection: K.moveDirection,
+      },
+    });
+
+    Fc = false;
   }
-  SL &&
+
+  if (isMapEditor) {
     Wz.push({
       turn: lz,
       input: {
@@ -5941,7 +5959,9 @@ function tc() {
         moveDirection: K.moveDirection,
       },
     });
+  }
 }
+
 var jc,
   ac,
   Bc,
@@ -5952,13 +5972,13 @@ var jc,
   Zc = 0,
   Fc = false;
 function Kc(z) {
-  if ((0 != e || SL) && (4 != hz || !n)) {
+  if ((0 != e || isMapEditor) && (4 != hz || !n)) {
     if (((vz = z.clientX), (cz = z.clientY), XV[HV])) {
       var V = Math.atan2(
         cz - window.innerHeight / 2,
         vz - window.innerWidth / 2,
       );
-      (XV[HV].rotation = V),
+      ((XV[HV].rotation = V),
         (K.aimDirection = V),
         (K.aimDistance =
           Math.sqrt(
@@ -5969,14 +5989,14 @@ function Kc(z) {
           ((K.moveDirection = V + (Rc ? Math.PI : 0)), (K.moving = true)),
         cV &&
           ((K.moveDirection = K.aimDirection),
-          (K.moving = K.aimDistance > 4 * kz));
+          (K.moving = K.aimDistance > 4 * kz)));
       var l = new Date().getTime();
       l - Zc > 20 ? (tc(), (Zc = l)) : (Fc = true);
     }
-    if (SL) {
-      var D = cc();
+    if (isMapEditor) {
+      var D = getLocationWithBuildDistance();
       document.getElementById("defuse-editor-position").innerHTML =
-        Nv(D.x).toFixed(2) + " " + Nv(D.y).toFixed(2);
+        snapToGrid(D.x).toFixed(2) + " " + snapToGrid(D.y).toFixed(2);
     }
   }
 }
@@ -6031,7 +6051,7 @@ function fc(z) {
                   ) {
                     var c = K.aimDirection,
                       P = K.aimDistance;
-                    (K.aimDirection = Math.atan2(
+                    ((K.aimDirection = Math.atan2(
                       v.clientY - window.innerHeight / 2,
                       v.clientX - window.innerWidth / 2,
                     )),
@@ -6040,9 +6060,9 @@ function fc(z) {
                           (window.innerWidth / 2 - v.clientX) ** 2 +
                             (window.innerHeight / 2 - v.clientY) ** 2,
                         ) / U.scale.x),
-                      ev(),
+                      useSuperpower(),
                       (c = K.aimDirection = c),
-                      (P = K.aimDistance = P);
+                      (P = K.aimDistance = P));
                   }
                 (oc = {
                   clientX: v.clientX,
@@ -6062,7 +6082,7 @@ function fc(z) {
               }).time = V),
               nc(v) && !K.shooting)
             )
-              (V = new Date().getTime()) - dc > 200
+              ((V = new Date().getTime()) - dc > 200
                 ? (Pc(), (dc = V))
                 : (sc = true),
                 3 == hz &&
@@ -6072,7 +6092,7 @@ function fc(z) {
                     clientY: v.clientY,
                     identifier: v.identifier,
                   })),
-                (Yc = null);
+                (Yc = null));
             else
               v.clientX <= window.innerWidth / 2
                 ? ((jc = {
@@ -6128,7 +6148,7 @@ function fc(z) {
                   ac.clientY - jc.clientY,
                   ac.clientX - jc.clientX,
                 );
-                (K.moveDirection = L),
+                ((K.moveDirection = L),
                   (K.moving = true),
                   (V = new Date().getTime()) - Zc > 20
                     ? (tc(), (Zc = V))
@@ -6141,21 +6161,21 @@ function fc(z) {
                     (jc.clientY =
                       v.clientY + Math.sin(L + Math.PI) * Math.min(W, l)),
                     (b.x = jc.clientX),
-                    (b.y = jc.clientY));
+                    (b.y = jc.clientY)));
               }
             } else if (Cc && v.identifier == Cc.identifier && XV[HV]) {
-              (pc = {
+              ((pc = {
                 clientX: v.clientX,
                 clientY: v.clientY,
                 identifier: v.identifier,
               }),
                 (r.x = pc.clientX),
-                (r.y = pc.clientY);
+                (r.y = pc.clientY));
               var W = Math.sqrt(
                 (pc.clientX - Cc.clientX) ** 2 + (pc.clientY - Cc.clientY) ** 2,
               );
               L = Math.atan2(pc.clientY - Cc.clientY, pc.clientX - Cc.clientX);
-              (K.aimDirection = L),
+              ((K.aimDirection = L),
                 (XV[HV].rotation = L),
                 (K.shooting = true),
                 (V = new Date().getTime()) - Zc > 20
@@ -6163,7 +6183,7 @@ function fc(z) {
                   : (Fc = true),
                 W >= 0.4 * l &&
                   ((r.x = H.x + Math.cos(L) * l * 0.4),
-                  (r.y = H.y + Math.sin(L) * l * 0.4));
+                  (r.y = H.y + Math.sin(L) * l * 0.4)));
             }
           }
         z.preventDefault();
@@ -6171,10 +6191,10 @@ function fc(z) {
 }
 function Tc(z, V) {
   var l = new DataView(new ArrayBuffer(2 + (z ? 4 : 0)));
-  l.setUint8(0, 12),
+  (l.setUint8(0, 12),
     l.setUint8(1, V ? 1 : 0),
     z && l.setInt32(2, z),
-    q.send(l.buffer);
+    q.send(l.buffer));
 }
 function Qc() {
   if (1 == Sz) return;
@@ -6195,12 +6215,12 @@ function Jc(z) {
       2 == hz ||
       4 == hz ||
       (document.getElementById("respawn").style.display = "block"),
-    (0 != e || SL) && (4 != hz || !n))
+    (0 != e || isMapEditor) && (4 != hz || !n))
   )
     if (2 == hz && n) Tc();
     else {
-      void 0 !== JL[z.button] && (rc(JL[z.button]), z.preventDefault()),
-        window.focus();
+      (void 0 !== JL[z.button] && (rc(JL[z.button]), z.preventDefault()),
+        window.focus());
       var V = document.getElementById("chat-input");
       V &&
         document.activeElement == V &&
@@ -6209,8 +6229,8 @@ function Jc(z) {
     }
 }
 function xc(z) {
-  (0 != e || SL) &&
-    ((SL &&
+  (0 != e || isMapEditor) &&
+    ((isMapEditor &&
       z.target.parentElement &&
       "defuse-help-content" == z.target.parentElement.id) ||
       (4 == hz && n) ||
@@ -6225,28 +6245,28 @@ function Xc() {
     if (Sc[0] || Sc[1] || Sc[2] || Sc[3]) {
       var z = 0,
         V = 0;
-      Sc[0] ? (V -= 1) : Sc[1] && (V += 1),
-        Sc[2] ? (z -= 1) : Sc[3] && (z += 1);
+      (Sc[0] ? (V -= 1) : Sc[1] && (V += 1),
+        Sc[2] ? (z -= 1) : Sc[3] && (z += 1));
       var l = Math.atan2(V, z);
-      (K.moving && K.moveDirection == l) ||
+      ((K.moving && K.moveDirection == l) ||
         ((K.moving = true), (K.moveDirection = l), tc()),
-        mc && (Kz = 0);
-    } else (K.moving = false), tc();
+        mc && (Kz = 0));
+    } else ((K.moving = false), tc());
 }
 var Hc = false;
 function rc(z) {
   switch (z) {
     case "MUP":
-      (Sc[0] = true), Xc();
+      ((Sc[0] = true), Xc());
       break;
     case "MDOWN":
-      (Sc[1] = true), Xc();
+      ((Sc[1] = true), Xc());
       break;
     case "MLEFT":
-      (Sc[2] = true), Xc();
+      ((Sc[2] = true), Xc());
       break;
     case "MRIGHT":
-      (Sc[3] = true), Xc();
+      ((Sc[3] = true), Xc());
       break;
     case "TLEFT":
       yc = true;
@@ -6275,22 +6295,22 @@ function rc(z) {
       }
       break;
     case "SUPERPOWER":
-      Fz || ev();
+      Fz || useSuperpower();
   }
 }
 function Mc(z) {
   switch (z) {
     case "MUP":
-      (Sc[0] = false), Xc();
+      ((Sc[0] = false), Xc());
       break;
     case "MDOWN":
-      (Sc[1] = false), Xc();
+      ((Sc[1] = false), Xc());
       break;
     case "MLEFT":
-      (Sc[2] = false), Xc();
+      ((Sc[2] = false), Xc());
       break;
     case "MRIGHT":
-      (Sc[3] = false), Xc();
+      ((Sc[3] = false), Xc());
       break;
     case "TLEFT":
       yc = false;
@@ -6299,18 +6319,22 @@ function Mc(z) {
       bc = false;
       break;
     case "SHOOT":
-      if (((K.shooting = false), tc(), (iz.visible = !!Nc), SL))
+      if (((K.shooting = false), tc(), (iz.visible = !!Nc), isMapEditor))
         for (var V in ((Nc = null), (iz.visible = false), RV)) {
           var l = RV[V],
-            D = cc();
-          if (((D.x = Nv(D.x)), (D.y = Nv(D.y)), l.position.dst(D) < Iz)) {
+            D = getLocationWithBuildDistance();
+          if (
+            ((D.x = snapToGrid(D.x)),
+            (D.y = snapToGrid(D.y)),
+            l.position.dst(D) < Iz)
+          ) {
             var v = new DataView(new ArrayBuffer(9));
-            return v.setInt32(1, l.dotId), v.setInt32(5, 0), void Tv(v);
+            return (v.setInt32(1, l.dotId), v.setInt32(5, 0), void Tv(v));
           }
         }
       break;
     case "BUILD":
-      (Hc = false), 3 == hz && (sc = false);
+      ((Hc = false), 3 == hz && (sc = false));
       break;
     case "MOVEWMOUSE":
       vV &&
@@ -6341,7 +6365,7 @@ function uc(z) {
   if (
     z.isTrusted &&
     z instanceof KeyboardEvent &&
-    (0 != e || SL) &&
+    (0 != e || isMapEditor) &&
     (4 != hz || !n)
   ) {
     var V = "string" == typeof z.code && z.code.length > 0,
@@ -6391,7 +6415,7 @@ var Ec = 0;
 function _c(z) {
   if (z.isTrusted && z instanceof KeyboardEvent) {
     var V = hz == 4 && !!n;
-    if (e != 0 || SL || V) {
+    if (e != 0 || isMapEditor || V) {
       var l = document.getElementById("chat-input"),
         D = l && document.activeElement == l,
         v = typeof z.code == "string" && z.code.length > 0;
@@ -6464,7 +6488,7 @@ function _c(z) {
         if (z.code == "KeyP") {
           showAlert("grid version = " + (Gc = (Gc + 1) % 2), 3000);
           kc();
-        } else if (z.code == "KeyO" && !SL) {
+        } else if (z.code == "KeyO" && !isMapEditor) {
           showAlert("interpolation = " + (CP = !CP), 3000);
         }
       }
@@ -6475,7 +6499,7 @@ function _c(z) {
 function wc(z) {}
 var Gc = 0;
 function kc() {
-  h.resize(window.innerWidth, window.innerHeight), (lV = Nz), (DV = zV);
+  (h.resize(window.innerWidth, window.innerHeight), (lV = Nz), (DV = zV));
   var z = window.innerWidth / window.innerHeight;
   if (
     (lV < DV * z ? (DV = lV / z) : (lV = DV * z),
@@ -6489,7 +6513,7 @@ function kc() {
         (M.x = window.innerWidth - 0.75 * jl),
         (M.y = window.innerHeight - 0.75 * jl),
         (M.visible = true))),
-    0 != e || SL)
+    0 != e || isMapEditor)
   ) {
     var V = XV[HV] || XV[Kz] || n;
     if (V) {
@@ -6508,46 +6532,46 @@ function kc() {
         g = Math.floor(window.innerHeight / L / c) + 2;
       if (0 == Gc) {
         for (var q = 0; q <= W; q++) {
-          ((m = new PIXI.Sprite(F.gridpixel)).width = 1 / v),
+          (((m = new PIXI.Sprite(F.gridpixel)).width = 1 / v),
             (m.height = Math.min(ez, g * L)),
             (m.x = q * L),
             (m.y = 0),
             m.x <= Oz && t.addChild(m),
             0 != iV || (0 != q && q != W && m.x != Oz)
               ? (m.tint = PV ? 2236962 : 14540253)
-              : (m.tint = 4473924);
+              : (m.tint = 4473924));
         }
         for (q = 0; q <= g; q++) {
           var m;
-          ((m = new PIXI.Sprite(F.gridpixel)).width = Math.min(Oz, W * L)),
+          (((m = new PIXI.Sprite(F.gridpixel)).width = Math.min(Oz, W * L)),
             (m.height = 1 / c),
             (m.x = 0),
             (m.y = q * L),
             m.y <= ez && t.addChild(m),
             0 != iV || (0 != q && q != g && m.y != ez)
               ? (m.tint = PV ? 2236962 : 14540253)
-              : (m.tint = 4473924);
+              : (m.tint = 4473924));
         }
         var a = t.children[0];
-        t.removeChild(a), t.addChild(a);
+        (t.removeChild(a), t.addChild(a));
       } else if (1 == Gc) {
         var B = new PIXI.Graphics();
         for (q = 0; q <= W; q++)
-          0 != iV || (0 != q && q != W)
+          (0 != iV || (0 != q && q != W)
             ? B.lineStyle(1 / v / 2 / 2, PV ? 4473924 : 8947848)
             : B.lineStyle(1 / v, PV ? 8947848 : 4473924),
-            B.moveTo(q * L, 0).lineTo(q * L, g * L);
+            B.moveTo(q * L, 0).lineTo(q * L, g * L));
         for (q = 0; q <= g; q++)
-          0 != iV || (0 != q && q != g)
+          (0 != iV || (0 != q && q != g)
             ? B.lineStyle(1 / v / 2 / 2, PV ? 4473924 : 8947848)
             : B.lineStyle(1 / v, PV ? 8947848 : 4473924),
-            B.moveTo(0, q * L).lineTo(W * L, q * L);
+            B.moveTo(0, q * L).lineTo(W * L, q * L));
         t.addChild(B);
       }
     }
     if (0 == iV) j.removeChildren();
     else if (1 == iV) {
-      j.removeChildren(),
+      (j.removeChildren(),
         (C = new PIXI.Graphics()).lineStyle(1 / v, 4473924, 1, 0.5),
         C.moveTo(0, ez / 2)
           .lineTo(Oz / 4, 0)
@@ -6556,19 +6580,19 @@ function kc() {
           .lineTo((3 * Oz) / 4, ez)
           .lineTo(Oz / 4, ez)
           .lineTo(0, ez / 2),
-        j.addChild(C);
+        j.addChild(C));
     } else if (2 == iV) {
       var C;
-      j.removeChildren(),
+      (j.removeChildren(),
         (C = new PIXI.Graphics()).lineStyle(1 / v, 4473924, 1, 0.5),
         C.drawEllipse(Oz / 2, ez / 2, Oz / 2, ez / 2),
-        j.addChild(C);
+        j.addChild(C));
     }
     for (q = 0; q < Y.children.length; q++)
       Y.children[q] instanceof PIXI.Text &&
         (Y.children[q].scale.set(1 / U.scale.x),
         (Y.children[q].style.fontSize = Math.round(window.innerHeight / 60)));
-    u && R.removeChild(u),
+    (u && R.removeChild(u),
       cV &&
         (((u = new PIXI.Sprite(F.shoot)).width = 4 * kz * 2 * U.scale.x),
         (u.height = 4 * kz * 2 * U.scale.y),
@@ -6576,7 +6600,7 @@ function kc() {
         (u.alpha = 0.1),
         u.anchor.set(0.5),
         u.position.set(window.innerWidth / 2, window.innerHeight / 2),
-        R.addChild(u));
+        R.addChild(u)));
   }
 }
 function Ic(z, V, l) {
@@ -6587,7 +6611,7 @@ function Ic(z, V, l) {
     fill: PV ? 16777215 : Bl(Pl(HV), -0.7),
     align: "center",
   });
-  (D.x = z),
+  ((D.x = z),
     (D.y = V),
     D.anchor.set(0.5),
     D.scale.set(0.03),
@@ -6601,7 +6625,7 @@ function Ic(z, V, l) {
       complete: ((z) => () => {
         a.removeChild(z);
       })(D),
-    });
+    }));
 }
 function Ac() {}
 function Oc(z) {
@@ -6636,10 +6660,10 @@ function VP(z, V, l, D) {
     U = [];
   if (c >= P)
     for (; U.push(m, h), m != l; )
-      (m += g), (v += W) > c && ((h += q), (v -= L));
+      ((m += g), (v += W) > c && ((h += q), (v -= L)));
   else
     for (; U.push(m, h), h != D; )
-      (h += q), (v += L) > P && ((m += g), (v -= W));
+      ((h += q), (v += L) > P && ((m += g), (v -= W)));
   return U;
 }
 function lP(z, V, l, D, v) {
@@ -6655,22 +6679,22 @@ function lP(z, V, l, D, v) {
 }
 function DP(z, V) {
   var l = new PIXI.Point();
-  (z.lastX = z.x), (z.lastY = z.y);
+  ((z.lastX = z.x), (z.lastY = z.y));
   var D = V ? (1 + (0.3 * Bz[0]) / 8) * (1 == oz && Fz ? 1.5 : 1) : 1;
   if (z.moving)
-    (z.sx += (Math.cos(z.moveDirection) * TV * D * 1) / 60),
-      (z.sy += (Math.sin(z.moveDirection) * TV * D * 1) / 60);
+    ((z.sx += (Math.cos(z.moveDirection) * TV * D * 1) / 60),
+      (z.sy += (Math.sin(z.moveDirection) * TV * D * 1) / 60));
   else {
     var v = Math.sqrt(z.sx * z.sx + z.sy * z.sy),
       c = Math.atan2(z.sy, z.sx) + Math.PI;
-    (z.sx += Math.cos(c) * Math.min(v, ($V * D * 1) / 60)),
-      (z.sy += Math.sin(c) * Math.min(v, ($V * D * 1) / 60));
+    ((z.sx += Math.cos(c) * Math.min(v, ($V * D * 1) / 60)),
+      (z.sy += Math.sin(c) * Math.min(v, ($V * D * 1) / 60)));
   }
   var P = Math.sqrt(z.sx * z.sx + z.sy * z.sy),
     L = fV * D;
   if (P > L) {
     c = Math.atan2(z.sy, z.sx);
-    (z.sx = Math.cos(c) * L), (z.sy = Math.sin(c) * L);
+    ((z.sx = Math.cos(c) * L), (z.sy = Math.sin(c) * L));
   }
   if (
     ((z.x += (1 * z.sx) / 60),
@@ -6693,8 +6717,8 @@ function DP(z, V) {
             l,
           );
           if (isFinite(q)) {
-            (z.x = z.lastX + l.x * dV * -0.25),
-              (z.y = z.lastY + l.y * dV * -0.25);
+            ((z.x = z.lastX + l.x * dV * -0.25),
+              (z.y = z.lastY + l.y * dV * -0.25));
             break;
           }
         }
@@ -6711,8 +6735,8 @@ function DP(z, V) {
             l,
           );
           if (isFinite(q)) {
-            (z.x = z.lastX + l.x * dV * -0.25),
-              (z.y = z.lastY + l.y * dV * -0.25);
+            ((z.x = z.lastX + l.x * dV * -0.25),
+              (z.y = z.lastY + l.y * dV * -0.25));
             break;
           }
         }
@@ -6759,7 +6783,7 @@ function cP(z, V) {
         v = V.position.cpy().sub(l).nor(),
         c = D.cpy().sub(v.cpy().scl(2 * D.dot(v))),
         P = z.position.cpy();
-      z.position.set(l.x, l.y), z.position.add(c.nor().scl(l.dst(P)));
+      (z.position.set(l.x, l.y), z.position.add(c.nor().scl(l.dst(P))));
       var L = Math.sqrt(z.sx * z.sx + z.sy * z.sy);
       return (
         c.nor().scl(L),
@@ -6772,7 +6796,7 @@ function cP(z, V) {
   }
   return false;
 }
-(zP.prototype.add = function (z, V) {
+((zP.prototype.add = function (z, V) {
   this.grid[Math.floor(V.x / this.gridSize)][
     Math.floor(V.y / this.gridSize)
   ].add(z);
@@ -6905,13 +6929,13 @@ function cP(z, V) {
     return l * l + D * D;
   }),
   (PIXI.ObservablePoint.prototype.sub = function (z) {
-    return (this.x -= z.x), (this.y -= z.y), this;
+    return ((this.x -= z.x), (this.y -= z.y), this);
   }),
   (PIXI.ObservablePoint.prototype.add = function (z) {
-    return (this.x += z.x), (this.y += z.y), this;
+    return ((this.x += z.x), (this.y += z.y), this);
   }),
   (PIXI.ObservablePoint.prototype.scl = function (z) {
-    return (this.x *= z), (this.y *= z), this;
+    return ((this.x *= z), (this.y *= z), this);
   }),
   (PIXI.ObservablePoint.prototype.len = function (z) {
     return Math.sqrt(this.x * this.x + this.y * this.y);
@@ -6949,7 +6973,7 @@ function cP(z, V) {
   (PIXI.Point.prototype.nor = PIXI.ObservablePoint.prototype.nor),
   (PIXI.Point.prototype.cpy = PIXI.ObservablePoint.prototype.cpy),
   (PIXI.Point.prototype.rotate90 = PIXI.ObservablePoint.prototype.rotate90),
-  (PIXI.Point.prototype.dot = PIXI.ObservablePoint.prototype.dot);
+  (PIXI.Point.prototype.dot = PIXI.ObservablePoint.prototype.dot));
 var PP = new PIXI.Point();
 function LP(z, V) {
   var l = ((z, V, l, D, v) => {
@@ -7012,8 +7036,8 @@ function WP(z, V) {
                   l,
                 );
                 if (isFinite(L)) {
-                  (v.x = v.lastX + l.x * dV * -0.25),
-                    (v.y = v.lastY + l.y * dV * -0.25);
+                  ((v.x = v.lastX + l.x * dV * -0.25),
+                    (v.y = v.lastY + l.y * dV * -0.25));
                   break;
                 }
               }
@@ -7029,8 +7053,8 @@ function WP(z, V) {
                   l,
                 );
                 if (isFinite(L)) {
-                  (v.x = v.lastX + l.x * dV * -0.25),
-                    (v.y = v.lastY + l.y * dV * -0.25);
+                  ((v.x = v.lastX + l.x * dV * -0.25),
+                    (v.y = v.lastY + l.y * dV * -0.25));
                   break;
                 }
               }
@@ -7039,7 +7063,7 @@ function WP(z, V) {
   if (V) {
     var g = {};
     for (var q in Uz)
-      Uz[q].lifetime--,
+      (Uz[q].lifetime--,
         Uz[q].lifetime <= 0
           ? (g[q] = true)
           : ((Uz[q].lastPosition = Uz[q].position.cpy()),
@@ -7055,8 +7079,8 @@ function WP(z, V) {
                 height: 1.25 * Uz[q].height,
                 duration: 1e3 / 3,
                 easing: "easeInCubic",
-              })));
-    for (var q in g) o.removeChild(Uz[q]), delete Uz[q];
+              }))));
+    for (var q in g) (o.removeChild(Uz[q]), delete Uz[q]);
     for (var q in Uz) {
       if (!((m = Uz[q]).initialTurn >= lz))
         if (E)
@@ -7099,20 +7123,20 @@ function gP(z) {
 }
 function qP(z) {
   var V = new Date().getTime();
-  if (e > 0 || SL) {
+  if (e > 0 || isMapEditor) {
     lz++;
     for (var l = false; Dz.length > 0 && Dz[0].turn <= lz; )
-      YD(Dz[0].dv), (l = true), Dz.splice(0, 1);
+      (YD(Dz[0].dv), (l = true), Dz.splice(0, 1));
     if ((WP(!l && (2 != hz || 1 != JV), true), n))
       l || (XV[HV] && !XV[HV].visible && DP(XV[HV], true));
     else {
       for (; Wz.length > 0 && Wz[0].turn <= lz; )
-        XV[HV] &&
+        (XV[HV] &&
           ((XV[HV].shooting = Wz[0].input.shooting),
           (XV[HV].moving = Wz[0].input.moving),
           (XV[HV].aimDirection = Wz[0].input.aimDirection),
           (XV[HV].moveDirection = Wz[0].input.moveDirection)),
-          Wz.splice(0, 1);
+          Wz.splice(0, 1));
       l ||
         tP ||
         (Fz && 5 == oz) ||
@@ -7142,7 +7166,7 @@ function qP(z) {
           } catch (z) {}
           c.dotBlastAnim = null;
         }
-        TP
+        (TP
           ? (P.alpha = 1)
           : (c.shieldAppearAnim = anime({
               targets: P,
@@ -7150,13 +7174,13 @@ function qP(z) {
               duration: 250,
               easing: "linear",
               complete: ((z) => () => {
-                0 != z.state || c.dotBlastAnim || (z.alpha = 0),
-                  (c.shieldAppearAnim = null);
+                (0 != z.state || c.dotBlastAnim || (z.alpha = 0),
+                  (c.shieldAppearAnim = null));
               })(P),
             })),
           (P.state = 1),
           (P.lastAppearTurn =
-            c.creationTurn + 300 * Math.floor((lz - c.creationTurn) / 300));
+            c.creationTurn + 300 * Math.floor((lz - c.creationTurn) / 300)));
       }
       1 == P.state &&
       lz >= P.lastAppearTurn + 300 * P.appearPercent &&
@@ -7244,9 +7268,9 @@ function YP(z) {
     }
     if (CP) {
       var g = { x: L.x, y: L.y };
-      UP &&
+      (UP &&
         ((L.x = L.x * z + UP.x * (1 - z)), (L.y = L.y * z + UP.y * (1 - z))),
-        (UP = g);
+        (UP = g));
     }
     var q = L.x - lV / 2,
       m = L.y - DV / 2,
@@ -7254,11 +7278,11 @@ function YP(z) {
       a = 0;
     if (Hz) {
       var B = new Date().getTime() - rz;
-      if (B > 1e3) (Hz = false), (U.rotation = 0);
+      if (B > 1e3) ((Hz = false), (U.rotation = 0));
       else {
         var C = B / 1e3;
-        (j = 1 * mP(C, Math.PI, Math.PI / 2) * hP(1 - C)),
-          (a = 1 * mP(C, 0.33 * Math.PI, 0.66 * Math.PI) * hP(1 - C));
+        ((j = 1 * mP(C, Math.PI, Math.PI / 2) * hP(1 - C)),
+          (a = 1 * mP(C, 0.33 * Math.PI, 0.66 * Math.PI) * hP(1 - C)));
       }
     }
     if (
@@ -7273,54 +7297,59 @@ function YP(z) {
       var Y = 1 / U.scale.x,
         o = (U.position.x % 1) * Y,
         Z = (U.position.y % 1) * Y;
-      (t.position.x = Math.round(t.position.x / Y) * Y - o + (Y / 2) * 0),
-        (t.position.y = Math.round(t.position.y / Y) * Y - Z + (Y / 2) * 0);
+      ((t.position.x = Math.round(t.position.x / Y) * Y - o + (Y / 2) * 0),
+        (t.position.y = Math.round(t.position.y / Y) * Y - Z + (Y / 2) * 0));
     }
-    var $ = cc(L);
+    var $ = getLocationWithBuildDistance(L);
     if (iz && Nc) {
-      (v = Nc),
+      ((v = Nc),
         (c = $),
-        ((D = iz).rotation = Math.atan2(Nv(c.y) - v.y, Nv(c.x) - v.x)),
+        ((D = iz).rotation = Math.atan2(
+          snapToGrid(c.y) - v.y,
+          snapToGrid(c.x) - v.x,
+        )),
         (D.x =
           (v.x +
             Math.cos(D.rotation) * (0.9 * v.size) +
-            Nv(c.x) -
+            snapToGrid(c.x) -
             Math.cos(D.rotation) * ((0.9 * wz.width) / 2)) /
           2),
         (D.y =
           (v.y +
             Math.sin(D.rotation) * (0.9 * v.size) +
-            Nv(c.y) -
+            snapToGrid(c.y) -
             Math.sin(D.rotation) * ((0.9 * wz.width) / 2)) /
           2),
         (D.width =
-          Math.sqrt((v.x - Nv(c.x)) ** 2 + (v.y - Nv(c.y)) ** 2) -
-          0.9 * (v.size + wz.width / 2));
+          Math.sqrt(
+            (v.x - snapToGrid(c.x)) ** 2 + (v.y - snapToGrid(c.y)) ** 2,
+          ) -
+          0.9 * (v.size + wz.width / 2)));
       var Q = Nc.position.dst($);
-      (iz.visible = !n && !K.shooting && Q < VV),
-        (iz.height = Q > 0.8 * VV ? ((1 - Q / VV) / 0.2) * dV : dV);
+      ((iz.visible = !n && !K.shooting && Q < VV),
+        (iz.height = Q > 0.8 * VV ? ((1 - Q / VV) / 0.2) * dV : dV));
     }
-    (wz.visible = !n && !K.shooting),
-      wz.visible && wz.position.set(Nv($.x), Nv($.y));
+    ((wz.visible = !n && !K.shooting),
+      wz.visible && wz.position.set(snapToGrid($.x), snapToGrid($.y)));
   }
   if (CP) {
     for (var d in XV) {
-      ((s = XV[d]).realX = s.x),
+      (((s = XV[d]).realX = s.x),
         (s.realY = s.y),
         s.lastVisualX &&
           ((s.x = s.x * z + s.lastVisualX * (1 - z)),
           (s.y = s.y * z + s.lastVisualY * (1 - z))),
         (s.lastVisualX = s.realX),
-        (s.lastVisualY = s.realY);
+        (s.lastVisualY = s.realY));
     }
     for (var d in Uz) {
-      ((b = Uz[d]).realX = b.x),
+      (((b = Uz[d]).realX = b.x),
         (b.realY = b.y),
         b.lastVisualX &&
           ((b.x = b.x * z + b.lastVisualX * (1 - z)),
           (b.y = b.y * z + b.lastVisualY * (1 - z))),
         (b.lastVisualX = b.realX),
-        (b.lastVisualY = b.realY);
+        (b.lastVisualY = b.realY));
     }
   }
   for (var d in XV)
@@ -7337,18 +7366,18 @@ function YP(z) {
         1 == x.visibility)
       ) {
         var y = d == HV ? XV[d].moving : 0 != XV[d].sx || 0 != XV[d].sy;
-        (x.sprite.visible = y),
+        ((x.sprite.visible = y),
           SV &&
             d != HV &&
             ((XV[d].usernameText.visible = y),
-            XV[d].badge && (XV[d].badge.visible = y));
+            XV[d].badge && (XV[d].badge.visible = y)));
       } else if (2 == x.visibility) {
         y = d == HV ? XV[d].moving : 0 != XV[d].sx || 0 != XV[d].sy;
         x.sprite.visible = !y;
       }
     }
   for (var d in XV)
-    XV[d].shield.position.set(XV[d].position.x, XV[d].position.y),
+    (XV[d].shield.position.set(XV[d].position.x, XV[d].position.y),
       XV[d].usernameText.position.set(
         XV[d].position.x,
         XV[d].position.y - 1.3 * kz,
@@ -7360,7 +7389,7 @@ function YP(z) {
             XV[d].badge.width / 2 -
             0.5 * kz,
           XV[d].usernameText.y,
-        );
+        ));
   if (
     (XV[HV] &&
       lz > 300 &&
@@ -7378,23 +7407,23 @@ function YP(z) {
                 }
               if (!V) {
                 var D = new PIXI.Sprite(F.marker2);
-                (D.width = kz),
+                ((D.width = kz),
                   (D.height = (D.width / D.texture.width) * D.texture.height),
                   D.anchor.set(0.5),
                   (D.tint = Pl(z)),
                   (D.playerId = z),
                   p.addChild(D),
-                  Vc.push(D);
+                  Vc.push(D));
                 var v = new PIXI.Text(nz[z] ? nz[z] : "", {
                   fontFamily: "Arial",
                   fontSize: Math.round(window.innerHeight / 60),
                   fill: PV ? 16777215 : 0,
                   align: "center",
                 });
-                v.anchor.set(0.5),
+                (v.anchor.set(0.5),
                   v.scale.set(1 / U.scale.x),
                   (D.playerText = v),
-                  p.addChild(v);
+                  p.addChild(v));
               }
             }
           for (l = 0; l < Vc.length; l++) {
@@ -7446,12 +7475,12 @@ function YP(z) {
                             Math.cos(c.rotation + Math.PI) * c.height * 1.2),
                           (c.playerText.y =
                             c.y - c.height - c.playerText.height / 2)));
-              } else (c.visible = false), (c.playerText.visible = false);
+              } else ((c.visible = false), (c.playerText.visible = false));
             } else
-              p.removeChild(Vc[l].playerText),
+              (p.removeChild(Vc[l].playerText),
                 p.removeChild(Vc[l]),
                 Vc.splice(l, 1),
-                l--;
+                l--);
           }
         }
       })(),
@@ -7460,21 +7489,21 @@ function YP(z) {
     CP)
   ) {
     for (var d in XV) {
-      ((s = XV[d]).x = s.realX), (s.y = s.realY);
+      (((s = XV[d]).x = s.realX), (s.y = s.realY));
     }
     for (var d in Uz) {
       var b;
-      ((b = Uz[d]).x = b.realX), (b.y = b.realY);
+      (((b = Uz[d]).x = b.realX), (b.y = b.realY));
     }
   }
-  (Fl || cV) && h.render(R, void 0, false),
+  ((Fl || cV) && h.render(R, void 0, false),
     eD && h.render(eD, void 0, false),
     e > 0 && !n && new Date().getTime() - oD > 1e3
       ? ((tP = true),
         (document.getElementById("internet-issue").style.display = "block"))
       : tP &&
         ((document.getElementById("internet-issue").style.display = "none"),
-        (tP = false));
+        (tP = false)));
 }
 var oP,
   ZP,
@@ -7484,14 +7513,14 @@ var oP,
   fP = 0,
   TP = false;
 function $P(z, V) {
-  (document.getElementById("fps").textContent =
+  ((document.getElementById("fps").textContent =
     "server: " + k + " fps: " + Math.round(z) + " ping: " + Math.round(L)),
     V &&
       (console.log("panic: simulation is too late, dropping updates"),
       MainLoop.resetFrameDelta(),
-      SL || (lz = Vz)),
+      isMapEditor || (lz = Vz)),
     lz > nP && ((nP += ++fP < 10 ? 600 : 3600), Math.round(z), Math.round(L)),
-    (TP = z < 30);
+    (TP = z < 30));
 }
 function QP(z) {
   var V = z.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"),
@@ -7515,13 +7544,13 @@ function dP(z) {
   );
 }
 function sP(z, V) {
-  (sz = true),
+  ((sz = true),
     (oP = z),
     (FP = V.picture),
     (KP = V.email),
     yP(),
     dP(KP) &&
-      (document.getElementById("account-warning").style.display = "block");
+      (document.getElementById("account-warning").style.display = "block"));
 }
 function JP() {
   if (((opcode = null), "undefined" != typeof Storage))
@@ -7533,14 +7562,14 @@ function JP() {
 }
 function xP() {
   google.accounts.id.revoke(KP, (z) => {
-    console.log("User signed out from google."),
+    (console.log("User signed out from google."),
       z.successful ||
         (alert("Google logout error: " + z.error),
         console.error("Google logout error: " + z.error)),
       (sz = false),
       JP(),
       (document.getElementById("account-warning").style.display = "none"),
-      google.accounts.id.disableAutoSelect();
+      google.accounts.id.disableAutoSelect());
     try {
       localStorage.removeItem("previousGoogleCredential");
     } catch (z) {}
@@ -7549,24 +7578,24 @@ function xP() {
 function SP(z) {
   if ((console.log("Facebook login status", z), !sz))
     if ("connected" === z.status) {
-      (Jz = true),
+      ((Jz = true),
         (ZP = z.authResponse.accessToken),
         FB.api("/me?fields=picture,email&redirect=false", (z) => {
-          z && z.picture && z.picture.data && (FP = z.picture.data.url),
+          (z && z.picture && z.picture.data && (FP = z.picture.data.url),
             z && z.email && (KP = z.email),
-            yP();
-        });
+            yP());
+        }));
       try {
         localStorage.removeItem("wasLoggedInWithGoogle");
       } catch (z) {}
-    } else Jz && JP(), (Jz = false);
+    } else (Jz && JP(), (Jz = false));
 }
 function RP() {
   var z = new XMLHttpRequest();
-  (z.onreadystatechange = () => {
+  ((z.onreadystatechange = () => {
     if (4 == z.readyState && 200 == z.status)
       if (-1 != z.responseText.indexOf("ERROR"))
-        console.error("loginOnServer returned ERROR"), bP();
+        (console.error("loginOnServer returned ERROR"), bP());
       else {
         var V = z.responseText.split("\n");
         opcode = V[0];
@@ -7590,7 +7619,7 @@ function RP() {
           } catch (z) {
             console.log(z);
           }
-        F && VL(true),
+        (F && VL(true),
           window.location.search.startsWith("?my-account")
             ? BL()
             : "?tourney-mgr" == window.location.search
@@ -7607,7 +7636,7 @@ function RP() {
                     ))
                   ) {
                     var V = new XMLHttpRequest();
-                    (V.onreadystatechange = () => {
+                    ((V.onreadystatechange = () => {
                       4 == V.readyState && 200 == V.status
                         ? -1 != V.responseText.indexOf("ERROR")
                           ? alert(V.responseText.replace("ERROR\n", ""))
@@ -7622,12 +7651,12 @@ function RP() {
                             " - Error joining team",
                           "error",
                         );
-                      });
+                      }));
                     var D = window.location.search.replace(
                       "?tourney-join&c=",
                       "",
                     );
-                    V.open(
+                    (V.open(
                       "GET",
                       G +
                         "/tourney/useInviteCode?s=" +
@@ -7638,7 +7667,7 @@ function RP() {
                         encodeURIComponent(z),
                       true,
                     ),
-                      V.send(null);
+                      V.send(null));
                   }
                 })(),
           v &&
@@ -7648,17 +7677,17 @@ function RP() {
               "Attention: your account was connected after you joined, your game won't be recorded and you won't earn coins",
               "error",
             ),
-          Qc();
+          Qc());
       }
     else 4 == z.readyState && 200 != z.status && z.onerror(z.status);
   }),
     (z.onerror = (z) => {
-      bP(),
+      (bP(),
         xD(
           new Date().toLocaleTimeString() + " - Error at login on server",
           "error",
         ),
-        console.error("loginOnServer error");
+        console.error("loginOnServer error"));
     }),
     z.open(
       "POST",
@@ -7677,10 +7706,10 @@ function RP() {
         ),
       true,
     ),
-    sz ? z.send(oP) : Jz ? z.send(ZP) : z.send(null);
+    sz ? z.send(oP) : Jz ? z.send(ZP) : z.send(null));
 }
 function yP() {
-  (document.getElementById("login-popup").style.display = "none"),
+  ((document.getElementById("login-popup").style.display = "none"),
     (document.getElementById("unconnected-block").style.display = "none"),
     (document.getElementById("connected-block").style.display = "block"),
     (document.getElementById("profile-picture").src = FP),
@@ -7689,7 +7718,7 @@ function yP() {
       "none"),
     (document.getElementById("respawn-not-connected-gm4").style.display =
       "none"),
-    RP();
+    RP());
 }
 function bP() {
   return (
@@ -7703,12 +7732,12 @@ function bP() {
   );
 }
 function XP() {
-  (document.getElementById("login-popup").style.display = "block"),
+  ((document.getElementById("login-popup").style.display = "block"),
     (void 0 !== window.google &&
       void 0 !== window.google.accounts &&
       void 0 !== window.google.accounts.id) ||
       (document.getElementById("google-login-button").innerHTML =
-        '<div class="blocked">Your browser is blocking Google API. Unblock to sign-in with Google.</div>');
+        '<div class="blocked">Your browser is blocking Google API. Unblock to sign-in with Google.</div>'));
 }
 function HP(z) {
   return (
@@ -7753,7 +7782,7 @@ var rP = [],
 function wP(z, V, l, D, v, c, P, L) {
   z.className += " locked";
   var W = document.createElement("a");
-  l && ((W.href = l), (W.target = "_blank")),
+  (l && ((W.href = l), (W.target = "_blank")),
     (W.innerHTML = D),
     (W.className = "button " + v),
     z.appendChild(W),
@@ -7771,7 +7800,7 @@ function wP(z, V, l, D, v, c, P, L) {
         }
         "undefined" != typeof gtag &&
           gtag("event", P, { event_category: "Click" });
-      });
+      }));
 }
 
 var kP = [
@@ -7829,10 +7858,10 @@ function eP(z) {
   return true;
 }
 function NP(z) {
-  (document.getElementById("skin-tab-" + IP).className = "skin-tab"),
+  ((document.getElementById("skin-tab-" + IP).className = "skin-tab"),
     (document.getElementById("skin-tab-" + z).className = "skin-tab selected"),
     (IP = z),
-    VL(true);
+    VL(true));
 }
 function zL(z, V, l) {
   var D = document.createElement("div");
@@ -7958,7 +7987,7 @@ function lL(z, V) {
     Tz[-1] = z;
     var D = rP[l],
       v = WD(-1, D.offsetWidth);
-    D.parentNode.replaceChild(v, D), (rP[l] = v);
+    (D.parentNode.replaceChild(v, D), (rP[l] = v));
   }
   if (!V && "undefined" != typeof Storage)
     try {
@@ -7973,10 +8002,10 @@ function DL(z, V) {
   Qz = z;
   for (var l = 0; l < rP.length; l++)
     if (rP[l].skinId) {
-      (cl[-1] = kV[Qz >= 0 ? Qz : 0]), (Tz[-1] = rP[l].skinId);
+      ((cl[-1] = kV[Qz >= 0 ? Qz : 0]), (Tz[-1] = rP[l].skinId));
       var D = rP[l],
         v = WD(-1, D.offsetWidth);
-      D.parentNode.replaceChild(v, D), (rP[l] = v);
+      (D.parentNode.replaceChild(v, D), (rP[l] = v));
     }
   if (!V && "undefined" != typeof Storage)
     try {
@@ -8018,11 +8047,11 @@ function gL() {
     document.getElementById("show-collision-circle").checked)
   ) {
     var z = new PIXI.Graphics();
-    z.lineStyle(1, 16711680),
+    (z.lineStyle(1, 16711680),
       z.drawCircle(0, 0, (kz / GV) * QV),
-      XV[-2].addChild(z);
+      XV[-2].addChild(z));
   }
-  cL.stage.setTransform(
+  (cL.stage.setTransform(
     cL.width / 2 / cL.resolution,
     cL.height / 2 / cL.resolution,
     1 / DD[PL].size,
@@ -8033,7 +8062,7 @@ function gL() {
     0,
     0,
   ),
-    localStorage.setItem("skinEditorSkinModel", JSON.stringify(DD[PL]));
+    localStorage.setItem("skinEditorSkinModel", JSON.stringify(DD[PL])));
 }
 function qL(z, V) {
   var l = '<option name=""></option>';
@@ -8054,64 +8083,64 @@ function qL(z, V) {
   var L = document.createElement("span");
   L.innerHTML = " X: ";
   var W = document.createElement("input");
-  W.setAttribute("type", "number"),
+  (W.setAttribute("type", "number"),
     W.setAttribute("step", "0.1"),
-    W.setAttribute("value", z.x);
+    W.setAttribute("value", z.x));
   var g = document.createElement("span");
   g.innerHTML = " Y: ";
   var q = document.createElement("input");
-  q.setAttribute("type", "number"),
+  (q.setAttribute("type", "number"),
     q.setAttribute("step", "0.1"),
-    q.setAttribute("value", z.y);
+    q.setAttribute("value", z.y));
   var m = document.createElement("span");
   m.innerHTML = " RPS: ";
   var h = document.createElement("input");
-  h.setAttribute("type", "number"),
+  (h.setAttribute("type", "number"),
     h.setAttribute("step", "0.1"),
-    h.setAttribute("value", z.speed / Math.PI / 2);
+    h.setAttribute("value", z.speed / Math.PI / 2));
   var U = document.createElement("span");
   U.innerHTML = " Size: ";
   var t = document.createElement("input");
-  t.setAttribute("type", "number"),
+  (t.setAttribute("type", "number"),
     t.setAttribute("step", "0.1"),
-    t.setAttribute("value", z.size);
+    t.setAttribute("value", z.size));
   var j = document.createElement("span");
   j.innerHTML = " Layer: ";
   var a = document.createElement("input");
-  a.setAttribute("type", "number"), a.setAttribute("value", z.layer);
+  (a.setAttribute("type", "number"), a.setAttribute("value", z.layer));
   var B = document.createElement("span");
   B.innerHTML = " Visibility: ";
   var C = document.createElement("input");
-  C.setAttribute("type", "number"),
+  (C.setAttribute("type", "number"),
     C.setAttribute(
       "title",
       "0=always\n1=only when moving\n2=only when standing still",
     ),
-    C.setAttribute("value", z.visibility);
+    C.setAttribute("value", z.visibility));
   var p = document.createElement("span");
   p.innerHTML = " FixedRot";
   var Y = document.createElement("input");
-  Y.setAttribute("type", "checkbox"),
+  (Y.setAttribute("type", "checkbox"),
     Y.setAttribute("title", "on = rotation is not cumulative with copter hull"),
-    z.fixedRotation && Y.setAttribute("checked", "");
+    z.fixedRotation && Y.setAttribute("checked", ""));
   var o = document.createElement("span");
   o.innerHTML = " NoRot";
   var Z = document.createElement("input");
-  Z.setAttribute("type", "checkbox"),
+  (Z.setAttribute("type", "checkbox"),
     Z.setAttribute(
       "title",
       "on = the rotor does not rotate and has fixed direction independent from copter direction",
     ),
-    z.noRotation && Z.setAttribute("checked", "");
+    z.noRotation && Z.setAttribute("checked", ""));
   var F = document.createElement("span");
   F.innerHTML = " Tinted";
   var K = document.createElement("input");
-  K.setAttribute("type", "checkbox"),
+  (K.setAttribute("type", "checkbox"),
     K.setAttribute("title", "on = rotor is tinted with player color"),
-    z.tinted && K.setAttribute("checked", "");
+    z.tinted && K.setAttribute("checked", ""));
   var n = document.createElement("button");
   function f() {
-    (z.img = P.value),
+    ((z.img = P.value),
       (z.x = parseFloat(W.value)),
       (z.y = parseFloat(q.value)),
       (z.speed = parseFloat(h.value) * Math.PI * 2),
@@ -8121,7 +8150,7 @@ function qL(z, V) {
       (z.fixedRotation = Y.checked),
       (z.noRotation = Z.checked),
       (z.tinted = K.checked),
-      gL();
+      gL());
   }
   return (
     (n.className = "button"),
@@ -8158,7 +8187,7 @@ function qL(z, V) {
     Z.addEventListener("input", f),
     K.addEventListener("input", f),
     n.addEventListener("click", () => {
-      DD[PL].rotors.splice(V, 1), gL(), mL();
+      (DD[PL].rotors.splice(V, 1), gL(), mL());
     }),
     v
   );
@@ -8200,17 +8229,17 @@ function hL() {
     transparent: false,
     resolution: zz * Ul,
   });
-  z.plugins.interaction &&
+  (z.plugins.interaction &&
     (z.plugins.interaction.destroy(), (z.plugins.interaction = null)),
     z.plugins.accessibility &&
       (z.plugins.accessibility.destroy(), (z.plugins.accessibility = null)),
     (z.backgroundColor = 15923199),
-    (cL = z);
+    (cL = z));
   var V = new PIXI.Container();
-  (z.stage = V),
+  ((z.stage = V),
     V.setTransform(z.width / 2 / zz, z.height / 2 / zz, 1, 1, 0, 0, 0, 0, 0),
     document.getElementById("skin-editor-canvas").appendChild(z.view),
-    (DD[PL] = { base: "", notint: "", rotors: [], size: 1 });
+    (DD[PL] = { base: "", notint: "", rotors: [], size: 1 }));
   try {
     if (
       (localStorage.getItem("skinEditorSkinModel") &&
@@ -8220,7 +8249,7 @@ function hL() {
       for (var l in (LL = JSON.parse(localStorage.getItem("skinEditorImages"))))
         F[l] = PIXI.Texture.fromImage(LL[l]);
   } catch (err) {}
-  mL(),
+  (mL(),
     (Tz[-2] = PL),
     (cl[-2] = kV[Qz >= 0 ? Qz : 0]),
     setTimeout(gL, 0),
@@ -8241,52 +8270,52 @@ function hL() {
           : 2 == v.visibility && (v.sprite.visible = !c);
       }
       z.render(V);
-    }, 1e3 / 60));
+    }, 1e3 / 60)));
   defly.closeSkinEditor = UL;
   defly.saveSkin = tL;
   defly.clearSkin = () => {
-    localStorage.removeItem("skinEditorImages"),
+    (localStorage.removeItem("skinEditorImages"),
       localStorage.removeItem("skinEditorSkinModel"),
       (DD[PL] = { base: "", notint: "", rotors: [], size: 1 }),
       (LL = {}),
       gL(),
-      mL();
+      mL());
   };
-  document.getElementById("skin-upload-input").addEventListener("change", jL),
+  (document.getElementById("skin-upload-input").addEventListener("change", jL),
     document
       .getElementById("skin-editor-input")
       .addEventListener("change", () => {
         !((z) => {
           for (var V = 0; V < z.files.length; V++) WL(z.files[V]);
         })(document.getElementById("skin-editor-input"));
-      });
+      }));
   document.getElementById("skin-editor-size").addEventListener("input", () => {
-    (DD[PL].size = parseFloat(
+    ((DD[PL].size = parseFloat(
       document.getElementById("skin-editor-size").value,
     )),
-      gL();
+      gL());
   });
   document.getElementById("skin-editor-base").addEventListener("change", () => {
-    (DD[PL].base = document.getElementById("skin-editor-base").value), gL();
+    ((DD[PL].base = document.getElementById("skin-editor-base").value), gL());
   });
   document
     .getElementById("skin-editor-notint")
     .addEventListener("change", () => {
-      (DD[PL].notint = document.getElementById("skin-editor-notint").value),
-        gL();
+      ((DD[PL].notint = document.getElementById("skin-editor-notint").value),
+        gL());
     });
   document
     .getElementById("show-collision-circle")
     .addEventListener("change", gL);
   document.getElementById("stance-idle").addEventListener("click", () => {
-    (cL.stance = 0),
+    ((cL.stance = 0),
       document.getElementById("stance-idle").classList.remove("back"),
-      document.getElementById("stance-moving").classList.add("back");
+      document.getElementById("stance-moving").classList.add("back"));
   });
   document.getElementById("stance-moving").addEventListener("click", () => {
-    (cL.stance = 1),
+    ((cL.stance = 1),
       document.getElementById("stance-idle").classList.add("back"),
-      document.getElementById("stance-moving").classList.remove("back");
+      document.getElementById("stance-moving").classList.remove("back"));
   });
   var D = "";
   for (var l in F) {
@@ -8320,9 +8349,9 @@ function hL() {
   document.getElementById("skin-editor").style.display = "block";
 }
 function UL() {
-  clearInterval(vL),
+  (clearInterval(vL),
     (document.getElementById("skin-editor").style.display = "none"),
-    lL(PL, true);
+    lL(PL, true));
 }
 function tL() {
   var z = {};
@@ -8338,40 +8367,40 @@ function tL() {
 function jL() {
   var z = document.getElementById("skin-upload-input").files[0],
     V = new FileReader();
-  (V.onload = () => {
+  ((V.onload = () => {
     var z = JSON.parse(V.result);
     for (var l in (console.log(z), (DD[PL] = z.spec), z.images)) {
       var D = document.createElement("img");
-      (D.src = z.images[l]),
+      ((D.src = z.images[l]),
         (LL[l] = z.images[l]),
-        (F[l] = PIXI.Texture.fromImage(D.src));
+        (F[l] = PIXI.Texture.fromImage(D.src)));
     }
-    localStorage.setItem("skinEditorImages", JSON.stringify(LL)),
+    (localStorage.setItem("skinEditorImages", JSON.stringify(LL)),
       gL(),
       mL(),
-      (document.getElementById("skin-upload-input").value = "");
+      (document.getElementById("skin-upload-input").value = ""));
   }),
-    V.readAsText(z);
+    V.readAsText(z));
 }
 function aL(z) {
   var V = z,
     D = new XMLHttpRequest();
-  (D.onreadystatechange = () => {
+  ((D.onreadystatechange = () => {
     4 == D.readyState && D.status;
   }),
     (D.onerror = (z) => {
-      dl("Error updating badge"), console.log(z);
+      (dl("Error updating badge"), console.log(z));
     }),
     D.open("POST", `${G}/account/updateBadge?s=${opcode}&b=${V}`, true),
-    D.send(null);
+    D.send(null));
 }
 function BL() {
   if (sz || Jz) {
     var z = new XMLHttpRequest();
-    (z.onreadystatechange = () => {
+    ((z.onreadystatechange = () => {
       if (4 == z.readyState && 200 == z.status) {
         var V = z.responseText.split("\n");
-        (_P = parseInt(V[0]) > 0),
+        ((_P = parseInt(V[0]) > 0),
           (EP = V[1]),
           (document.getElementById("ma-coins").innerHTML = Math.floor(EP)),
           (document.getElementById("account-premium").style.display = _P
@@ -8382,7 +8411,7 @@ function BL() {
             : "block"),
           (document.getElementById("reserved-nickname").value = V[2]),
           (document.getElementById("ma-player-name").innerHTML =
-            document.getElementById("username").value);
+            document.getElementById("username").value));
         var l = parseInt(V[3]);
         V.length >= 5 &&
           ((document.getElementById("discord-id").value = V[4]),
@@ -8410,12 +8439,12 @@ function BL() {
                 var V = z.target.src.split("/");
                 aL(parseInt(V[V.length - 1]));
               } else aL(0);
-              document
+              (document
                 .getElementById("badge-select")
                 .childNodes.forEach((z) => {
                   z.classList.remove("selected");
                 }),
-                z.target.classList.add("selected");
+                z.target.classList.add("selected"));
             }),
           document.getElementById("my-account-button") &&
             ((document.getElementById("my-account-button").enabled = true),
@@ -8425,24 +8454,24 @@ function BL() {
           !_P)
         ) {
           var c = document.getElementById("change-discord-id-block");
-          c.parentElement.removeChild(c),
-            document.getElementById("change-discord-id-np").appendChild(c);
+          (c.parentElement.removeChild(c),
+            document.getElementById("change-discord-id-np").appendChild(c));
         }
       } else 4 == z.readyState && 200 != z.status && z.onerror(z.status);
     }),
       (z.onerror = (z) => {
-        xD(
+        (xD(
           new Date().toLocaleTimeString() + " - Error getting account info",
           "error",
         ),
-          console.log(z);
+          console.log(z));
       }),
       z.open("POST", `${G}/account/myInfo?s=${opcode}`, true),
       z.send(null),
       document.getElementById("my-account-button") &&
         ((document.getElementById("my-account-button").enabled = false),
         (document.getElementById("my-account-button").innerHTML =
-          ml("Loading...")));
+          ml("Loading..."))));
   } else XP();
 }
 function CL(z, V, l, D) {
@@ -8636,21 +8665,21 @@ function fL(z, V, l) {
     (customKeyboardCommands[V][l] = {}));
 }
 function TL(z) {
-  "KeyB" == z.code || "KeyI" == z.code || "KeyL" == z.code || "Enter" == z.code
+  ("KeyB" == z.code || "KeyI" == z.code || "KeyL" == z.code || "Enter" == z.code
     ? (dl("This key is reserved"), QL({ keyCode: 27 }))
     : QL({ code: z.code, keyCode: z.keyCode }),
     z.preventDefault(),
     z.stopPropagation(),
-    (z.returnValue = false);
+    (z.returnValue = false));
 }
 function $L(z) {
-  QL({ button: z.button }),
+  (QL({ button: z.button }),
     z.preventDefault(),
     z.stopPropagation(),
-    (z.returnValue = false);
+    (z.returnValue = false));
 }
 function QL(z) {
-  window.removeEventListener("keydown", TL, true),
+  (window.removeEventListener("keydown", TL, true),
     window.removeEventListener("mousedown", $L, true),
     (ZL.className = ""),
     (nL = new Date().getTime()),
@@ -8658,7 +8687,7 @@ function QL(z) {
       ? (ZL.innerHTML = "&nbsp;")
       : ((customKeyboardCommands[FL][KL] = z), (ZL.innerHTML = oL(z))),
     localStorage.setItem("keyBindings", JSON.stringify(customKeyboardCommands)),
-    e > 0 && xL();
+    e > 0 && xL());
 }
 var dL = {},
   sL = {},
@@ -8673,18 +8702,18 @@ function xL() {
         void 0 !== l.button && (JL[l.button] = z));
     }
 }
-var SL = false,
+var isMapEditor = false,
   RL = 1,
   yL = [],
   bL = [];
 function XL(z, V, l) {
-  yL[z] ||
+  (yL[z] ||
     ((yL[z] = new PIXI.Sprite(F["capture-blue-" + (0 == z ? "A" : "B")])),
     (yL[z].width = 12),
     (yL[z].height = 12),
     yL[z].anchor.set(0.5),
     a.addChild(yL[z])),
-    yL[z].position.set(V, l);
+    yL[z].position.set(V, l));
 }
 function HL(z, V, l, D) {
   function v(z, V, l) {
@@ -8695,24 +8724,24 @@ function HL(z, V, l, D) {
         fill: V,
         align: "center",
       });
-      v.scale.set(1 / 24, 1 / 24),
+      (v.scale.set(1 / 24, 1 / 24),
         v.anchor.set(0.5, 0.5),
         (v.position.x = l >= 2 ? (D % 4) * 3 : (Math.floor(D / 4) % 4) * 3),
         (v.position.y = l >= 2 ? (Math.floor(D / 4) % 4) * 3 : (D % 4) * 3),
         1 == l && (v.position.x = 9 - v.position.x),
         3 == l && (v.position.y = 9 - v.position.y),
-        z.addChild(v);
+        z.addChild(v));
     }
     var c = new PIXI.Sprite(F.marker);
-    c.anchor.set(0.5, 0.5),
+    (c.anchor.set(0.5, 0.5),
       c.position.set(4.5, 4.5),
       (c.rotation =
         0 == l ? Math.PI : 1 == l ? 0 : 2 == l ? -Math.PI / 2 : Math.PI / 2),
       c.scale.set(0.25 / 24, 0.25 / 24),
       (c.tint = V),
-      z.addChild(c);
+      z.addChild(c));
   }
-  bL[z]
+  (bL[z]
     ? bL[z].position.x == V &&
       bL[z].position.y == l &&
       ((bL[z].spawnDirection = (bL[z].spawnDirection + 1) % 4),
@@ -8723,7 +8752,7 @@ function HL(z, V, l, D) {
       a.addChild(bL[z]),
       (bL[z].spawnDirection = void 0 === D ? 0 : D),
       v(bL[z], OV[z], bL[z].spawnDirection)),
-    bL[z].position.set(V, l);
+    bL[z].position.set(V, l));
 }
 function rL(z, V, l) {
   var D = z.dst2(V);
@@ -8773,13 +8802,13 @@ function _L(z, V, l) {
           L = yV[W];
           break;
         }
-    (D[v] = ML(L, c)), (l[v] = L.dot1 == c);
+    ((D[v] = ML(L, c)), (l[v] = L.dot1 == c));
   }
   var g = 0,
     q = 0;
   for (v = 0; v < D.length; v++)
-    (g += ec(ec(D[v]) - ec(D[(v + 1) % D.length] + Math.PI))),
-      (q += ec(ec(D[(v + 1) % D.length]) - ec(D[v] + Math.PI)));
+    ((g += ec(ec(D[v]) - ec(D[(v + 1) % D.length] + Math.PI))),
+      (q += ec(ec(D[(v + 1) % D.length]) - ec(D[v] + Math.PI))));
   return g > q;
 }
 function iL(z) {
@@ -8807,20 +8836,20 @@ function iL(z) {
   var P = [],
     L = _L(z, V, P),
     W = new DataView(new ArrayBuffer(15 + 5 * z.length));
-  W.setInt32(1, RL++),
+  (W.setInt32(1, RL++),
     W.setInt32(5, z[0].owner),
     W.setFloat32(9, 0),
-    W.setInt16(13, z.length);
+    W.setInt16(13, z.length));
   for (D = 0; D < V.length; D++) {
     var g = V[D];
-    W.setInt32(15 + 5 * D, g.lineId),
-      W.setUint8(15 + 5 * D + 4, (L && P[D]) || (!L && !P[D]) ? 0 : 1);
+    (W.setInt32(15 + 5 * D, g.lineId),
+      W.setUint8(15 + 5 * D + 4, (L && P[D]) || (!L && !P[D]) ? 0 : 1));
   }
   hv(W, false);
 }
 function wL() {
   var z, V;
-  (SL = true),
+  ((isMapEditor = true),
     xL(),
     AV.splice(0, 0, 5066061),
     colorNamesNew.splice(0, 0, "Walls"),
@@ -8878,7 +8907,7 @@ function wL() {
     window.addEventListener(
       "wheel",
       (z) => {
-        z.deltaY < 0 &&
+        (z.deltaY < 0 &&
           ((Nz /= 1.1),
           (zV /= 1.1),
           (fV /= 1.1),
@@ -8891,37 +8920,47 @@ function wL() {
             (fV *= 1.1),
             (TV *= 1.1),
             ($V *= 1.1),
-            kc());
+            kc()));
       },
       true,
-    );
+    ));
   var l = new PIXI.Container();
-  U.addChildAt(l, 0),
+  (U.addChildAt(l, 0),
     window.addEventListener(
       "keydown",
       (z) => {
         if ("+" == z.key)
-          (Nz /= 1.1), (zV /= 1.1), (fV /= 1.1), (TV /= 1.1), ($V /= 1.1), kc();
+          ((Nz /= 1.1),
+            (zV /= 1.1),
+            (fV /= 1.1),
+            (TV /= 1.1),
+            ($V /= 1.1),
+            kc());
         else if ("-" == z.key)
-          (Nz *= 1.1), (zV *= 1.1), (fV *= 1.1), (TV *= 1.1), ($V *= 1.1), kc();
+          ((Nz *= 1.1),
+            (zV *= 1.1),
+            (fV *= 1.1),
+            (TV *= 1.1),
+            ($V *= 1.1),
+            kc());
         else if ("=" == z.key)
-          (Nz = 70), (zV = 40), (fV = 7), (TV = 96), ($V = 48), kc();
+          ((Nz = 70), (zV = 40), (fV = 7), (TV = 96), ($V = 48), kc());
         else if ("g" == z.key) tz = !tz;
         else if ("x" == z.key) XV[HV].visible = !XV[HV].visible;
         else if ("n" == z.key) {
           var D = window.prompt("Team ID? 1=grey, 2 = blue, etc up to 13", MV);
           D && ((MV = D), (iz.tint = Ll(MV)), (wz.tint = Ll(MV)), (Nc = null));
         } else if ("b" == z.key)
-          (o = document.createElement("input")).setAttribute("type", "file"),
+          ((o = document.createElement("input")).setAttribute("type", "file"),
             o.setAttribute("accept", "image/*"),
             o.addEventListener("change", () => {
               var z = new FileReader();
-              (z.onload = () => {
+              ((z.onload = () => {
                 var D = z.result,
                   v = new Image();
-                (v.onload = () => {
+                ((v.onload = () => {
                   var z = new PIXI.Texture(new PIXI.BaseTexture(v));
-                  (V = new PIXI.Sprite(z)).anchor.set(0.5, 0.5),
+                  ((V = new PIXI.Sprite(z)).anchor.set(0.5, 0.5),
                     (V.width = Oz),
                     (V.height = (Oz / z.width) * z.height),
                     V.height > ez &&
@@ -8929,25 +8968,41 @@ function wL() {
                     (V.x = Oz / 2),
                     (V.y = ez / 2),
                     l.removeChildren(),
-                    l.addChild(V);
+                    l.addChild(V));
                 }),
-                  (v.src = D);
+                  (v.src = D));
               }),
-                z.readAsDataURL(o.files[0]);
+                z.readAsDataURL(o.files[0]));
             }),
             setTimeout(() => {
               o.click();
-            }, 200);
+            }, 200));
         else if ("y" == z.key) {
-          XL(0, Nv((v = cc()).x), Nv(v.y));
+          XL(
+            0,
+            snapToGrid((v = getLocationWithBuildDistance()).x),
+            snapToGrid(v.y),
+          );
         } else if ("u" == z.key) {
-          XL(1, Nv((v = cc()).x), Nv(v.y));
+          XL(
+            1,
+            snapToGrid((v = getLocationWithBuildDistance()).x),
+            snapToGrid(v.y),
+          );
         } else if ("r" == z.key) {
-          HL(1, Nv((v = cc()).x) - 4.5, Nv(v.y) - 4.5);
+          HL(
+            1,
+            snapToGrid((v = getLocationWithBuildDistance()).x) - 4.5,
+            snapToGrid(v.y) - 4.5,
+          );
         } else if ("t" == z.key) {
-          HL(2, Nv((v = cc()).x) - 4.5, Nv(v.y) - 4.5);
+          HL(
+            2,
+            snapToGrid((v = getLocationWithBuildDistance()).x) - 4.5,
+            snapToGrid(v.y) - 4.5,
+          );
         } else if ("f" == z.key) {
-          var v = cc(),
+          var v = getLocationWithBuildDistance(),
             c = null,
             P = Number.MAX_VALUE;
           for (var L in yV) {
@@ -9045,10 +9100,10 @@ function wL() {
             v = D[D.length - 1];
           for (V = 0; V < D.length; V++) {
             var c = D[V];
-            (z +=
+            ((z +=
               " " +
               (c.dot1 == v.dot1 || c.dot1 == v.dot2 ? c.dot1 : c.dot2).dotId),
-              (v = c);
+              (v = c));
           }
           z += "\n";
         }
@@ -9059,11 +9114,11 @@ function wL() {
         var z = document.createElement("input");
         z.setAttribute("type", "file");
         z.setAttribute("accept", ".txt");
-        z.addEventListener("change", () => {
+        (z.addEventListener("change", () => {
           var V = new FileReader();
-          (V.onload = () => {
+          ((V.onload = () => {
             var l = V.result.split(/\r?\n/);
-            a.removeChildren(),
+            (a.removeChildren(),
               B.removeChildren(),
               C.removeChildren(),
               B.addChild(iz),
@@ -9076,7 +9131,7 @@ function wL() {
               (iz.visible = false),
               (yL = []),
               (bL = []),
-              (RL = 1);
+              (RL = 1));
             for (var D = 0; D < l.length; D++) {
               var v = l[D].split(" ");
               switch (v[0]) {
@@ -9084,23 +9139,23 @@ function wL() {
                   Oz = parseFloat(v[1]);
                   break;
                 case "MAP_HEIGHT":
-                  (ez = parseFloat(v[1])),
+                  ((ez = parseFloat(v[1])),
                     1 == iV
                       ? ez > (Math.sqrt(3) * Oz) / 2
                         ? (Oz = (ez / Math.sqrt(3)) * 2)
                         : Oz > (ez / Math.sqrt(3)) * 2 &&
                           (ez = (Math.sqrt(3) * Oz) / 2)
                       : 2 == iV && (Oz >= ez ? (ez = Oz) : (Oz = ez)),
-                    jD();
+                    jD());
                   break;
                 case "KOTH":
-                  (jV = {
+                  ((jV = {
                     x1: parseFloat(v[1]),
                     y1: parseFloat(v[2]),
                     x2: parseFloat(v[3]),
                     y2: parseFloat(v[4]),
                   }),
-                    (tV = true);
+                    (tV = true));
                   break;
                 case "t":
                   XL(
@@ -9119,7 +9174,7 @@ function wL() {
                   );
                   break;
                 case "d":
-                  (c = new DataView(new ArrayBuffer(27))).setInt32(
+                  ((c = new DataView(new ArrayBuffer(27))).setInt32(
                     1,
                     parseInt(v[1]),
                   ),
@@ -9131,7 +9186,7 @@ function wL() {
                     c.setFloat32(19, 0),
                     c.setInt32(23, 0),
                     Pv(c),
-                    (RL = Math.max(RL, parseInt(v[1]) + 1));
+                    (RL = Math.max(RL, parseInt(v[1]) + 1)));
                   break;
                 case "l": {
                   var c,
@@ -9155,15 +9210,15 @@ function wL() {
                   iL(W);
               }
             }
-            XV[HV].position.set(Oz / 2, ez / 2),
+            (XV[HV].position.set(Oz / 2, ez / 2),
               kc(),
-              xD("File loaded: " + z.files[0].name);
+              xD("File loaded: " + z.files[0].name));
           }),
-            V.readAsText(z.files[0]);
+            V.readAsText(z.files[0]));
         }),
           setTimeout(() => {
             z.click();
-          }, 200);
+          }, 200));
       },
       mapDim: () => {
         var z = parseInt(prompt("Map Width?", Oz));
@@ -9178,11 +9233,11 @@ function wL() {
         }
       },
       mapShape: () => {
-        1 == (iV = (iV + 1) % 3)
+        (1 == (iV = (iV + 1) % 3)
           ? (ez = (Math.sqrt(3) * Oz) / 2)
           : 2 == iV && (ez = Oz),
           jD(),
-          kc();
+          kc());
       },
       kothBounds: () => {
         var z = prompt(
@@ -9193,14 +9248,14 @@ function wL() {
           var V = prompt("Upper-left Y coordinate?", jV ? jV.y1 : ""),
             l = prompt("Lower-right X coordinate?", jV ? jV.x2 : ""),
             D = prompt("Lower-right Y coordinate?", jV ? jV.y2 : "");
-          (jV = {
+          ((jV = {
             x1: parseFloat(z),
             y1: parseFloat(V),
             x2: parseFloat(l),
             y2: parseFloat(D),
           }),
-            (tV = true);
-        } else (jV = null), (tV = false);
+            (tV = true));
+        } else ((jV = null), (tV = false));
         for (var v in RV) {
           var c = RV[v],
             P = 15642415 == c.tint;
@@ -9213,7 +9268,7 @@ function wL() {
             for (var L = 0; L < c.lines.length; L++) c.lines[L].tint = c.tint;
         }
       },
-    });
+    }));
 }
 function GL() {
   try {
@@ -9239,17 +9294,17 @@ function GL() {
   }
 }
 function kL() {
-  (document.getElementById("homepage-loading").style.display = "block"),
-    (document.getElementById("homepage-loaded").style.display = "none");
+  ((document.getElementById("homepage-loading").style.display = "block"),
+    (document.getElementById("homepage-loaded").style.display = "none"));
   var z = new XMLHttpRequest();
-  (z.onreadystatechange = () => {
+  ((z.onreadystatechange = () => {
     if (4 == z.readyState && 200 == z.status) {
       var V = z.responseText.split("\n"),
         D = document.createElement("div");
-      (D.className = "tourney-mgr"),
+      ((D.className = "tourney-mgr"),
         ((v = document.createElement("div")).className = "title"),
         (v.innerHTML = "My Team"),
-        D.appendChild(v);
+        D.appendChild(v));
       for (var v, c = false, P = 0; P < V.length - 1; P += 3)
         V[P] == iP && 1 == V[P + 2] && (c = true);
       for (P = 0; P < V.length - 1; P += 3) {
@@ -9260,7 +9315,7 @@ function kL() {
           c && 1 != V[P + 2])
         ) {
           var W = document.createElement("span");
-          (W.className = "button remove"),
+          ((W.className = "button remove"),
             (W.innerHTML = "Remove"),
             L.appendChild(W),
             W.addEventListener(
@@ -9270,7 +9325,7 @@ function kL() {
                   window.confirm("Really remove this player from the team?")
                 ) {
                   var V = new XMLHttpRequest();
-                  (V.onreadystatechange = () => {
+                  ((V.onreadystatechange = () => {
                     4 == V.readyState && 200 == V.status
                       ? kL()
                       : 4 == V.readyState &&
@@ -9289,30 +9344,30 @@ function kL() {
                       G + "/tourney/remove?s=" + (opcode || "") + "&u=" + z,
                       true,
                     ),
-                    V.send(null);
+                    V.send(null));
                 }
               })(V[P]),
-            );
+            ));
         }
         D.appendChild(L);
       }
       if (c)
-        ((v = document.createElement("div")).className = "bottom button"),
+        (((v = document.createElement("div")).className = "bottom button"),
           (v.innerHTML = "Generate invite link"),
           D.appendChild(v),
           v.addEventListener("click", () => {
             var z = new XMLHttpRequest();
-            (z.onreadystatechange = () => {
+            ((z.onreadystatechange = () => {
               if (4 == z.readyState && 200 == z.status) {
                 D.removeChild(v);
                 var V = document.createElement("div");
-                (V.className = "bottom link"),
+                ((V.className = "bottom link"),
                   (V.innerHTML =
                     "http://" +
                     document.location.host +
                     "?tourney-join&c=" +
                     z.responseText),
-                  D.appendChild(V);
+                  D.appendChild(V));
               } else
                 4 == z.readyState && 200 != z.status && z.onerror(z.status);
             }),
@@ -9328,8 +9383,8 @@ function kL() {
                 G + "/tourney/changeInviteCode?s=" + (opcode || ""),
                 true,
               ),
-              z.send(null);
-          });
+              z.send(null));
+          }));
       document.body.appendChild(D);
     }
   }),
@@ -9340,14 +9395,14 @@ function kL() {
       );
     }),
     z.open("GET", G + "/tourney/members?s=" + (opcode || ""), true),
-    z.send(null);
+    z.send(null));
 }
 function IL() {
   var z = "none";
   h &&
     h.view &&
     (document.body.removeChild(h.view), (z = h.view.style.display));
-  PIXI.utils.isWebGLSupported(),
+  (PIXI.utils.isWebGLSupported(),
     (h = PIXI.autoDetectRenderer(256, 256, {
       antialias: true,
       transparent: false,
@@ -9374,7 +9429,7 @@ function IL() {
     h.view.addEventListener(
       "webglcontextlost",
       (z) => {
-        console.error("WebGL context lost", z),
+        (console.error("WebGL context lost", z),
           z.preventDefault(),
           MainLoop.stop(),
           setTimeout(() => {
@@ -9384,27 +9439,27 @@ function IL() {
               ),
               IL(),
               MainLoop.start());
-          }, 1e3);
+          }, 1e3));
       },
       false,
     ),
     h.view.addEventListener(
       "webglcontextrestored",
       () => {
-        console.error("WebGL context restored, recreating"),
+        (console.error("WebGL context restored, recreating"),
           IL(),
-          MainLoop.start();
+          MainLoop.start());
       },
       false,
-    );
+    ));
 }
 function AL() {
-  (F.dot1 = PIXI.Texture.fromImage("img/dot1s.png")),
+  ((F.dot1 = PIXI.Texture.fromImage("img/dot1s.png")),
     (F.debris = PIXI.Texture.fromImage("img/debrishw.png")),
     (F.shoot = PIXI.Texture.fromImage("img/hwbullet.png")),
     (F["death-blast"] = PIXI.Texture.fromImage("img/hwdeathblast.png")),
     (qV = true),
-    (document.querySelector("#homepage .logo img").src = "img/logohw5.png");
+    (document.querySelector("#homepage .logo img").src = "img/logohw5.png"));
 }
 function OL() {
   try {
@@ -9475,7 +9530,7 @@ function OL() {
           v[c].checked = v[c].value == gV;
         document.getElementById("chat-history").className = "size" + gV;
       }
-      localStorage.getItem("gameMode") &&
+      (localStorage.getItem("gameMode") &&
         ((hz = parseInt(localStorage.getItem("gameMode"))), il()),
         localStorage.getItem("initialGameMode")
           ? (KV = parseInt(localStorage.getItem("initialGameMode")))
@@ -9484,25 +9539,25 @@ function OL() {
             localStorage.setItem("initialGameMode", KV),
             localStorage.setItem("gameMode", KV),
             (hz = KV),
-            il());
+            il()));
       var P = document.getElementById("settings-bindings");
       for (var L in keyboardCommands) {
         var W = document.createElement("div");
         W.className = "binding";
         var g = document.createElement("div");
-        (g.className = "name"),
+        ((g.className = "name"),
           (g.innerHTML = keyboardCommands[L]),
-          W.appendChild(g);
+          W.appendChild(g));
         var q = document.createElement("div");
-        (q.className = "value"), W.appendChild(q);
+        ((q.className = "value"), W.appendChild(q));
         var m = document.createElement("div");
         q.appendChild(m);
         var K = document.createElement("div");
-        (K.className = "value"), W.appendChild(K);
+        ((K.className = "value"), W.appendChild(K));
         var n = document.createElement("div");
-        K.appendChild(n), P.appendChild(W);
+        (K.appendChild(n), P.appendChild(W));
         var f = customKeyboardCommands[L];
-        (m.innerHTML =
+        ((m.innerHTML =
           f.length >= 1 && f[0] && Object.keys(f[0]).length > 0
             ? oL(f[0])
             : "&nbsp;"),
@@ -9523,7 +9578,7 @@ function OL() {
               fL(z, V, 1);
             })(n, L),
             false,
-          );
+          ));
       }
       localStorage.getItem("chatGuidelines") &&
         (Sz = parseInt(localStorage.getItem("chatGuidelines")));
@@ -9531,7 +9586,7 @@ function OL() {
   } catch (z) {
     console.error(z);
   }
-  PIXI.ticker.shared.stop(),
+  (PIXI.ticker.shared.stop(),
     IL(),
     window.addEventListener("resize", kc, true),
     window.addEventListener("mousemove", Kc, true),
@@ -9596,11 +9651,11 @@ function OL() {
         bl(),
         V))
           if (V[l].error) {
-            console.error("error loading asset", V[l].error),
+            (console.error("error loading asset", V[l].error),
               ml(
                 "Error loading game images, please reload the page. Clear your browser cache if this happens repeatedly.",
               ),
-              V[l].error;
+              V[l].error);
             break;
           }
         for (var D in ((F =
@@ -9608,7 +9663,7 @@ function OL() {
         PIXI.loader.resources["img/spritesheet92.json"].textures))
           F[D] = PIXI.loader.resources["img/spritesheet92.json"].textures[D];
         var v;
-        (F.gridpixel = PIXI.loader.resources.gridpixel.texture),
+        ((F.gridpixel = PIXI.loader.resources.gridpixel.texture),
           (F.gridpixel.baseTexture.mipmap = false),
           (F["wall-line"] = PIXI.loader.resources["wall-line"].texture),
           (_z() || -1 != window.location.search.indexOf("halloween")) && AL(),
@@ -9694,12 +9749,12 @@ function OL() {
               D = [];
             for (var v in l.images) F[v] = PIXI.Texture.fromImage(l.images[v]);
             for (var c in l.specs)
-              (DD[parseInt(c)] = l.specs[c]), D.push(parseInt(c));
+              ((DD[parseInt(c)] = l.specs[c]), D.push(parseInt(c)));
             setTimeout(() => {
               for (var z in (VL(true), Tz))
                 if (XV[z] && -1 !== D.indexOf(Tz[z])) {
                   var V = XV[z];
-                  Z.removeChild(V),
+                  (Z.removeChild(V),
                     Y.removeChild(V.usernameText),
                     V.shield && Z.removeChild(V.shield),
                     V.badge && Y.removeChild(V.badge),
@@ -9707,7 +9762,7 @@ function OL() {
                     (XV[z].x = V.x),
                     (XV[z].y = V.y),
                     (XV[z].sx = V.sx),
-                    (XV[z].sy = V.sy);
+                    (XV[z].sy = V.sy));
                 }
             });
           }),
@@ -9718,12 +9773,12 @@ function OL() {
             .getElementById("preferred-server-block")
             .getElementsByClassName("close")[0]
             .addEventListener("click", () => {
-              history.replaceState(
+              (history.replaceState(
                 "",
                 document.title,
                 window.location.pathname + window.location.search,
               ),
-                GL();
+                GL());
             }),
           document.getElementById("redo-last-upgrade-yes-button") &&
             document
@@ -9736,10 +9791,13 @@ function OL() {
               .getElementById("redo-last-upgrade-no-button")
               .addEventListener("click", () => {
                 BD(false);
-              });
+              }));
       }),
     $(() => {
-      ($("#server").selectmenu().data("ui-selectmenu")._renderItem = (z, V) => {
+      (($("#server").selectmenu().data("ui-selectmenu")._renderItem = (
+        z,
+        V,
+      ) => {
         var l = $("<li>"),
           D = $("<div>", { text: V.label });
         return (
@@ -9751,8 +9809,8 @@ function OL() {
           l.append(D).appendTo(z)
         );
       }),
-        $("#server-button").removeAttr("aria-owns");
-    });
+        $("#server-button").removeAttr("aria-owns"));
+    }));
   try {
     "undefined" != typeof Storage &&
       (localStorage.getItem("gamesPlayed") &&
@@ -9784,7 +9842,7 @@ function OL() {
   } catch (z) {
     console.log(z);
   }
-  (Zl = (() => {
+  ((Zl = (() => {
     var z = false,
       V = document.createElement("div");
     if (
@@ -9814,13 +9872,13 @@ function OL() {
           "hidden" != l.getPropertyValue("visibility")) ||
         (z = true);
     }
-    return window.document.body.removeChild(V), z;
+    return (window.document.body.removeChild(V), z);
   })()),
     (d = document.getElementById("minimap-canvas")),
     (s = document.getElementById("minimap-canvas").getContext("2d")),
     (fl || Tl || Ql || $l) &&
       document.getElementById("portal-button") &&
-      (document.getElementById("portal-button").style.display = "none");
+      (document.getElementById("portal-button").style.display = "none"));
   try {
     (navigator.language.startsWith("ru") ||
       navigator.language.startsWith("uk")) &&
@@ -9851,14 +9909,14 @@ function OL() {
             : "all";
       }));
 }
-"loading" !== document.readyState
+("loading" !== document.readyState
   ? OL()
   : document.addEventListener("DOMContentLoaded", OL, false),
   window.addEventListener("beforeunload", (z) => {
-    if ((0 != e && !n && !xz) || mc || SL) {
-      return (z.returnValue = "Exit the game?"), "Exit the game?";
+    if ((0 != e && !n && !xz) || mc || isMapEditor) {
+      return ((z.returnValue = "Exit the game?"), "Exit the game?");
     }
-  });
+  }));
 
 window.defly = (() => {
   return {
@@ -9904,7 +9962,7 @@ window.defly = (() => {
     },
     backToHomepage: Il,
     respawn: () => {
-      (Ml = Wc),
+      ((Ml = Wc),
         !BV && (mz > 600 || 2 == qz || (qz > 2 && (qz - 2) % 2 == 0)) && Gl()
           ? "undefined" != typeof gtag &&
             gtag("event", "Respawn", {
@@ -9921,7 +9979,7 @@ window.defly = (() => {
         (document.getElementById("respawn-spinner").style.display =
           "inline-block"),
         (document.getElementById("respawn-button").style.display = "none"),
-        (document.getElementById("xp-bar").style.display = "block");
+        (document.getElementById("xp-bar").style.display = "block"));
     },
     spectate: () => {
       2 == hz
@@ -9952,20 +10010,20 @@ window.defly = (() => {
     promoComplete: kl,
     setQuality: al,
     chooseSkin: () => {
-      (document.getElementById("skin-popup").style.display = "block"),
+      ((document.getElementById("skin-popup").style.display = "block"),
         document.getElementById("homepage").classList.add("blurred"),
         "undefined" != typeof gtag &&
-          gtag("event", "SelectSkin", { event_category: "Click" });
+          gtag("event", "SelectSkin", { event_category: "Click" }));
     },
     closeSkinSelector: () => {
-      (document.getElementById("skin-popup").style.display = "none"),
+      ((document.getElementById("skin-popup").style.display = "none"),
         document.getElementById("homepage").classList.remove("blurred"),
         "undefined" != typeof gtag &&
           gtag("event", "CloseSkinPopup", {
             event_category: "Click",
             playerSkin: $z,
             playerSkinColor: Qz,
-          });
+          }));
     },
     changeSkinColor: DL,
     changeSkinTab: NP,
@@ -9973,19 +10031,19 @@ window.defly = (() => {
     selectTeam: bv,
     buyGear: (z) => {
       var V = new DataView(new ArrayBuffer(3));
-      V.setUint8(0, 11), V.setUint8(1, z), V.setUint8(2, 0), q.send(V.buffer);
+      (V.setUint8(0, 11), V.setUint8(1, z), V.setUint8(2, 0), q.send(V.buffer));
     },
     sellGear: (z) => {
       var V = new DataView(new ArrayBuffer(3));
-      V.setUint8(0, 11), V.setUint8(1, z), V.setUint8(2, 1), q.send(V.buffer);
+      (V.setUint8(0, 11), V.setUint8(1, z), V.setUint8(2, 1), q.send(V.buffer));
     },
     changeControls: () => {
-      (aV = document.getElementById("controls-colorblind").checked),
+      ((aV = document.getElementById("controls-colorblind").checked),
         (vV = document.getElementById("controls-mwm").checked),
-        (cV = vV);
+        (cV = vV));
       try {
-        localStorage.setItem("moveWithMouse", vV ? 1 : 0),
-          localStorage.setItem("colorBlindMode", aV ? 1 : 0);
+        (localStorage.setItem("moveWithMouse", vV ? 1 : 0),
+          localStorage.setItem("colorBlindMode", aV ? 1 : 0));
       } catch (z) {
         console.log(z);
       }
@@ -9994,8 +10052,8 @@ window.defly = (() => {
           RV[z].texture = F[Wv(RV[z].owner, RV[z].hp, RV[z].maxHP)];
     },
     changeTheme: () => {
-      (PV = document.getElementById("theme-radio2").checked),
-        (h.backgroundColor = PV ? 0 : 15923199);
+      ((PV = document.getElementById("theme-radio2").checked),
+        (h.backgroundColor = PV ? 0 : 15923199));
       try {
         localStorage.setItem("darkTheme", PV ? 1 : 0);
       } catch (z) {
@@ -10006,8 +10064,8 @@ window.defly = (() => {
       CD();
     },
     changeChatSettings: () => {
-      (LV = document.getElementById("settings-disablechat").checked),
-        (WV = document.getElementById("settings-disableinfolog").checked);
+      ((LV = document.getElementById("settings-disablechat").checked),
+        (WV = document.getElementById("settings-disableinfolog").checked));
       for (
         var z = document.getElementsByName("settings-chat-size"), V = 0;
         V < z.length;
@@ -10016,9 +10074,9 @@ window.defly = (() => {
         z[V].checked && (gV = z[V].value);
       document.getElementById("chat-history").className = `size${gV}`;
       try {
-        localStorage.setItem("chatDisabled", LV ? 1 : 0),
+        (localStorage.setItem("chatDisabled", LV ? 1 : 0),
           localStorage.setItem("infologDisabled", WV ? 1 : 0),
-          localStorage.setItem("chatSize", gV);
+          localStorage.setItem("chatSize", gV));
       } catch (z) {
         console.log(z);
       }
@@ -10026,26 +10084,26 @@ window.defly = (() => {
     joinTourney: () => {
       if (pV || sz || Jz) {
         if (!N) {
-          (N = true),
+          ((N = true),
             (BV = true),
             (YV = true),
             pV && (qc = window.prompt("?", "")),
-            (hz = 0);
+            (hz = 0));
           for (var z = 0; z <= 4; z++)
             document.getElementById("gamemode-" + z) &&
               (document.getElementById("gamemode-" + z).style.display = "none");
-          (document.getElementById("server-block").style.display = "none"),
+          ((document.getElementById("server-block").style.display = "none"),
             (document.getElementById("play-button").style.display = "none"),
             (document.getElementById("play-spinner").style.display = "block"),
             bl(),
-            _z() && !qV && AL();
+            _z() && !qV && AL());
         }
       } else dl("Log-in first to participate the tournament", "", XP);
     },
     voteForMap: (z) => {
       document.getElementById("map-vote").style.display = "none";
       var V = new DataView(new ArrayBuffer(2));
-      V.setUint8(0, 13), V.setUint8(1, uD[z].id);
+      (V.setUint8(0, 13), V.setUint8(1, uD[z].id));
       q.send(V.buffer);
     },
     recreateRenderer: IL,
@@ -10078,11 +10136,11 @@ window.defly = (() => {
         if (z) {
           XD("You challenged " + Cl(EV[zv].name), "bold");
           var V = new DataView(new ArrayBuffer(5));
-          V.setUint8(0, 14),
+          (V.setUint8(0, 14),
             V.setInt32(1, zv),
             q.send(V.buffer),
             (EV[zv].challenged = true),
-            OD();
+            OD());
         }
       } else z && Tc(zv);
       zv = 0;
