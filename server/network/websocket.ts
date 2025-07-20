@@ -1,5 +1,5 @@
 import { WebSocketServer } from "ws";
-import { PORT, TICK_RATE } from "../constants/game";
+import { ALLOW_SUPERPOWER, PORT, TICK_RATE } from "../constants/game";
 import { Opcode, type PlayerPlus } from "../constants/types";
 import {
   buildDotRemovePacket,
@@ -14,9 +14,12 @@ import {
   buildPlayerInfoPacket,
   createGameInitPacket,
   handleInputPacket,
+  handleSuperpowerSelect,
+  handleSuperpowerUse,
   parseLoginPacket,
   sendAllDots,
   sendAllLines,
+  superpowerSelectionPacket,
 } from "./packets";
 
 export function createWebSocketServer(
@@ -53,6 +56,10 @@ export function createWebSocketServer(
             lastInputTurn: 0,
             badge: 47,
             dead: false,
+            superpower: undefined,
+            superpowerActive: false,
+            superpowerCooldown: 0,
+            superpowerDuration: 0,
           };
           clients.set(ws, pl);
 
@@ -68,6 +75,9 @@ export function createWebSocketServer(
           ws.send(createGameInitPacket(id, pos.x, pos.y));
           sendAllDots(ws);
           sendAllLines(ws);
+          if (ALLOW_SUPERPOWER) {
+            ws.send(superpowerSelectionPacket());
+          }
           break;
         }
 
@@ -77,6 +87,14 @@ export function createWebSocketServer(
 
         case Opcode.BuildTower: // 16
           handleBuildTowerPacket(ws, ab, clients, getServerTick());
+          break;
+
+        case Opcode.SuperpowerSelect: // 6
+          handleSuperpowerSelect(ws, ab, clients);
+          break;
+
+        case Opcode.SuperpowerUse: // 7
+          handleSuperpowerUse(ws, ab, clients);
           break;
 
         case Opcode.Ping: // 99

@@ -7,8 +7,15 @@ import {
   MAP_SHAPE,
   MAP_WIDTH,
   PLAYER_SIZE,
+  SUPERPOWER_COOLDOWN,
+  SUPERPOWER_DURATION,
 } from "../constants/game";
-import { Opcode, type Player, type PlayerPlus } from "../constants/types";
+import {
+  Opcode,
+  SuperpowerType,
+  type Player,
+  type PlayerPlus,
+} from "../constants/types";
 import {
   bullets,
   dots,
@@ -74,10 +81,15 @@ export function sendAllLines(ws: WebSocket): void {
 
 export function broadcastPacket(
   ab: ArrayBuffer,
-  clients: Map<WebSocket, PlayerPlus>,
+  clients: Map<any, PlayerPlus>,
 ): void {
   const raw = Buffer.from(ab);
-  for (const [ws] of clients) ws.readyState === ws.OPEN && ws.send(raw);
+  for (const [ws] of clients) {
+    if (ws.readyState === 1) {
+      // WebSocket.OPEN
+      ws.send(raw);
+    }
+  }
 }
 
 export function sendTickPacket(
@@ -94,7 +106,7 @@ export function sendTickPacket(
   for (const p of clients.values()) stepPlayerFn(p, broadcastFn);
   handlePlayerCollisionsFn(broadcastFn);
   // NEW: update bullets each tick using the clients map
-  updateBullets(broadcastFn, clients);
+  updateBullets(broadcastFn, clients as any);
 
   const alive = [...clients.values()].filter((p) => !p.dead);
   const count = alive.length;
@@ -179,10 +191,8 @@ export function buildPlayerInfoPacket(p: Player): ArrayBuffer {
 }
 
 export function buildBulletCreate(bullet: {
-  initialTurn: number;
   id: number;
   owner: number;
-  creator: number;
   x: number;
   y: number;
   sx: number;
@@ -193,13 +203,13 @@ export function buildBulletCreate(bullet: {
   const dv = new DataView(buf);
   let o = 0;
   dv.setUint8(o++, 13);
-  dv.setInt32(o, bullet.initialTurn);
+  dv.setInt32(o, 0); // initialTurn (set to 0 since we don't track this)
   o += 4;
   dv.setInt32(o, bullet.id);
   o += 4;
   dv.setInt32(o, bullet.owner);
   o += 4;
-  dv.setInt32(o, bullet.creator);
+  dv.setInt32(o, bullet.owner); // creator (same as owner in this implementation)
   o += 4;
   dv.setFloat32(o, bullet.x);
   o += 4;
@@ -223,6 +233,23 @@ export function buildBulletRemove(bulletId: number): ArrayBuffer {
   o += 4;
   return buf;
 }
+
+export function buildSuperpowerUpdate(
+  playerId: number,
+  cooldown: number,
+  ready: boolean,
+): ArrayBuffer {
+  const buf = new ArrayBuffer(1 + 4 + 4 + 1);
+  const dv = new DataView(buf);
+  let o = 0;
+  dv.setUint8(o++, Opcode.SuperpowerUpdate); // 24
+  dv.setFloat32(o, cooldown);
+  o += 4;
+  dv.setUint8(o++, ready ? 1 : 0);
+  dv.setInt32(o, playerId);
+  o += 4;
+  return buf;
+}
 export function createGameInitPacket(
   id: number,
   x: number,
@@ -240,17 +267,17 @@ export function createGameInitPacket(
 
   const ZOOM = 30;
   const worldFloats = [
-    MAP_WIDTH,
-    MAP_HEIGHT,
-    PLAYER_SIZE,
+    MAP_WIDTH, // 800
+    MAP_HEIGHT, // 800
+    PLAYER_SIZE, // 3.14
     COLLISION_RADIUS,
-    Math.PI * 2,
-    Math.PI * 2,
+    0.3,
+    0.3,
+    0.67,
     0.6,
+    7,
     96,
     48,
-    1,
-    0,
     ZOOM,
     70,
     40,
@@ -297,4 +324,84 @@ export function handleInputPacket(
       broadcastPacket(buildBulletCreate(bullet), clients);
     }
   }
+}
+
+export function superpowerSelectionPacket() {
+  const buf = new ArrayBuffer(90);
+  const view = new DataView(buf);
+
+  view.setUint8(0, Opcode.SelectSuperpower);
+
+  return buf;
+}
+
+export function handleSuperpowerSelect(
+  ws: WebSocket,
+  buf: ArrayBuffer,
+  clients: Map<any, PlayerPlus>,
+): void {
+  const p = clients.get(ws);
+  if (!p || p.dead) return;
+
+  const dv = new DataView(buf);
+  const superpowerType = dv.getUint8(1);
+
+  console.log(superpowerType);
+
+  // Valid superpower type (0-5)
+  if (superpowerType >= 0 && superpowerType <= 5) {
+    p.superpower = superpowerType;
+    p.superpowerActive = false;
+    p.superpowerCooldown = 0; // Reset cooldown
+
+    // Broadcast to client that superpower is ready
+    const broadcastFn = (buffer: ArrayBuffer) =>
+      broadcastPacket(buffer, clients);
+    broadcastFn(buildSuperpowerUpdate(p.playerId, 0, true));
+  }
+}
+
+export function handleSuperpowerUse(
+  ws: WebSocket,
+  buf: ArrayBuffer,
+  clients: Map<any, PlayerPlus>,
+): void {
+  const p = clients.get(ws);
+  if (
+    !p ||
+    p.dead ||
+    p.superpowerActive ||
+    (p.superpowerCooldown && p.superpowerCooldown > 0)
+  )
+    return;
+
+  // Superpower must be selected and not on cooldown
+  if (p.superpower === undefined) return;
+
+  // We don't need to read aim values for Speed Boost
+  // These would only be used for directional superpowers like teleport
+
+  // Activate the selected superpower
+  p.superpowerActive = true;
+  p.superpowerDuration = SUPERPOWER_DURATION[p.superpower]; // Convert seconds to ticks
+  p.superpowerCooldown =
+    SUPERPOWER_DURATION[p.superpower] + SUPERPOWER_COOLDOWN[p.superpower]; // Set cooldown (duration + cooldown time)
+
+  if (p.superpowerActive === SuperpowerType.Flashbang) {
+    const buffer = new ArrayBuffer(21);
+    const view = new DataView(buffer);
+    view.setInt32(0, p.playerId);
+    view.setFloat32(4, p.x);
+    view.setFloat32(8, p.y);
+    view.setFloat32(12, p.x + Math.cos(p.aimDirection) * p.aimDistance);
+    view.setFloat32(16, p.y + Math.sin(p.aimDirection) * p.aimDistance);
+
+    ws.send(buffer);
+  }
+
+  // For now, we're only implementing Speed Boost (type 1)
+  // Speed boost is handled in stepPlayer()
+  // Broadcast superpower activation to clients
+  const broadcastFn = (buffer: ArrayBuffer) => broadcastPacket(buffer, clients);
+  broadcastFn(buildSuperpowerUpdate(p.playerId, p.superpowerCooldown, false));
 }

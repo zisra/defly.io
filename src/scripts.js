@@ -1790,10 +1790,10 @@ function Ol(z) {
       })(view);
       break;
     case 8:
-      hv(view, true);
+      updateZones(view, true);
       break;
     case 20:
-      hv(view, false);
+      updateZones(view, false);
       break;
     case 51:
       !((z) => {
@@ -4560,12 +4560,12 @@ function mv(z, V, l, D, v, c, P, L) {
   }
   return { x: z, y: V };
 }
-function hv(z, V) {
-  var l = z.getInt32(1),
-    D = z.getInt32(5),
-    v = z.getFloat32(9),
-    c = z.getInt16(13),
-    P = z.byteLength > 15 + 5 * c;
+function updateZones(data, isUpdate) {
+  var l = data.getInt32(1),
+    D = data.getInt32(5),
+    v = data.getFloat32(9),
+    c = data.getInt16(13),
+    P = data.byteLength > 15 + 5 * c;
   if (P && bV[l]) {
     for (var L = bV[l], W = 0; W < L.linePath.length; W++)
       (L.linePath[W].leftZoneId == l && (L.linePath[W].leftZoneId = 0),
@@ -4588,8 +4588,8 @@ function hv(z, V) {
       m = [],
       h = [];
     for (W = 0; W < c; W++) {
-      var U = z.getInt32(15 + 5 * W),
-        t = 0 == z.getUint8(15 + 5 * W + 4);
+      var U = data.getInt32(15 + 5 * W),
+        t = 0 == data.getUint8(15 + 5 * W + 4);
       yV[U] || console.error("new zone: line not found: " + U);
       var j = yV[U];
       if ((m.push(j), t ? (j.leftZoneId = l) : (j.rightZoneId = l), 1 == W)) {
@@ -4606,10 +4606,10 @@ function hv(z, V) {
     }
     if (P) {
       var p = 15 + 5 * c,
-        Y = z.getInt16(p),
+        Y = data.getInt16(p),
         o = [];
       for (W = 0; W < Y; W++) {
-        var Z = z.getInt32(p + 2 + 4 * W);
+        var Z = data.getInt32(p + 2 + 4 * W);
         RV[Z] || console.error("new simplified zone: dot not found: " + Z);
         var F = RV[Z].x,
           K = RV[Z].y;
@@ -4619,11 +4619,11 @@ function hv(z, V) {
         f = 0,
         T = Oz,
         $ = ez;
-      if (z.byteLength >= p + 2 + 4 * Y + 16) {
-        ((n = z.getFloat32(p + 2 + 4 * Y)),
-          (T = z.getFloat32(p + 2 + 4 * Y + 4)),
-          (f = z.getFloat32(p + 2 + 4 * Y + 8)),
-          ($ = z.getFloat32(p + 2 + 4 * Y + 12)));
+      if (data.byteLength >= p + 2 + 4 * Y + 16) {
+        ((n = data.getFloat32(p + 2 + 4 * Y)),
+          (T = data.getFloat32(p + 2 + 4 * Y + 4)),
+          (f = data.getFloat32(p + 2 + 4 * Y + 8)),
+          ($ = data.getFloat32(p + 2 + 4 * Y + 12)));
         var Q = [],
           d = h[h.length - 2],
           s = h[h.length - 1],
@@ -4667,7 +4667,7 @@ function hv(z, V) {
       (L.polygon = h),
       C.addChild(L),
       (bV[l] = L),
-      V && D == HV)
+      isUpdate && D == HV)
     ) {
       (pz++, Oc(L.areaScore / 4));
       var X = Math.ceil(L.areaScore / 4);
@@ -4679,7 +4679,7 @@ function hv(z, V) {
         Ic(H.x, H.y, "+" + X);
       }
     }
-    (V &&
+    (isUpdate &&
       ((L.alpha = 0),
       anime({ targets: L, alpha: 1, duration: 250, easing: "linear" })),
       (0 != hz && 3 != hz) || D != HV || (aP = true));
@@ -8845,7 +8845,7 @@ function iL(z) {
     (W.setInt32(15 + 5 * D, g.lineId),
       W.setUint8(15 + 5 * D + 4, (L && P[D]) || (!L && !P[D]) ? 0 : 1));
   }
-  hv(W, false);
+  updateZones(W, false);
 }
 function wL() {
   var z, V;

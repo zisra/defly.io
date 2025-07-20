@@ -56,6 +56,8 @@ export function handleBuildTowerPacket(
           owner: p.playerId,
           a: last.id,
           b: overlap.id,
+          leftZoneId: 0,
+          rightZoneId: 0,
         };
         lines.push(line);
         broadcastFn(buildLineCreate(line));
@@ -87,6 +89,8 @@ export function handleBuildTowerPacket(
       owner: p.playerId,
       a: prev.id,
       b: dot.id,
+      leftZoneId: 0,
+      rightZoneId: 0,
     };
     lines.push(line);
     broadcastFn(buildLineCreate(line));

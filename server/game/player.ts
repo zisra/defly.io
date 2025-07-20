@@ -7,12 +7,18 @@ import {
   MAP_WIDTH,
   MOVE_SPEED,
   SAFE_MARGIN_X,
+  SPEED_BOOST_MULTIPLIER,
   TICK_RATE,
 } from "../constants/game";
-import type { PlayerPlus } from "../constants/types";
+import {
+  DeathCause,
+  SuperpowerType,
+  type PlayerPlus,
+} from "../constants/types";
 import { keepInsideMapBounds } from "../utils/keepInsideMapBounds";
 import { distPointToSegment } from "../utils/math";
 import { randomSpawn } from "../utils/randomSpawn";
+import { buildSuperpowerUpdate } from "../network/packets";
 import {
   buildDotRemovePacket,
   buildLineRemovePacket,
@@ -56,7 +62,7 @@ export function sendKillPacket(
 
 export function killPlayer(
   p: PlayerPlus,
-  cause: 2 | 3 | 5, // 2=wall 3=player-collision 5=explosion
+  cause: DeathCause,
   broadcastFn: (buf: ArrayBuffer) => void,
   killerId = 0,
   wallOwner = 0,
@@ -103,8 +109,14 @@ export function stepPlayer(
     p.sx = p.sy = 0;
   } else {
     if (p.moving) {
-      p.sx = Math.cos(p.moveDirection) * MOVE_SPEED;
-      p.sy = Math.sin(p.moveDirection) * MOVE_SPEED;
+      // Apply speed boost if active
+      const speedMultiplier =
+        p.superpowerActive && p.superpower === SuperpowerType.SpeedBoost
+          ? SPEED_BOOST_MULTIPLIER
+          : 1;
+
+      p.sx = Math.cos(p.moveDirection) * MOVE_SPEED * speedMultiplier;
+      p.sy = Math.sin(p.moveDirection) * MOVE_SPEED * speedMultiplier;
     } else {
       p.sx = p.sy = 0;
     }
@@ -121,6 +133,31 @@ export function stepPlayer(
     });
     p.x = x;
     p.y = y;
+  }
+
+  // Update superpower duration if active
+  if (p.superpowerActive && p.superpowerDuration !== undefined) {
+    p.superpowerDuration--;
+    if (p.superpowerDuration <= 0) {
+      p.superpowerActive = false;
+      // Broadcast superpower state update
+      broadcastFn(
+        buildSuperpowerUpdate(p.playerId, p.superpowerCooldown || 0, false),
+      );
+    }
+  }
+
+  // Update superpower cooldown if on cooldown
+  if (
+    !p.superpowerActive &&
+    p.superpowerCooldown !== undefined &&
+    p.superpowerCooldown > 0
+  ) {
+    p.superpowerCooldown--;
+    if (p.superpowerCooldown === 0) {
+      // Notify player that superpower is ready
+      broadcastFn(buildSuperpowerUpdate(p.playerId, 0, true));
+    }
   }
 
   /* ── 2. collision with enemy line segments ─────────────────────── */
@@ -155,6 +192,10 @@ export function respawnPlayer(
   p.y = s.y;
   p.sx = p.sy = 0;
   p.dead = false; // player can move again
+
+  // Reset superpower state
+  p.superpowerActive = false;
+  p.superpowerCooldown = 0;
 
   /* tell THAT client all world-constants again (same packet used at login) */
   ws.send(createGameInitFn(p.playerId, s.x, s.y));

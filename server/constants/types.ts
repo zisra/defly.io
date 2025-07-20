@@ -4,10 +4,21 @@ export enum MapShape {
   Circle = 2,
 }
 
+export enum SuperpowerType {
+  DualFire = 0,
+  SpeedBoost = 1,
+  Clone = 2,
+  Shield = 3,
+  Flashbang = 4,
+  Teleport = 5,
+}
+
 export enum Opcode {
   Login = 1,
   Input = 2,
   Tick = 4,
+  SuperpowerSelect = 6,
+  SuperpowerUse = 7,
   Ping = 99,
   InitOK = 2,
   BulletCreate = 13,
@@ -17,6 +28,16 @@ export enum Opcode {
   BuildTower = 16,
   DotRemove = 8,
   LineRemove = 20,
+  SelectSuperpower = 23,
+  SuperpowerUpdate = 24,
+}
+
+export enum DeathCause {
+  ConnectionLost = 0,
+  Killed = 1,
+  WallCrash = 2,
+  PlayerCollision = 3,
+  Explosion = 5,
 }
 
 export interface Player {
@@ -43,6 +64,12 @@ export interface Player {
 
   lastInputTurn: number;
   lastShotTick?: number; // NEW: track last tick the player shot
+
+  /* Superpower */
+  superpower?: number; // 0-5 superpower type
+  superpowerActive?: boolean;
+  superpowerCooldown?: number; // Ticks until superpower is available again
+  superpowerDuration?: number; // Ticks until superpower effect ends
 }
 
 export interface PlayerPlus extends Player {
