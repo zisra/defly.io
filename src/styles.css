@@ -40,6 +40,16 @@ body {
     padding: 0;
     margin: 0;
 }
+
+#homepage-loaded-skin {
+    padding: 16px 16px;
+    border-radius: 4px;
+    margin-bottom: 32px;
+    width: 180px;
+    margin-left: auto;
+    margin-right: auto;
+}
+
 .button {
     -webkit-user-select: none;
     user-select: none;
@@ -1846,12 +1856,11 @@ body.dark-theme #countdown-1v1 {
 #homepage .content .middle-box .skin > div:last-child {
     width: auto;
 }
-#homepage .content .middle-box .skin #skin-homepage-canvas div {
-    overflow: hidden;
+#skin-homepage-canvas div {
     vertical-align: middle;
     border-radius: 4px;
 }
-#homepage .content .middle-box .skin #skin-homepage-canvas div.loading::before {
+#skin-homepage-canvas div.loading::before {
     content: "loading...";
     top: 50%;
     position: absolute;
@@ -2429,14 +2438,14 @@ body.dark-theme #homepage .content .middle-box #homepage-loaded {
     margin: auto 4px;
     min-width: 50px;
 }
-#skin-popup {
+.popup {
     display: table-row;
     text-align: center;
     height: 100%;
     user-select: none;
     display: none;
 }
-#skin-popup .fade {
+.popup .fade {
     position: absolute;
     left: 0;
     top: 0;
@@ -2444,7 +2453,7 @@ body.dark-theme #homepage .content .middle-box #homepage-loaded {
     height: 100%;
     background-color: rgba(0, 0, 0, 0.5);
 }
-#skin-popup .box {
+.popup .box {
     box-sizing: border-box;
     position: absolute;
     top: 50%;

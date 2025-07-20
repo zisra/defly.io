@@ -995,28 +995,10 @@
                                 <div id="homepage-loading" lang="en">
                                     Loading...
                                 </div>
+                                <div id="homepage-loaded-skin">
+                                    <div id="skin-homepage-canvas"></div>
+                                </div>
                                 <div id="homepage-loaded">
-                                    <input
-                                        type="text"
-                                        id="username"
-                                        placeholder="Your nickname..."
-                                        maxlength="12"
-                                        lang="en"
-                                    />
-                                    <div id="skin-block" class="skin">
-                                        <div id="skin-homepage-canvas"></div>
-                                        <div>
-                                            <button
-                                                id="skin-button"
-                                                type="button"
-                                                class="orange button"
-                                                onclick="defly.chooseSkin();"
-                                                lang="en"
-                                            >
-                                                Change skin
-                                            </button>
-                                        </div>
-                                    </div>
                                     <div class="game-modes">
                                         <div
                                             id="gamemode-0"
@@ -1319,7 +1301,7 @@
                 </div>
             </div>
         </div>
-        <div id="skin-popup">
+        <div id="skin-popup" class="popup">
             <div class="fade"></div>
             <div class="box">
                 <div id="skin-popup-canvas"></div>
@@ -1349,6 +1331,43 @@
                         type="button"
                         class="button"
                         onclick="defly.closeSkinSelector()"
+                        lang="en"
+                    >
+                        Close
+                    </button>
+                </div>
+            </div>
+        </div>
+        <div id="badge-popup" class="popup">
+            <div class="fade"></div>
+            <div class="box">
+                <div id="skin-popup-canvas"></div>
+                <div id="color-list" class="color-list">
+                    <div class="label">Color</div>
+                    <span class="random" onclick="defly.changeSkinColor(-1);"
+                        >Random</span
+                    >
+                </div>
+                <div id="skin-tabs" class="skin-tabs">
+                    <div class="skin-tab selected">All</div>
+                    <div class="skin-tab">Helicopter</div>
+                    <div class="skin-tab">Drone</div>
+                    <div class="skin-tab">Gyrocopter</div>
+                    <div class="skin-tab">UFO</div>
+                    <div class="skin-tab">Jet</div>
+                    <div class="skin-tab">Space</div>
+                    <div class="skin-tab">Beast</div>
+                    <div class="skin-tab">Insect</div>
+                    <div class="skin-tab">Ancient</div>
+                    <div class="skin-tab">Mythical</div>
+                    <div class="skin-tab">Holidays</div>
+                </div>
+                <div id="skin-list" class="skin-list"></div>
+                <div class="close-button">
+                    <button
+                        type="button"
+                        class="button"
+                        onclick="defly.closeBadgeSelector()"
                         lang="en"
                     >
                         Close

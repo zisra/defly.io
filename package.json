@@ -6,7 +6,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "socket": "tsx ./server",
-    "serve": "( vite build && vite preview --host=0.0.0.0 ) & pnpm socket"
+    "serve": "(vite build && vite preview --host=0.0.0.0) & pnpm socket"
   },
   "author": "Isra",
   "license": "ISC",
@@ -20,6 +20,7 @@
     "ws": "^8.18.2"
   },
   "devDependencies": {
+    "@types/pixi.js": "4.8.6",
     "@types/ws": "^8.18.1",
     "tsx": "^4.20.3",
     "vite": "^6.3.5",

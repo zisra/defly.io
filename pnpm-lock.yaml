@@ -27,6 +27,9 @@ importers:
         specifier: ^8.18.2
         version: 8.18.2
     devDependencies:
+      '@types/pixi.js':
+        specifier: 4.8.6
+        version: 4.8.6
       '@types/ws':
         specifier: ^8.18.1
         version: 8.18.1
@@ -880,6 +883,9 @@ packages:
 
   '@types/node@24.0.3':
     resolution: {integrity: sha512-R4I/kzCYAdRLzfiCabn9hxWfbuHS573x+r0dJMkkzThEa7pbrcDWK+9zu3e7aBOouf+rQAciqPFMnxwr0aWgKg==}
+
+  '@types/pixi.js@4.8.6':
+    resolution: {integrity: sha512-70PcmzoHG723nMLx7OzMM7xoH8EnJfVVQmh1WQgXGaXdU9ygq3VlsXLRt/g6Z124abKDvmzg3hfRpA8CvBp2eA==}
 
   '@types/resolve@1.20.2':
     resolution: {integrity: sha512-60BCwRFOZCQhDncwQdxxeOEEkbc5dIMccYLwbxsS4TUNeVECQ/pBJ0j09mrHOl/JJvpRPGwO9SvE4nR2Nb/a4Q==}
@@ -3067,6 +3073,8 @@ snapshots:
   '@types/node@24.0.3':
     dependencies:
       undici-types: 7.8.0
+
+  '@types/pixi.js@4.8.6': {}
 
   '@types/resolve@1.20.2': {}
 

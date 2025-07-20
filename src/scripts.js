@@ -87,21 +87,21 @@ const MainLoop = (() => {
     p = typeof window === "object" ? window : globalThis,
     q =
       p.requestAnimationFrame ||
-      (function () {
+      (() => {
         let a = Date.now(),
           b,
           d;
-        return function (e) {
+        return (e) => {
           b = Date.now();
           d = Math.max(0, c - (b - a));
           a = b + d;
-          return setTimeout(function () {
+          return setTimeout(() => {
             e(b + d);
           }, d);
         };
       })(),
     r = p.cancelAnimationFrame || clearTimeout,
-    s = function () {},
+    s = () => {},
     t = s,
     u = s,
     v = s,
@@ -1203,14 +1203,7 @@ function _l() {
           playerSkin: $z,
           playerSkinColor: Qz,
         })
-      : (El(),
-        "undefined" != typeof gtag &&
-          gtag("event", "StartGame", {
-            event_category: "Click",
-            event_label: "NoVideoAd",
-            playerSkin: $z,
-            playerSkinColor: Qz,
-          }));
+      : El();
   }
 }
 function il() {
@@ -1226,10 +1219,7 @@ var wl = false;
 function Gl() {
   if (_P || pV) return false;
   try {
-    if (((wl = true), window.famobi))
-      (window.famobi.showAd(kl),
-        "undefined" != typeof gtag &&
-          gtag("event", "ShowFamobiVideo", { event_category: "Ads" }));
+    if (((wl = true), window.famobi)) window.famobi.showAd(kl);
     else {
       if (
         "undefined" == typeof aiptag ||
@@ -1245,8 +1235,6 @@ function Gl() {
       (aiptag.cmd.player.push(() => {
         adplayer.startPreRoll();
       }),
-        "undefined" != typeof gtag &&
-          gtag("event", "ShowAdInPlayVideo", { event_category: "Ads" }),
         (document.getElementById("defly-io_300x250").style.display = "none"));
     }
     return true;
@@ -3778,119 +3766,262 @@ function LD(z, V) {
   }
   z.putImageData(l, 0, 0);
 }
-function WD(z, V) {
-  var l = vD(256, 256),
-    D = l.getContext("2d"),
-    v = DD[Tz[z] ? Tz[z] : 1],
-    c = document.createElement("div");
-  if (
-    ((c.skinId = Tz[z] ? Tz[z] : 1),
-    (c.style.position = "relative"),
-    (c.style.display = "inline-block"),
-    (c.style.width = V + "px"),
-    (c.style.height = V + "px"),
-    (c.style.backgroundColor = "#F2F7FF"),
-    !v)
-  )
-    return ((c.className = "loading"), c);
-  (D.clearRect(0, 0, 256, 256), (D.globalCompositeOperation = "source-over"));
-  var P = document.createElement("img");
-  ((P.style.position = "absolute"),
-    (P.style.top = (V * (1 - 0.9)) / 2 + "px"),
-    (P.style.left = (V * (1 - 0.9)) / 2 + "px"),
-    (P.style.width = 0.9 * V + "px"),
-    (P.style.height = 0.9 * V + "px"),
-    F[v.base] &&
-      (D.drawImage(
-        F[v.base].baseTexture.source,
-        F[v.base].orig.x,
-        F[v.base].orig.y,
-        F[v.base].orig.width,
-        F[v.base].orig.height,
+function htmlSkinPreview(z, size, showName) {
+  const canvas = vD(256, 256);
+  const ctx = canvas.getContext("2d");
+
+  const skinId = Tz[z] || 1;
+  const skinData = DD[skinId];
+  const container = document.createElement("div");
+
+  container.skinId = skinId;
+  container.style.position = "relative";
+  container.style.display = "inline-block";
+  container.style.width = size + "px";
+  container.style.height = size + (showName ? 10 : 0) + "px"; // leave space for name
+  container.style.fontFamily = "Arial";
+
+  if (!skinData) {
+    container.className = "loading";
+    return container;
+  }
+
+  ctx.clearRect(0, 0, 256, 256);
+  ctx.globalCompositeOperation = "source-over";
+
+  const baseImage = document.createElement("img");
+  baseImage.style.position = "absolute";
+  baseImage.style.top = `${(size * (1 - 0.9)) / 2}px`;
+  baseImage.style.left = `${(size * (1 - 0.9)) / 2}px`;
+  baseImage.style.width = `${0.9 * size}px`;
+  baseImage.style.height = `${0.9 * size}px`;
+  baseImage.draggable = false;
+  baseImage.style.cursor = "pointer";
+
+  baseImage.addEventListener("click", () => {
+    defly.chooseSkin();
+  });
+
+  if (F[skinData.base]) {
+    const base = F[skinData.base];
+    ctx.drawImage(
+      base.baseTexture.source,
+      base.orig.x,
+      base.orig.y,
+      base.orig.width,
+      base.orig.height,
+      0,
+      0,
+      256,
+      256,
+    );
+    LD(ctx, Pl(z));
+  }
+
+  if (F[skinData.notint]) {
+    const overlay = F[skinData.notint];
+    ctx.drawImage(
+      overlay.baseTexture.source,
+      overlay.orig.x,
+      overlay.orig.y,
+      overlay.orig.width,
+      overlay.orig.height,
+      0,
+      0,
+      256,
+      256,
+    );
+  }
+
+  baseImage.src = canvas.toDataURL("image/png");
+  baseImage.style.pointerEvents = false;
+  container.appendChild(baseImage);
+
+  // Rotor logic (unchanged)...
+  const visibilityGroup = [
+    81, 82, 83, 84, 85, 86, 87, 88, 90, 95, 57, 62, 63, 70,
+  ];
+  const visibility = visibilityGroup.includes(skinId) ? 1 : 2;
+  container.rotors = [];
+
+  for (const rotor of skinData.rotors) {
+    if (!F[rotor.img] || rotor.visibility === visibility) continue;
+
+    const rotorImg = document.createElement("img");
+    rotorImg.draggable = false;
+    rotorImg.style.cursor = "pointer";
+
+    rotorImg.addEventListener("click", () => {
+      defly.chooseSkin();
+    });
+
+    const tex = F[rotor.img];
+    const scale = 0.9 * size * Math.abs(rotor.size);
+    const height = (scale / tex.orig.width) * tex.orig.height;
+
+    rotorImg.style.position = "absolute";
+    rotorImg.style.left =
+      (size * (1 - 0.9)) / 2 -
+      (0.9 * -rotor.x * size) / 2 -
+      scale / 2 +
+      (0.9 * size) / 2 +
+      "px";
+
+    rotorImg.style.top =
+      (size * (1 - 0.9)) / 2 -
+      (0.9 * -rotor.y * size) / 2 -
+      height / 2 +
+      (0.9 * size) / 2 +
+      "px";
+
+    rotorImg.style.width = `${scale}px`;
+    rotorImg.style.height = `${height}px`;
+
+    let rotorSrc;
+    if (rotor.tinted) {
+      ctx.clearRect(0, 0, 256, 256);
+      ctx.save();
+
+      if (rotor.size < 0) {
+        ctx.translate(256, 0);
+        ctx.scale(-1, 1);
+      }
+
+      ctx.drawImage(
+        tex.baseTexture.source,
+        tex.orig.x,
+        tex.orig.y,
+        tex.orig.width,
+        tex.orig.height,
         0,
         0,
         256,
         256,
-      ),
-      LD(D, Pl(z))),
-    F[v.notint] &&
-      D.drawImage(
-        F[v.notint].baseTexture.source,
-        F[v.notint].orig.x,
-        F[v.notint].orig.y,
-        F[v.notint].orig.width,
-        F[v.notint].orig.height,
-        0,
-        0,
-        256,
-        256,
-      ));
-  var L = l.toDataURL("image/png");
-  ((P.src = L), c.appendChild(P));
-  var W =
-    -1 !=
-    [81, 82, 83, 84, 85, 86, 87, 88, 90, 95, 57, 62, 63, 70].indexOf(Tz[z])
-      ? 1
-      : 2;
-  c.rotors = [];
-  for (var g = 0; g < v.rotors.length; g++) {
-    var q = v.rotors[g];
-    if (F[q.img] && q.visibility != W) {
-      var m = document.createElement("img");
-      if (
-        ((m.style.position = "absolute"),
-        (m.style.left =
-          (V * (1 - 0.9)) / 2 -
-          (0.9 * -q.x * V) / 2 -
-          (0.9 * V * Math.abs(q.size)) / 2 +
-          (0.9 * V) / 2 +
-          "px"),
-        (m.style.top =
-          (V * (1 - 0.9)) / 2 -
-          (0.9 * -q.y * V) / 2 -
-          (((0.9 * V * Math.abs(q.size)) / F[q.img].orig.width) *
-            F[q.img].orig.height) /
-            2 +
-          (0.9 * V) / 2 +
-          "px"),
-        (m.style.width = 0.9 * V * Math.abs(q.size) + "px"),
-        (m.style.height =
-          ((0.9 * V * Math.abs(q.size)) / F[q.img].orig.width) *
-            F[q.img].orig.height +
-          "px"),
-        q.tinted)
-      ) {
-        (D.clearRect(0, 0, 256, 256),
-          D.save(),
-          q.size < 0 && (D.translate(256, 0), D.scale(-1, 1)),
-          D.drawImage(
-            F[q.img].baseTexture.source,
-            F[q.img].orig.x,
-            F[q.img].orig.y,
-            F[q.img].orig.width,
-            F[q.img].orig.height,
-            0,
-            0,
-            256,
-            256,
-          ),
-          D.restore(),
-          LD(D, Pl(z)));
-        L = l.toDataURL("image/png");
-      } else L = PD(F[q.img], 256);
-      ((m.src = L),
-        q.speed > 0
-          ? (m.style.animation =
-              "spinInverse " + (2 * Math.PI) / q.speed + "s linear infinite")
-          : q.speed < 0 &&
-            (m.style.animation =
-              "spin " + (2 * Math.PI) / -q.speed + "s linear infinite"),
-        void 0 !== q.layer
-          ? c.insertBefore(m, c.childNodes[q.layer])
-          : c.appendChild(m));
+      );
+
+      ctx.restore();
+      LD(ctx, Pl(z));
+      rotorSrc = canvas.toDataURL("image/png");
+    } else {
+      rotorSrc = PD(tex, 256);
+    }
+
+    rotorImg.src = rotorSrc;
+
+    if (rotor.speed > 0) {
+      rotorImg.style.animation = `spinInverse ${(2 * Math.PI) / rotor.speed}s linear infinite`;
+    } else if (rotor.speed < 0) {
+      rotorImg.style.animation = `spin ${(2 * Math.PI) / -rotor.speed}s linear infinite`;
+    }
+
+    if (rotor.layer !== undefined) {
+      container.insertBefore(rotorImg, container.childNodes[rotor.layer]);
+    } else {
+      container.appendChild(rotorImg);
     }
   }
-  return c;
+
+  if (!showName) {
+    return container;
+  }
+
+  // Create wrapper below the container
+  const nameWrapper = document.createElement("div");
+  nameWrapper.style.display = "flex";
+  nameWrapper.style.alignItems = "center";
+  nameWrapper.style.justifyContent = "center";
+  nameWrapper.style.marginTop = "120px"; // More spacing below preview
+  nameWrapper.style.gap = "10px"; // More spacing between name and badge
+  nameWrapper.style.width = `${size}px`;
+  nameWrapper.style.fontFamily = "Arial";
+
+  // Create editable name field
+  const nameInput = document.createElement("input");
+  nameInput.style.border = "none";
+  nameInput.style.background = "transparent";
+  nameInput.style.fontFamily = "Arial";
+  nameInput.style.fontSize = "16px";
+  nameInput.style.textAlign = "center";
+  nameInput.style.outline = "none";
+  nameInput.style.zIndex = 100;
+  nameInput.maxLength = 12;
+  nameInput.placeHolder = "Player";
+  nameInput.id = "username";
+
+  if (localStorage.getItem("username")) {
+    nameInput.value = localStorage.getItem("username");
+  }
+
+  // Badge image placeholder
+  const badgeImg = document.createElement("img");
+  badgeImg.style.width = "20px";
+  badgeImg.style.height = "20px";
+  nameInput.style.zIndex = 120;
+  badgeImg.draggable = false;
+  badgeImg.style.cursor = "pointer";
+
+  badgeImg.addEventListener("click", () => {
+    defly.chooseBadge();
+  });
+
+  // Append input + badge
+  nameWrapper.appendChild(nameInput);
+  nameWrapper.appendChild(badgeImg);
+
+  container.appendChild(nameWrapper);
+
+  // Badge rendering
+  const badgeNumber = 12;
+  const badgeKey = `badge-${badgeNumber}`;
+  if (F[badgeKey]) {
+    const texture = F[badgeKey];
+    const badgeCanvas = document.createElement("canvas");
+    badgeCanvas.width = texture.width;
+    badgeCanvas.height = texture.height;
+    const badgeCtx = badgeCanvas.getContext("2d");
+
+    badgeCtx.drawImage(
+      texture.baseTexture.source,
+      texture.orig.x,
+      texture.orig.y,
+      texture.orig.width,
+      texture.orig.height,
+      0,
+      0,
+      badgeCanvas.width,
+      badgeCanvas.height,
+    );
+
+    badgeImg.src = badgeCanvas.toDataURL("image/png");
+  } else {
+    const loader = new PIXI.loaders.Loader();
+    loader.add(badgeKey, `img/badges/${badgeNumber}.png`);
+    loader.load((_loader, res) => {
+      const texture = res[badgeKey].texture;
+      F[badgeKey] = texture;
+
+      const badgeCanvas = document.createElement("canvas");
+      badgeCanvas.width = texture.width;
+      badgeCanvas.height = texture.height;
+      const badgeCtx = badgeCanvas.getContext("2d");
+
+      badgeCtx.drawImage(
+        texture.baseTexture.source,
+        texture.orig.x,
+        texture.orig.y,
+        texture.orig.width,
+        texture.orig.height,
+        0,
+        0,
+        badgeCanvas.width,
+        badgeCanvas.height,
+      );
+
+      badgeImg.src = badgeCanvas.toDataURL("image/png");
+    });
+  }
+
+  return container;
 }
 function gD(z) {
   2 != hz &&
@@ -3974,7 +4105,7 @@ function gD(z) {
     } else {
       var m = new PIXI.loaders.Loader();
       (m.add("badge-" + fz[z], "img/badges/" + fz[z] + ".png"),
-        m.load((V, D) => {
+        m.load((_V, D) => {
           if (((F["badge-" + fz[z]] = D["badge-" + fz[z]].texture), l.parent)) {
             var v = new PIXI.Sprite(F["badge-" + fz[z]]);
             ((v.height = 0.6 * kz),
@@ -7885,9 +8016,9 @@ function VL(z) {
   cl[-1] = kV[Qz >= 0 ? Qz : 0];
   Tz[-1] = $z;
 
-  const V = WD(-1, 50);
+  const V = htmlSkinPreview(-1, 150, true);
   document.getElementById("skin-homepage-canvas").appendChild(V);
-  const l = WD(-1, 100);
+  const l = htmlSkinPreview(-1, 100);
   document.getElementById("skin-popup-canvas").appendChild(l);
   rP = [V, l];
 
@@ -7896,36 +8027,22 @@ function VL(z) {
   D.appendChild(zL(-1, "All", IP == -1));
   for (let v = 0; v < kP.length; v++) D.appendChild(zL(v, kP[v].name, IP == v));
 
-  const now = new Date();
-  const month = now.getMonth() + 1;
-  const day = now.getDate();
-  const seasonal = [];
-  if (month == 2) seasonal.push(64);
-  if ((month == 3 && day >= 15) || (month == 4 && day <= 14)) seasonal.push(65);
-  if (month == 4) seasonal.push(66);
-  if ((month == 10 && day >= 15) || (month == 11 && day <= 14))
-    seasonal.push(67);
-  if (month == 12) seasonal.push(68);
-  if (month == 1) seasonal.push(69);
-
-  const q = [71, 79, 80, 96, 97, 98, 99, 136, 137, 138, 139];
-  const m = [64, 65, 66, 67, 68, 69];
-  let h = seasonal.concat([
+  let allSkins = [
     1, 2, 3, 4, 5, 6, 8, 7, 9, 10, 107, 13, 14, 18, 108, 81, 19, 11, 12, 89,
     109, 110, 90, 122, 123, 124, 91, 17, 40, 33, 34, 16, 50, 51, 111, 125, 92,
     20, 21, 93, 15, 29, 41, 35, 46, 52, 53, 94, 112, 126, 127, 42, 43, 36, 37,
     24, 25, 47, 54, 44, 38, 23, 30, 31, 55, 57, 58, 59, 60, 61, 62, 95, 113,
-    128, 48, 22, 26, 27, 28, 32, 45, 39, 49, 56, 63,
-  ]);
-  if (IP != -1) h = kP[IP].list;
+    128, 48, 22, 26, 27, 28, 32, 45, 39, 49, 56, 63, 64, 65, 66,
+  ];
+  if (IP != -1) allSkins = kP[IP].list;
 
-  for (let v = 0; v < h.length; v++) {
-    const U = h[v];
+  for (let v = 0; v < allSkins.length; v++) {
+    const U = allSkins[v];
     let t;
     if (DD[U]) {
       cl[-1] = kV[Qz >= 0 ? Qz : 0];
       Tz[-1] = U;
-      t = WD(-1, 64);
+      t = htmlSkinPreview(-1, 64);
     } else {
       t = document.createElement("div");
       t.innerHTML = "?";
@@ -7938,17 +8055,9 @@ function VL(z) {
     }
 
     const j = document.createElement("div");
-    const highlight = [
-      26, 27, 28, 32, 39, 45, 49, 56, 63, 70, 95, 113, 128,
-    ].includes(U);
-    j.className =
-      "card" +
-      (highlight ? " highlight" : "") +
-      (U >= 64 && U <= 70 ? " season" : "");
+    j.className = "card";
     j.style.cursor = "pointer";
     j.appendChild(t);
-
-    const B = uP.indexOf(U) === -1;
 
     document.getElementById("skin-list").appendChild(j);
     rP.push(t);
@@ -7986,7 +8095,7 @@ function lL(z, V) {
   for (var l = 0; l < 2; l++) {
     Tz[-1] = z;
     var D = rP[l],
-      v = WD(-1, D.offsetWidth);
+      v = htmlSkinPreview(-1, D.offsetWidth);
     (D.parentNode.replaceChild(v, D), (rP[l] = v));
   }
   if (!V && "undefined" != typeof Storage)
@@ -8004,7 +8113,7 @@ function DL(z, V) {
     if (rP[l].skinId) {
       ((cl[-1] = kV[Qz >= 0 ? Qz : 0]), (Tz[-1] = rP[l].skinId));
       var D = rP[l],
-        v = WD(-1, D.offsetWidth);
+        v = htmlSkinPreview(-1, D.offsetWidth);
       (D.parentNode.replaceChild(v, D), (rP[l] = v));
     }
   if (!V && "undefined" != typeof Storage)
@@ -8013,8 +8122,6 @@ function DL(z, V) {
     } catch (z) {
       console.log(z);
     }
-  "undefined" != typeof gtag &&
-    gtag("event", "ChangeSkinColor", { event_category: "Click", value: z });
 }
 var vL,
   cL,
@@ -9471,10 +9578,7 @@ function OL() {
   try {
     if ("undefined" != typeof Storage) {
       if (
-        (localStorage.getItem("username") &&
-          (document.getElementById("username").value =
-            localStorage.getItem("username")),
-        localStorage.getItem("sessionId") &&
+        (localStorage.getItem("sessionId") &&
           (opcode = localStorage.getItem("sessionId")),
         localStorage.getItem("keyBindings")
           ? (customKeyboardCommands = JSON.parse(
@@ -9969,12 +10073,7 @@ window.defly = (() => {
               event_category: "Click",
               event_label: "VideoAd",
             })
-          : (Wc(),
-            "undefined" != typeof gtag &&
-              gtag("event", "Respawn", {
-                event_category: "Click",
-                event_label: "NoVideoAd",
-              })),
+          : Wc(),
         (Rz = 0),
         (document.getElementById("respawn-spinner").style.display =
           "inline-block"),
@@ -10010,20 +10109,20 @@ window.defly = (() => {
     promoComplete: kl,
     setQuality: al,
     chooseSkin: () => {
-      ((document.getElementById("skin-popup").style.display = "block"),
-        document.getElementById("homepage").classList.add("blurred"),
-        "undefined" != typeof gtag &&
-          gtag("event", "SelectSkin", { event_category: "Click" }));
+      document.getElementById("skin-popup").style.display = "block";
+      document.getElementById("homepage").classList.add("blurred");
     },
     closeSkinSelector: () => {
-      ((document.getElementById("skin-popup").style.display = "none"),
-        document.getElementById("homepage").classList.remove("blurred"),
-        "undefined" != typeof gtag &&
-          gtag("event", "CloseSkinPopup", {
-            event_category: "Click",
-            playerSkin: $z,
-            playerSkinColor: Qz,
-          }));
+      document.getElementById("skin-popup").style.display = "none";
+      document.getElementById("homepage").classList.remove("blurred");
+    },
+    chooseBadge: () => {
+      document.getElementById("badge-popup").style.display = "block";
+      document.getElementById("homepage").classList.add("blurred");
+    },
+    closeBadgeSelector: () => {
+      document.getElementById("badge-popup").style.display = "none";
+      document.getElementById("homepage").classList.remove("blurred");
     },
     changeSkinColor: DL,
     changeSkinTab: NP,
