@@ -21,6 +21,7 @@ import {
   sendAllLines,
   superpowerSelectionPacket,
 } from "./packets";
+import { sendAllZones } from "../game/zone";
 
 export function createWebSocketServer(
   getServerTick: () => number,
@@ -54,7 +55,7 @@ export function createWebSocketServer(
             sx: 0,
             sy: 0,
             lastInputTurn: 0,
-            badge: 47,
+            badge: login.badge,
             dead: false,
             superpower: undefined,
             superpowerActive: false,
@@ -75,6 +76,7 @@ export function createWebSocketServer(
           ws.send(createGameInitPacket(id, pos.x, pos.y));
           sendAllDots(ws);
           sendAllLines(ws);
+          sendAllZones(ws);
           if (ALLOW_SUPERPOWER) {
             ws.send(superpowerSelectionPacket());
           }

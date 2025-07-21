@@ -9,6 +9,7 @@ import {
 
 import { haveLine } from "./game/geometry";
 import { clients, handlePlayerCollisions, stepPlayer } from "./game/player";
+import { zones } from "./game/zone";
 import { sendTickPacket } from "./network/packets";
 import { createWebSocketServer } from "./network/websocket";
 
@@ -19,6 +20,7 @@ export {
   MAP_WIDTH,
   SAFE_MARGIN_X,
   SAFE_MARGIN_Y,
+  zones,
 };
 
 let serverTick = 0;

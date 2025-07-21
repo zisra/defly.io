@@ -10,6 +10,7 @@ import {
   haveLine,
   lines,
 } from "../game/geometry";
+import { createZoneFromLoop, buildZoneUpdate } from "../game/zone";
 import { broadcastPacket } from "./packets";
 
 export function handleBuildTowerPacket(
@@ -61,6 +62,18 @@ export function handleBuildTowerPacket(
         };
         lines.push(line);
         broadcastFn(buildLineCreate(line));
+
+        // Check if this completes a loop (creates a zone)
+        const zone = createZoneFromLoop(line, p.playerId);
+        if (zone) {
+          // Send zone update to all players
+          broadcastFn(buildZoneUpdate(zone, false));
+
+          // Update player score (optional)
+          if (p) {
+            p.score += zone.areaScore;
+          }
+        }
       }
     }
     return; // nothing else to do
@@ -80,7 +93,7 @@ export function handleBuildTowerPacket(
   dots.push(dot);
   broadcastFn(buildDotCreate(dot));
 
-  /* 5 – connect it to the previous dot                              */
+  // 5 – connect it to the previous dot                              */
   const ownDots = dots.filter((d) => d.owner === p.playerId);
   if (ownDots.length >= 2) {
     const prev = ownDots[ownDots.length - 2];
@@ -94,5 +107,17 @@ export function handleBuildTowerPacket(
     };
     lines.push(line);
     broadcastFn(buildLineCreate(line));
+
+    // Check if this line completes a loop and creates a zone
+    const zone = createZoneFromLoop(line, p.playerId);
+    if (zone) {
+      // Send zone update to all players
+      broadcastFn(buildZoneUpdate(zone, false));
+
+      // Update player score (optional)
+      if (p) {
+        p.score += zone.areaScore;
+      }
+    }
   }
 }

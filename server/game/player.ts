@@ -11,14 +11,14 @@ import {
   TICK_RATE,
 } from "../constants/game";
 import {
-  DeathCause,
   SuperpowerType,
+  type DeathCause,
   type PlayerPlus,
 } from "../constants/types";
+import { buildSuperpowerUpdate } from "../network/packets";
 import { keepInsideMapBounds } from "../utils/keepInsideMapBounds";
 import { distPointToSegment } from "../utils/math";
 import { randomSpawn } from "../utils/randomSpawn";
-import { buildSuperpowerUpdate } from "../network/packets";
 import {
   buildDotRemovePacket,
   buildLineRemovePacket,
@@ -26,6 +26,7 @@ import {
   lines,
   removePlayerGeometry,
 } from "./geometry";
+import { buildZoneRemovePacket, sendAllZones } from "./zone";
 
 export const clients = new Map<WebSocket, PlayerPlus>();
 let nextPlayerId = 1;
@@ -74,11 +75,12 @@ export function killPlayer(
   p.moving = p.shooting = false;
   p.sx = p.sy = 0;
 
-  const { dotIds, lineIds } = removePlayerGeometry(p.playerId);
+  const { dotIds, lineIds, zoneIds } = removePlayerGeometry(p.playerId);
 
   /* inform clients so the sprites vanish */
   if (dotIds.length > 0) broadcastFn(buildDotRemovePacket(dotIds));
   if (lineIds.length > 0) broadcastFn(buildLineRemovePacket(lineIds));
+  if (zoneIds.length > 0) broadcastFn(buildZoneRemovePacket(zoneIds));
 }
 
 export function handlePlayerCollisions(
@@ -201,4 +203,5 @@ export function respawnPlayer(
   ws.send(createGameInitFn(p.playerId, s.x, s.y));
   sendAllDotsFn(ws);
   sendAllLinesFn(ws);
+  sendAllZones(ws as any); // Send all current zones to the player
 }

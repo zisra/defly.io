@@ -3012,3 +3012,43 @@ canvas {
         box-sizing: border-box;
     }
 }
+
+.change-badge {
+    margin-top: 16px;
+    font-size: 16px;
+}
+.change-badge.title {
+    text-align: center;
+}
+.change-badge #badge-select {
+    max-width: 50vw;
+    max-height: 50vh;
+    overflow-y: auto;
+    text-align: center;
+    margin: 2vh auto 2vh auto;
+}
+
+#badge-select > img {
+    vertical-align: middle;
+    margin: 0.5vmin 0.5vmin;
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+    border: 2px solid transparent;
+}
+.change-badge #badge-select .empty.selected,
+.change-badge #badge-select img.selected {
+    border: 2px solid #5b76ff;
+    border-radius: 1vh;
+}
+.change-badge #badge-select > img {
+    height: 48px;
+    width: auto;
+}
+.change-badge #badge-select .empty {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    height: 48px;
+    min-width: 48px;
+}

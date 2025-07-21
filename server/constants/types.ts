@@ -28,6 +28,10 @@ export enum Opcode {
   BuildTower = 16,
   DotRemove = 8,
   LineRemove = 20,
+  ZoneCreate = 8, // Add/update simplified zone
+  ZoneUpdate = 20, // Add/update full-detail zone
+  ZoneRemove = 15, // Remove zone
+  BulkZoneUpdate = 51, // Bulk zone update
   SelectSuperpower = 23,
   SuperpowerUpdate = 24,
 }
@@ -48,6 +52,7 @@ export interface Player {
   badge: number;
   gamesPlayed: number;
   score: number;
+  badge: number;
 
   /* input state */
   shooting: boolean;
@@ -91,6 +96,15 @@ export interface Line {
   b: number; // dotId 2
   leftZoneId: number;
   rightZoneId: number;
+}
+
+export interface Zone {
+  id: number;
+  owner: number;
+  areaScore: number;
+  lines: { lineId: number; isLeft: boolean }[];
+  dots?: number[]; // For simplified zone representation
+  boundingBox?: { minX: number; maxX: number; minY: number; maxY: number }; // For simplified zones
 }
 
 export interface Bullet {

@@ -4,7 +4,7 @@ import {
   BULLET_SPEED,
   DOT_HP,
 } from "../constants/game";
-import type { Bullet, Dot, Line, PlayerPlus } from "../constants/types";
+import type { Bullet, Dot, Line, PlayerPlus, Zone } from "../constants/types";
 import { Opcode } from "../constants/types";
 import { buildBulletRemove } from "../network/packets";
 import { distPointToSegment } from "../utils/math";
@@ -12,6 +12,7 @@ import { distPointToSegment } from "../utils/math";
 export const dots: Dot[] = [];
 export const lines: Line[] = [];
 export const bullets: Bullet[] = [];
+import { zones, removePlayerZones } from "./zone";
 
 let nextDotId = 1;
 let nextLineId = 1;
@@ -92,9 +93,9 @@ export function buildLineCreate(line: Line): ArrayBuffer {
   o += 4;
   dv.setInt32(o, line.b);
   o += 4;
-  dv.setInt32(o, 0);
+  dv.setInt32(o, line.leftZoneId || 0);
   o += 4; // Left zone
-  dv.setInt32(o, 0);
+  dv.setInt32(o, line.rightZoneId || 0);
   o += 4; // Right zone
 
   return buf;
@@ -102,7 +103,7 @@ export function buildLineCreate(line: Line): ArrayBuffer {
 
 export function updateBullets(
   broadcastFn: (buf: ArrayBuffer) => void,
-  clients: Map<WebSocket, PlayerPlus>,
+  clients: Map<any, PlayerPlus>,
 ) {
   const toRemove: number[] = [];
   for (let i = 0; i < bullets.length; i++) {
@@ -180,9 +181,13 @@ export function buildLineRemovePacket(ids: number[]): ArrayBuffer {
 export function removePlayerGeometry(playerId: number): {
   dotIds: number[];
   lineIds: number[];
+  zoneIds: number[];
 } {
   const dotIds = dots.filter((d) => d.owner === playerId).map((d) => d.id);
   const lineIds = lines.filter((l) => l.owner === playerId).map((l) => l.id);
+
+  // Remove player zones and get their IDs
+  const zoneIds = removePlayerZones(playerId);
 
   /* purge from server-side arrays (→ no more collision) */
   for (let i = dots.length - 1; i >= 0; i--)
@@ -190,7 +195,7 @@ export function removePlayerGeometry(playerId: number): {
   for (let i = lines.length - 1; i >= 0; i--)
     if (lines[i].owner === playerId) lines.splice(i, 1);
 
-  return { dotIds, lineIds };
+  return { dotIds, lineIds, zoneIds };
 }
 
 export function spawnBullet(

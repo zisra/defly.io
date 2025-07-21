@@ -93,7 +93,7 @@ export function broadcastPacket(
 }
 
 export function sendTickPacket(
-  clients: Map<WebSocket, PlayerPlus>,
+  clients: Map<any, PlayerPlus>,
   serverTick: number,
   stepPlayerFn: (
     p: PlayerPlus,
@@ -106,7 +106,7 @@ export function sendTickPacket(
   for (const p of clients.values()) stepPlayerFn(p, broadcastFn);
   handlePlayerCollisionsFn(broadcastFn);
   // NEW: update bullets each tick using the clients map
-  updateBullets(broadcastFn, clients as any);
+  updateBullets(broadcastFn, clients);
 
   const alive = [...clients.values()].filter((p) => !p.dead);
   const count = alive.length;
@@ -138,10 +138,7 @@ export function sendTickPacket(
 
 export function parseLoginPacket(
   buffer: ArrayBuffer,
-): Omit<
-  Player,
-  "playerId" | "x" | "y" | "sx" | "sy" | "lastInputTurn" | "badge"
-> | null {
+): Omit<Player, "playerId" | "x" | "y" | "sx" | "sy" | "lastInputTurn"> | null {
   const view = new DataView(buffer);
   if (view.getUint8(0) !== Opcode.Login) return null;
 
@@ -155,12 +152,16 @@ export function parseLoginPacket(
   offset += 4;
   const gamesPlayed = view.getInt32(offset);
 
+  offset += 4; // Advance past gamesPlayed
+  const badge = view.getUint8(offset); // Read badge
+
   return {
     username: u1.value,
     sessionId: u2.value,
     skin,
     gamesPlayed,
     score: 0,
+    badge: badge ?? 0,
     shooting: false,
     moving: false,
     moveDirection: 0,
@@ -185,7 +186,7 @@ export function buildPlayerInfoPacket(p: Player): ArrayBuffer {
   o += 4;
   dv.setInt32(o, 0); // Color
   o += 4;
-  dv.setUint8(o, 47); // Badge
+  dv.setUint8(o, p.badge); // Badge
 
   return buf;
 }
@@ -387,7 +388,7 @@ export function handleSuperpowerUse(
   p.superpowerCooldown =
     SUPERPOWER_DURATION[p.superpower] + SUPERPOWER_COOLDOWN[p.superpower]; // Set cooldown (duration + cooldown time)
 
-  if (p.superpowerActive === SuperpowerType.Flashbang) {
+  if (p.superpower === SuperpowerType.Flashbang) {
     const buffer = new ArrayBuffer(21);
     const view = new DataView(buffer);
     view.setInt32(0, p.playerId);
@@ -403,5 +404,7 @@ export function handleSuperpowerUse(
   // Speed boost is handled in stepPlayer()
   // Broadcast superpower activation to clients
   const broadcastFn = (buffer: ArrayBuffer) => broadcastPacket(buffer, clients);
-  broadcastFn(buildSuperpowerUpdate(p.playerId, p.superpowerCooldown, false));
+  broadcastFn(
+    buildSuperpowerUpdate(p.playerId, p.superpowerCooldown || 0, false),
+  );
 }

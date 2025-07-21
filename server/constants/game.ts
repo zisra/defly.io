@@ -4,12 +4,12 @@ export const PORT = 8000;
 export const TICK_RATE = 60;
 export const TICK_INTERVAL_MS = 1_000 / TICK_RATE;
 
-export const MAP_WIDTH = 100;
+export const MAP_WIDTH = 40;
 export const ALLOW_SUPERPOWER = true;
-export const MAP_HEIGHT = 100;
+export const MAP_HEIGHT = 40;
 export const SAFE_MARGIN_X = 0;
 export const SAFE_MARGIN_Y = 0;
-export const MAP_SHAPE: MapShape = MapShape.Hexagon;
+export const MAP_SHAPE: MapShape = MapShape.Circle;
 export const DOT_MIN_DIST = 2;
 export const DOT_OVERLAP_EPS = 1;
 

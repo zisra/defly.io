@@ -4,10 +4,72 @@ import jquery from "jquery";
 import "jquery-ui-bundle";
 import "jquery-ui-bundle/jquery-ui.css";
 import * as PIXI from "pixi.js";
+import addSkins from "./add-skins.json";
+import skinCategoriesImport from "./skin-categories.json";
 
 window.$ = window.jQuery = jquery;
 
 const DAMPING = -0.05;
+const BADGE_COUNT = 53;
+var skinCategories = skinCategoriesImport;
+
+function loadBadges() {
+  const badgeSelect = document.getElementById("badge-select");
+  const currentBadge = parseInt(localStorage.getItem("badge") || 0);
+  const skinHomePageCanvas = document.getElementById("skin-homepage-canvas");
+
+  const empty = document.createElement("span");
+  empty.classList.add("empty");
+  empty.textContent = "NONE";
+
+  if (!currentBadge) {
+    empty.classList.add("selected");
+  }
+
+  empty.addEventListener("click", () => {
+    localStorage.setItem("badge", 0);
+
+    document.querySelectorAll(".selected").forEach((el) => {
+      el.classList.remove("selected");
+    });
+
+    empty.classList.add("selected");
+
+    const updatedPreview = htmlSkinPreview(-1, 150, true);
+    skinHomePageCanvas.innerHTML = "";
+    skinHomePageCanvas.appendChild(updatedPreview);
+  });
+
+  badgeSelect.appendChild(empty);
+
+  for (let i = 1; i <= BADGE_COUNT; i++) {
+    const imgNode = document.createElement("img");
+
+    imgNode.src = `img/badges/${i}.png`;
+
+    if (currentBadge && i === currentBadge) {
+      imgNode.classList.add("selected");
+    }
+
+    badgeSelect.appendChild(imgNode);
+
+    imgNode.addEventListener("click", () => {
+      localStorage.setItem("badge", i);
+
+      document.querySelectorAll(".selected").forEach((el) => {
+        el.classList.remove("selected");
+      });
+
+      imgNode.classList.add("selected");
+
+      const updatedPreview = htmlSkinPreview(-1, 150, true);
+      skinHomePageCanvas.innerHTML = "";
+      skinHomePageCanvas.appendChild(updatedPreview);
+    });
+  }
+}
+
+loadBadges();
 
 function saveAs(data, filename = "download") {
   // Get global context (window, self, global)
@@ -277,7 +339,7 @@ var z,
   nz = {},
   fz = {},
   Tz = {},
-  $z = 1,
+  selectedSkin = localStorage.getItem("playerSkin"),
   Qz = -1,
   dz = true,
   sz = false,
@@ -333,7 +395,7 @@ var iz,
   oV = false,
   ZV = 0,
   FV = false,
-  KV = -1,
+  initialGameMode = 0,
   nV = 2,
   fV = 9,
   TV = 48,
@@ -1066,14 +1128,18 @@ function pingServer() {
     const usernameLen = 2 * m.length;
     const tokenLen = 2 * D.length;
 
-    const buffer = new ArrayBuffer(2 + usernameLen + 1 + tokenLen + 4 + 4);
+    const buffer = new ArrayBuffer(2 + usernameLen + 1 + tokenLen + 4 + 4 + 4);
     const view = new DataView(buffer);
 
     view.setUint8(0, 1);
     zD(view, 1, m);
     zD(view, 1 + usernameLen + 1, D);
-    view.setInt32(2 + usernameLen + 1 + tokenLen, $z);
+    view.setInt32(2 + usernameLen + 1 + tokenLen, selectedSkin);
     view.setInt32(2 + usernameLen + 1 + tokenLen + 4, qz);
+    view.setUint8(
+      2 + usernameLen + 1 + tokenLen + 4 + 4,
+      localStorage.getItem("badge") ?? 0,
+    );
 
     q.send(view.buffer);
 
@@ -1200,7 +1266,7 @@ function _l() {
         gtag("event", "StartGame", {
           event_category: "Click",
           event_label: "VideoAd",
-          playerSkin: $z,
+          playerSkin: selectedSkin,
           playerSkinColor: Qz,
         })
       : El();
@@ -1403,7 +1469,7 @@ function Ol(z) {
               (_ = new zP(Oz, ez, 2)),
               (i = new zP(Oz, ez, 2))));
         4 != hz && (nz[HV] = m);
-        ((Tz[HV] = $z), gD(HV));
+        ((Tz[HV] = selectedSkin), gD(HV));
         var J = cl[HV],
           x = {};
         for (var R in cl) R != HV && cl[R] == J && (x[R] = true);
@@ -3841,11 +3907,12 @@ function htmlSkinPreview(z, size, showName) {
   const visibilityGroup = [
     81, 82, 83, 84, 85, 86, 87, 88, 90, 95, 57, 62, 63, 70,
   ];
-  const visibility = visibilityGroup.includes(skinId) ? 1 : 2;
+
+  const visibility = visibilityGroup.includes(parseInt(skinId)) ? 1 : 2;
   container.rotors = [];
 
   for (const rotor of skinData.rotors) {
-    if (!F[rotor.img] || rotor.visibility === visibility) continue;
+    if (!F[rotor.img] || parseInt(rotor.visibility) === visibility) continue;
 
     const rotorImg = document.createElement("img");
     rotorImg.draggable = false;
@@ -3930,7 +3997,7 @@ function htmlSkinPreview(z, size, showName) {
   nameWrapper.style.display = "flex";
   nameWrapper.style.alignItems = "center";
   nameWrapper.style.justifyContent = "center";
-  nameWrapper.style.marginTop = "120px"; // More spacing below preview
+  nameWrapper.style.marginTop = "140px"; // More spacing below preview
   nameWrapper.style.gap = "10px"; // More spacing between name and badge
   nameWrapper.style.width = `${size}px`;
   nameWrapper.style.fontFamily = "Arial";
@@ -3947,59 +4014,62 @@ function htmlSkinPreview(z, size, showName) {
   nameInput.maxLength = 12;
   nameInput.placeHolder = "Player";
   nameInput.id = "username";
+  nameInput.style.marginLeft = "auto";
+  nameInput.style.marginRight = "auto";
+
+  nameInput.addEventListener("change", (event) => {
+    localStorage.setItem("username", event.target.value);
+  });
 
   if (localStorage.getItem("username")) {
     nameInput.value = localStorage.getItem("username");
+  } else {
+    nameInput.value = "Player";
   }
 
   // Badge image placeholder
-  const badgeImg = document.createElement("img");
-  badgeImg.style.width = "20px";
-  badgeImg.style.height = "20px";
-  nameInput.style.zIndex = 120;
-  badgeImg.draggable = false;
-  badgeImg.style.cursor = "pointer";
+  const badgeNumber = parseInt(localStorage.getItem("badge") || 0);
+  const badgeKey = `badge-${badgeNumber}`;
 
-  badgeImg.addEventListener("click", () => {
+  // Badge wrapper for vertical alignment
+  const badgeWrapper = document.createElement("div");
+  badgeWrapper.style.display = "flex";
+  badgeWrapper.style.alignItems = "center";
+  badgeWrapper.style.justifyContent = "center";
+  badgeWrapper.style.height = "20px";
+  badgeWrapper.style.width = "20px";
+
+  // Create either badge image or black dot
+  let badgeElement;
+
+  if (!badgeNumber) {
+    badgeElement = document.createElement("div");
+    badgeElement.textContent = "⚫"; // Unicode black circle
+    badgeElement.style.fontSize = "12px";
+    badgeElement.style.color = "black";
+    badgeElement.style.cursor = "pointer";
+  } else {
+    badgeElement = document.createElement("img");
+    badgeElement.style.height = "20px";
+    badgeElement.draggable = false;
+    badgeElement.style.cursor = "pointer";
+  }
+
+  badgeElement.addEventListener("click", () => {
     defly.chooseBadge();
   });
 
-  // Append input + badge
+  badgeWrapper.appendChild(badgeElement);
+
+  // Append name input and badge to wrapper
   nameWrapper.appendChild(nameInput);
-  nameWrapper.appendChild(badgeImg);
+  nameWrapper.appendChild(badgeWrapper);
 
   container.appendChild(nameWrapper);
 
-  // Badge rendering
-  const badgeNumber = 12;
-  const badgeKey = `badge-${badgeNumber}`;
-  if (F[badgeKey]) {
-    const texture = F[badgeKey];
-    const badgeCanvas = document.createElement("canvas");
-    badgeCanvas.width = texture.width;
-    badgeCanvas.height = texture.height;
-    const badgeCtx = badgeCanvas.getContext("2d");
-
-    badgeCtx.drawImage(
-      texture.baseTexture.source,
-      texture.orig.x,
-      texture.orig.y,
-      texture.orig.width,
-      texture.orig.height,
-      0,
-      0,
-      badgeCanvas.width,
-      badgeCanvas.height,
-    );
-
-    badgeImg.src = badgeCanvas.toDataURL("image/png");
-  } else {
-    const loader = new PIXI.loaders.Loader();
-    loader.add(badgeKey, `img/badges/${badgeNumber}.png`);
-    loader.load((_loader, res) => {
-      const texture = res[badgeKey].texture;
-      F[badgeKey] = texture;
-
+  if (badgeNumber && badgeNumber > 0 && badgeElement.tagName === "IMG") {
+    if (F[badgeKey]) {
+      const texture = F[badgeKey];
       const badgeCanvas = document.createElement("canvas");
       badgeCanvas.width = texture.width;
       badgeCanvas.height = texture.height;
@@ -4017,8 +4087,34 @@ function htmlSkinPreview(z, size, showName) {
         badgeCanvas.height,
       );
 
-      badgeImg.src = badgeCanvas.toDataURL("image/png");
-    });
+      badgeElement.src = badgeCanvas.toDataURL("image/png");
+    } else {
+      const loader = new PIXI.loaders.Loader();
+      loader.add(badgeKey, `img/badges/${badgeNumber}.png`);
+      loader.load((_loader, res) => {
+        const texture = res[badgeKey].texture;
+        F[badgeKey] = texture;
+
+        const badgeCanvas = document.createElement("canvas");
+        badgeCanvas.width = texture.width;
+        badgeCanvas.height = texture.height;
+        const badgeCtx = badgeCanvas.getContext("2d");
+
+        badgeCtx.drawImage(
+          texture.baseTexture.source,
+          texture.orig.x,
+          texture.orig.y,
+          texture.orig.width,
+          texture.orig.height,
+          0,
+          0,
+          badgeCanvas.width,
+          badgeCanvas.height,
+        );
+
+        badgeElement.src = badgeCanvas.toDataURL("image/png");
+      });
+    }
   }
 
   return container;
@@ -6022,7 +6118,7 @@ function Lc(z, V) {
 }
 function Wc() {
   var z = new DataView(new ArrayBuffer(5));
-  (z.setUint8(0, 4), z.setInt32(1, $z), q.send(z.buffer));
+  (z.setUint8(0, 4), z.setInt32(1, selectedSkin), q.send(z.buffer));
 }
 function gc() {
   ((document.getElementById("respawn-gm2").style.display = "none"),
@@ -7751,56 +7847,54 @@ function RP() {
             console.log(z);
           }
         (F && VL(true),
-          window.location.search.startsWith("?my-account")
-            ? BL()
-            : "?tourney-mgr" == window.location.search
-              ? kL()
-              : 0 == window.location.search.indexOf("?tourney-join") &&
-                (() => {
-                  var z = document
-                    .getElementById("username")
-                    .value.substring(0, 14);
-                  if (
-                    (z = window.prompt(
-                      "Please enter your tournament username. Warning: this can't be changed afterwards: ",
-                      z,
-                    ))
-                  ) {
-                    var V = new XMLHttpRequest();
-                    ((V.onreadystatechange = () => {
-                      4 == V.readyState && 200 == V.status
-                        ? -1 != V.responseText.indexOf("ERROR")
-                          ? alert(V.responseText.replace("ERROR\n", ""))
-                          : kL()
-                        : 4 == V.readyState &&
-                          200 != V.status &&
-                          V.onerror(V.status);
-                    }),
-                      (V.onerror = (z) => {
-                        xD(
-                          new Date().toLocaleTimeString() +
-                            " - Error joining team",
-                          "error",
-                        );
-                      }));
-                    var D = window.location.search.replace(
-                      "?tourney-join&c=",
-                      "",
-                    );
-                    (V.open(
-                      "GET",
-                      G +
-                        "/tourney/useInviteCode?s=" +
-                        (opcode || "") +
-                        "&c=" +
-                        encodeURIComponent(D) +
-                        "&n=" +
-                        encodeURIComponent(z),
-                      true,
-                    ),
-                      V.send(null));
-                  }
-                })(),
+          "?tourney-mgr" == window.location.search
+            ? kL()
+            : 0 == window.location.search.indexOf("?tourney-join") &&
+              (() => {
+                var z = document
+                  .getElementById("username")
+                  .value.substring(0, 14);
+                if (
+                  (z = window.prompt(
+                    "Please enter your tournament username. Warning: this can't be changed afterwards: ",
+                    z,
+                  ))
+                ) {
+                  var V = new XMLHttpRequest();
+                  ((V.onreadystatechange = () => {
+                    4 == V.readyState && 200 == V.status
+                      ? -1 != V.responseText.indexOf("ERROR")
+                        ? alert(V.responseText.replace("ERROR\n", ""))
+                        : kL()
+                      : 4 == V.readyState &&
+                        200 != V.status &&
+                        V.onerror(V.status);
+                  }),
+                    (V.onerror = (z) => {
+                      xD(
+                        new Date().toLocaleTimeString() +
+                          " - Error joining team",
+                        "error",
+                      );
+                    }));
+                  var D = window.location.search.replace(
+                    "?tourney-join&c=",
+                    "",
+                  );
+                  (V.open(
+                    "GET",
+                    G +
+                      "/tourney/useInviteCode?s=" +
+                      (opcode || "") +
+                      "&c=" +
+                      encodeURIComponent(D) +
+                      "&n=" +
+                      encodeURIComponent(z),
+                    true,
+                  ),
+                    V.send(null));
+                }
+              })(),
           v &&
             void 0 !== D &&
             D != opcode &&
@@ -7897,96 +7991,16 @@ window.onGoogleLibraryLoad = () => {
         });
   } catch (z) {}
 };
-var rP = [],
-  MP = {
-    skinFacebookLiked: false,
-    skinTwitterTweet: false,
-    skinTwitterFollow: false,
-    skinYoutubeSubscribe: false,
-    skinFacebookShare: false,
-    skinDiscordJoin: false,
-  },
+var skinPreviews = [],
   uP = [],
   EP = 0,
   _P = false,
   iP = 0;
-function wP(z, V, l, D, v, c, P, L) {
-  z.className += " locked";
-  var W = document.createElement("a");
-  (l && ((W.href = l), (W.target = "_blank")),
-    (W.innerHTML = D),
-    (W.className = "button " + v),
-    z.appendChild(W),
-    L ||
-      W.addEventListener("click", () => {
-        if (
-          ((z.className = "card"),
-          (z.getElementsByTagName("a")[0].style.display = "none"),
-          c)
-        ) {
-          MP[c] = true;
-          try {
-            localStorage.setItem(c, true);
-          } catch (z) {}
-        }
-        "undefined" != typeof gtag &&
-          gtag("event", P, { event_category: "Click" });
-      }));
-}
-
-var kP = [
-    { name: "Holidays", list: [68, 64, 65, 66, 67, 69, 70] },
-    { name: "Helicopter", list: [1, 3, 4, 5, 6, 21, 26] },
-    { name: "Drone", list: [2, 7, 14, 18, 19, 12, 27] },
-    { name: "Gyrocopter", list: [8, 9, 10, 13, 11, 20, 28] },
-    { name: "UFO", list: [15, 29, 24, 25, 30, 31, 32] },
-    { name: "Space", list: [17, 40, 41, 42, 43, 44, 45] },
-    { name: "Jet", list: [33, 34, 35, 36, 37, 38, 39] },
-    { name: "Beast", list: [16, 46, 47, 23, 48, 22, 49] },
-    { name: "Blades", list: [50, 51, 52, 53, 54, 55, 56] },
-    { name: "Mythical", list: [57, 58, 59, 60, 61, 62, 63] },
-    { name: "Insects", list: [89, 90, 91, 92, 93, 94, 95] },
-    { name: "Astrorace.io", list: [107, 108, 109, 110, 111, 112, 113] },
-    { name: "Crystals", list: [122, 123, 124, 125, 126, 127, 128] },
-    {
-      name: "Premium",
-      list: [81, 82, 83, 84, 85, 86, 87, 88, 100, 101, 102, 103, 104, 105, 106],
-    },
-    { name: "Elite", list: [71, 79, 96, 97, 98, 99, 136, 137, 138, 139] },
-    { name: "Creeper", list: [72, 73, 74, 75, 76, 77, 78] },
-    { name: "Paper", list: [130, 131, 132, 133, 134, 135] },
-    { name: "Star Wars", list: [114, 115, 116, 117, 118, 119, 120, 121] },
-    { name: "Other", list: [129] },
-  ],
-  IP = -1;
+var IP = -1;
 function AP(z) {
-  for (var V = 0; V < kP.length; V++)
-    if (-1 !== kP[V].list.indexOf(z)) return V;
+  for (var V = 0; V < skinCategories.length; V++)
+    if (-1 !== skinCategories[V].list.indexOf(z)) return V;
   return -1;
-}
-function OP(z) {
-  return (
-    1 == z ||
-    (2 == z
-      ? MP.skinFacebookLiked
-      : 3 == z ||
-        (4 == z
-          ? MP.skinTwitterFollow
-          : 5 == z
-            ? MP.skinTwitterTweet
-            : 6 == z
-              ? MP.skinYoutubeSubscribe
-              : 7 == z
-                ? sz || Jz
-                : 8 == z
-                  ? MP.skinDiscordJoin
-                  : -1 !== uP.indexOf(z)))
-  );
-}
-function eP(z) {
-  for (var V = AP(z), l = 0; l < kP[V].list.length; l++)
-    if (kP[V].list[l] != z && !OP(kP[V].list[l])) return false;
-  return true;
 }
 function NP(z) {
   ((document.getElementById("skin-tab-" + IP).className = "skin-tab"),
@@ -8014,27 +8028,28 @@ function VL(z) {
   }
 
   cl[-1] = kV[Qz >= 0 ? Qz : 0];
-  Tz[-1] = $z;
+  Tz[-1] = selectedSkin;
 
   const V = htmlSkinPreview(-1, 150, true);
   document.getElementById("skin-homepage-canvas").appendChild(V);
   const l = htmlSkinPreview(-1, 100);
   document.getElementById("skin-popup-canvas").appendChild(l);
-  rP = [V, l];
+  skinPreviews = [V, l];
 
   const D = document.getElementById("skin-tabs");
   while (D.firstChild) D.removeChild(D.firstChild);
   D.appendChild(zL(-1, "All", IP == -1));
-  for (let v = 0; v < kP.length; v++) D.appendChild(zL(v, kP[v].name, IP == v));
+  for (let v = 0; v < skinCategories.length; v++)
+    D.appendChild(zL(v, skinCategories[v].name, IP == v));
 
-  let allSkins = [
+  var allSkins = [
     1, 2, 3, 4, 5, 6, 8, 7, 9, 10, 107, 13, 14, 18, 108, 81, 19, 11, 12, 89,
     109, 110, 90, 122, 123, 124, 91, 17, 40, 33, 34, 16, 50, 51, 111, 125, 92,
     20, 21, 93, 15, 29, 41, 35, 46, 52, 53, 94, 112, 126, 127, 42, 43, 36, 37,
     24, 25, 47, 54, 44, 38, 23, 30, 31, 55, 57, 58, 59, 60, 61, 62, 95, 113,
     128, 48, 22, 26, 27, 28, 32, 45, 39, 49, 56, 63, 64, 65, 66,
   ];
-  if (IP != -1) allSkins = kP[IP].list;
+  if (IP != -1) allSkins = skinCategories[IP].list;
 
   for (let v = 0; v < allSkins.length; v++) {
     const U = allSkins[v];
@@ -8060,7 +8075,7 @@ function VL(z) {
     j.appendChild(t);
 
     document.getElementById("skin-list").appendChild(j);
-    rP.push(t);
+    skinPreviews.push(t);
     j.addEventListener(
       "click",
       ((z) => () => {
@@ -8091,37 +8106,54 @@ function VL(z) {
 }
 
 function lL(z, V) {
-  $z = z;
+  selectedSkin = z;
   for (var l = 0; l < 2; l++) {
     Tz[-1] = z;
-    var D = rP[l],
-      v = htmlSkinPreview(-1, D.offsetWidth);
-    (D.parentNode.replaceChild(v, D), (rP[l] = v));
-  }
-  if (!V && "undefined" != typeof Storage)
-    try {
-      localStorage.setItem("playerSkin", $z);
-    } catch (z) {
-      console.log(z);
+    var D = skinPreviews[l];
+    v = htmlSkinPreview(-1, D.offsetWidth, false);
+    if (D.parentNode !== null) {
+      D.parentNode.replaceChild(v, D);
+      skinPreviews[l] = v;
     }
-  "undefined" != typeof gtag &&
-    gtag("event", "ChangeSkinModel", { event_category: "Click", value: z });
+  }
+  const skinHomePageCanvas = document.getElementById("skin-homepage-canvas");
+
+  const preview = htmlSkinPreview(z, 150, true);
+  skinHomePageCanvas.innerHTML = "";
+  skinHomePageCanvas.appendChild(preview, skinHomePageCanvas);
+
+  if (!V) {
+    localStorage.setItem("playerSkin", selectedSkin);
+  }
 }
 function DL(z, V) {
   Qz = z;
-  for (var l = 0; l < rP.length; l++)
-    if (rP[l].skinId) {
-      ((cl[-1] = kV[Qz >= 0 ? Qz : 0]), (Tz[-1] = rP[l].skinId));
-      var D = rP[l],
-        v = htmlSkinPreview(-1, D.offsetWidth);
-      (D.parentNode.replaceChild(v, D), (rP[l] = v));
+  for (var l = 0; l < skinPreviews.length; l++) {
+    if (skinPreviews[l].skinId) {
+      ((cl[-1] = kV[Qz >= 0 ? Qz : 0]), (Tz[-1] = skinPreviews[l].skinId));
+      var D = skinPreviews[l];
+      v = htmlSkinPreview(-1, D.offsetWidth, Boolean(D.querySelector("input")));
+      if (D.parentNode) {
+        D.parentNode.replaceChild(v, D);
+        skinPreviews[l] = v;
+      } else {
+        const skinHomePageCanvas = document.getElementById(
+          "skin-homepage-canvas",
+        );
+
+        debugger;
+        // skinHomePageCanvas.innerHTML = "";
+        skinHomePageCanvas.appendChild(v);
+      }
     }
-  if (!V && "undefined" != typeof Storage)
+  }
+  if (!V && typeof Storage !== "undefined") {
     try {
       localStorage.setItem("playerSkinColor", Qz);
     } catch (z) {
       console.log(z);
     }
+  }
 }
 var vL,
   cL,
@@ -8500,86 +8532,6 @@ function aL(z) {
     }),
     D.open("POST", `${G}/account/updateBadge?s=${opcode}&b=${V}`, true),
     D.send(null));
-}
-function BL() {
-  if (sz || Jz) {
-    var z = new XMLHttpRequest();
-    ((z.onreadystatechange = () => {
-      if (4 == z.readyState && 200 == z.status) {
-        var V = z.responseText.split("\n");
-        ((_P = parseInt(V[0]) > 0),
-          (EP = V[1]),
-          (document.getElementById("ma-coins").innerHTML = Math.floor(EP)),
-          (document.getElementById("account-premium").style.display = _P
-            ? "block"
-            : "none"),
-          (document.getElementById("account-standard").style.display = _P
-            ? "none"
-            : "block"),
-          (document.getElementById("reserved-nickname").value = V[2]),
-          (document.getElementById("ma-player-name").innerHTML =
-            document.getElementById("username").value));
-        var l = parseInt(V[3]);
-        V.length >= 5 &&
-          ((document.getElementById("discord-id").value = V[4]),
-          V.length >= 6 &&
-            V[5].length > 0 &&
-            (document.getElementById("discord-id").value = "@" + V[5]));
-        for (
-          var D = `<span class="empty${0 == l ? " selected" : ""}">NONE</span>`,
-            v = 1;
-          v <= 47;
-          v++
-        )
-          D +=
-            "<img " +
-            (v == l ? 'class="selected" ' : "") +
-            'src="img/badges/' +
-            v +
-            '.png">';
-        if (
-          ((document.getElementById("badge-select").innerHTML = D),
-          document
-            .getElementById("badge-select")
-            .addEventListener("click", (z) => {
-              if ((console.log(z), "IMG" == z.target.tagName)) {
-                var V = z.target.src.split("/");
-                aL(parseInt(V[V.length - 1]));
-              } else aL(0);
-              (document
-                .getElementById("badge-select")
-                .childNodes.forEach((z) => {
-                  z.classList.remove("selected");
-                }),
-                z.target.classList.add("selected"));
-            }),
-          document.getElementById("my-account-button") &&
-            ((document.getElementById("my-account-button").enabled = true),
-            (document.getElementById("my-account-button").innerHTML =
-              ml("My Account"))),
-          (document.getElementById("my-account").style.display = "block"),
-          !_P)
-        ) {
-          var c = document.getElementById("change-discord-id-block");
-          (c.parentElement.removeChild(c),
-            document.getElementById("change-discord-id-np").appendChild(c));
-        }
-      } else 4 == z.readyState && 200 != z.status && z.onerror(z.status);
-    }),
-      (z.onerror = (z) => {
-        (xD(
-          new Date().toLocaleTimeString() + " - Error getting account info",
-          "error",
-        ),
-          console.log(z));
-      }),
-      z.open("POST", `${G}/account/myInfo?s=${opcode}`, true),
-      z.send(null),
-      document.getElementById("my-account-button") &&
-        ((document.getElementById("my-account-button").enabled = false),
-        (document.getElementById("my-account-button").innerHTML =
-          ml("Loading..."))));
-  } else XP();
 }
 function CL(z, V, l, D) {
   switch (z) {
@@ -9634,16 +9586,19 @@ function OL() {
           v[c].checked = v[c].value == gV;
         document.getElementById("chat-history").className = "size" + gV;
       }
-      (localStorage.getItem("gameMode") &&
-        ((hz = parseInt(localStorage.getItem("gameMode"))), il()),
-        localStorage.getItem("initialGameMode")
-          ? (KV = parseInt(localStorage.getItem("initialGameMode")))
-          : localStorage.getItem("gameMode") ||
-            ((KV = Math.random() < 0.5 ? 0 : 3),
-            localStorage.setItem("initialGameMode", KV),
-            localStorage.setItem("gameMode", KV),
-            (hz = KV),
-            il()));
+      if (localStorage.getItem("gameMode")) {
+        hz = parseInt(localStorage.getItem("gameMode"));
+        il();
+      } else if (localStorage.getItem("initialGameMode")) {
+        initialGameMode = parseInt(localStorage.getItem("initialGameMode"));
+      } else {
+        if (!localStorage.getItem("gameMode")) {
+          localStorage.setItem("initialGameMode", initialGameMode);
+          localStorage.setItem("gameMode", initialGameMode);
+          hz = initialGameMode;
+          il();
+        }
+      }
       var P = document.getElementById("settings-bindings");
       for (var L in keyboardCommands) {
         var W = document.createElement("div");
@@ -9848,12 +9803,13 @@ function OL() {
             ((F.dot1 = PIXI.loader.resources["tower-winter"].texture),
             (F.debris = PIXI.loader.resources["debris-winter"].texture)),
           "?skin-editor" == window.location.search && hL(),
-          PIXI.loader.add("add-skins", "img/add-skins.js").load((z, V) => {
-            var l = JSON.parse(V["add-skins"].data),
-              D = [];
-            for (var v in l.images) F[v] = PIXI.Texture.fromImage(l.images[v]);
-            for (var c in l.specs)
-              ((DD[parseInt(c)] = l.specs[c]), D.push(parseInt(c)));
+          PIXI.loader.add("add-skins", "img/add-skins.js").load((_z, V) => {
+            D = [];
+            for (var v in addSkins.images)
+              F[v] = PIXI.Texture.fromImage(addSkins.images[v]);
+            for (var c in addSkins.specs) {
+              ((DD[parseInt(c)] = addSkins.specs[c]), D.push(parseInt(c)));
+            }
             setTimeout(() => {
               for (var z in (VL(true), Tz))
                 if (XV[z] && -1 !== D.indexOf(Tz[z])) {
@@ -9868,7 +9824,7 @@ function OL() {
                     (XV[z].sx = V.sx),
                     (XV[z].sy = V.sy));
                 }
-            });
+            }, 50);
           }),
           ("?defuse-editor" != window.location.search &&
             "?map-editor" != window.location.search) ||
@@ -9915,37 +9871,6 @@ function OL() {
       }),
         $("#server-button").removeAttr("aria-owns"));
     }));
-  try {
-    "undefined" != typeof Storage &&
-      (localStorage.getItem("gamesPlayed") &&
-        (qz = localStorage.getItem("gamesPlayed")),
-      localStorage.getItem("showTuto") &&
-        (dz = "true" == localStorage.getItem("showTuto")),
-      localStorage.getItem("playerSkin") &&
-        ($z = parseInt(localStorage.getItem("playerSkin"))),
-      localStorage.getItem("playerSkinColor") &&
-        (Qz = parseInt(localStorage.getItem("playerSkinColor"))),
-      localStorage.getItem("skinFacebookLiked") &&
-        (MP.skinFacebookLiked =
-          "true" == localStorage.getItem("skinFacebookLiked")),
-      localStorage.getItem("skinTwitterTweet") &&
-        (MP.skinTwitterTweet =
-          "true" == localStorage.getItem("skinTwitterTweet")),
-      localStorage.getItem("skinTwitterFollow") &&
-        (MP.skinTwitterFollow =
-          "true" == localStorage.getItem("skinTwitterFollow")),
-      localStorage.getItem("skinYoutubeSubscribe") &&
-        (MP.skinYoutubeSubscribe =
-          "true" == localStorage.getItem("skinYoutubeSubscribe")),
-      localStorage.getItem("skinFacebookShare") &&
-        (MP.skinFacebookShare =
-          "true" == localStorage.getItem("skinFacebookShare")),
-      localStorage.getItem("skinDiscordJoin") &&
-        (MP.skinDiscordJoin =
-          "true" == localStorage.getItem("skinDiscordJoin")));
-  } catch (z) {
-    console.log(z);
-  }
   ((Zl = (() => {
     var z = false,
       V = document.createElement("div");
@@ -10051,6 +9976,7 @@ window.defly = (() => {
             gamesPlayed: qz,
             initialGameMode: KV === -1 ? null : KV,
           });
+          initialGamemodeinitialGamemode;
         }
 
         try {
