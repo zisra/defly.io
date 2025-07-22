@@ -1,6 +1,5 @@
 // TODO: Changing badge makes no game-mode be selected
 // Flickering chat in 1v1 mode
-// Changing badge makes it not possible to change skin
 
 import anime from "animejs";
 import "import-jquery";
@@ -41,9 +40,13 @@ function loadBadges() {
     empty.classList.add("selected");
 
     cachedSkins[-1] = selectedSkin;
+    var D = skinPreviews[0];
     const updatedPreview = htmlSkinPreview(-1, 150, true);
-    skinHomePageCanvas.innerHTML = "";
-    skinHomePageCanvas.appendChild(updatedPreview);
+
+    if (D.parentNode !== null) {
+      D.parentNode.replaceChild(updatedPreview, D);
+      skinPreviews[0] = updatedPreview;
+    }
   });
 
   badgeSelect.appendChild(empty);
@@ -69,9 +72,13 @@ function loadBadges() {
       imgNode.classList.add("selected");
 
       cachedSkins[-1] = selectedSkin;
+      var D = skinPreviews[0];
       const updatedPreview = htmlSkinPreview(-1, 150, true);
-      skinHomePageCanvas.innerHTML = "";
-      skinHomePageCanvas.appendChild(updatedPreview);
+
+      if (D.parentNode !== null) {
+        D.parentNode.replaceChild(updatedPreview, D);
+        skinPreviews[0] = updatedPreview;
+      }
     });
   }
 }
