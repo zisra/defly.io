@@ -28,3 +28,4 @@
 - Admin dashboard
 - Deploy
 - Bots using ML
+- Load custom maps

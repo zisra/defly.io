@@ -339,9 +339,8 @@ var z,
   nz = {},
   fz = {},
   Tz = {},
-  selectedSkin = localStorage.getItem("playerSkin"),
-  Qz = -1,
-  dz = true,
+  selectedSkin = localStorage.getItem("playerSkin") || 1,
+  selectedColor = localStorage.getItem("playerSkinColor") || -1,
   sz = false,
   Jz = false,
   xz = false,
@@ -461,7 +460,8 @@ var iz,
 function Pl(z) {
   if (cl[z]) return cl[z];
   if (uV[z]) return ((cl[z] = AV[uV[z] - 1]), cl[z]);
-  if (z == HV && Qz >= 0) return ((cl[z] = kV[Qz]), cl[z]);
+  if (z == HV && selectedColor >= 0)
+    return ((cl[z] = kV[selectedColor]), cl[z]);
   do {
     var V = kV[Math.floor(Math.random() * kV.length)];
   } while (z != HV && cl[HV] == V);
@@ -1267,7 +1267,7 @@ function _l() {
           event_category: "Click",
           event_label: "VideoAd",
           playerSkin: selectedSkin,
-          playerSkinColor: Qz,
+          playerSkinColor: selectedColor,
         })
       : El();
   }
@@ -7951,8 +7951,8 @@ function bP() {
     Jz && FB.logout(SP),
     (document.getElementById("connected-block").style.display = "none"),
     (document.getElementById("unconnected-block").style.display = "block"),
-    lL(1),
-    DL(0),
+    changeSkin(1),
+    changeColor(0),
     false
   );
 }
@@ -8027,7 +8027,7 @@ function VL(z) {
     document.getElementById("skin-list").innerHTML = "";
   }
 
-  cl[-1] = kV[Qz >= 0 ? Qz : 0];
+  cl[-1] = kV[selectedColor >= 0 ? selectedColor : 0];
   Tz[-1] = selectedSkin;
 
   const V = htmlSkinPreview(-1, 150, true);
@@ -8055,7 +8055,7 @@ function VL(z) {
     const U = allSkins[v];
     let t;
     if (DD[U]) {
-      cl[-1] = kV[Qz >= 0 ? Qz : 0];
+      cl[-1] = kV[selectedColor >= 0 ? selectedColor : 0];
       Tz[-1] = U;
       t = htmlSkinPreview(-1, 64);
     } else {
@@ -8079,7 +8079,7 @@ function VL(z) {
     j.addEventListener(
       "click",
       ((z) => () => {
-        lL(z);
+        changeSkin(z);
       })(U),
     );
   }
@@ -8097,7 +8097,7 @@ function VL(z) {
         "click",
         (
           (z) => () =>
-            DL(z)
+            changeColor(z)
         )(v),
       );
       document.getElementById("color-list").appendChild(Y);
@@ -8105,56 +8105,95 @@ function VL(z) {
   }
 }
 
-function lL(z, V) {
+function changeSkin(z) {
+  console.log("change skin");
   selectedSkin = z;
   for (var l = 0; l < 2; l++) {
     Tz[-1] = z;
     var D = skinPreviews[l];
-    v = htmlSkinPreview(-1, D.offsetWidth, false);
+    var v = htmlSkinPreview(
+      -1,
+      D.offsetWidth,
+      Boolean(D.querySelector("input")),
+    );
     if (D.parentNode !== null) {
       D.parentNode.replaceChild(v, D);
       skinPreviews[l] = v;
     }
   }
-  const skinHomePageCanvas = document.getElementById("skin-homepage-canvas");
 
-  const preview = htmlSkinPreview(z, 150, true);
-  skinHomePageCanvas.innerHTML = "";
-  skinHomePageCanvas.appendChild(preview, skinHomePageCanvas);
-
-  if (!V) {
-    localStorage.setItem("playerSkin", selectedSkin);
-  }
+  localStorage.setItem("playerSkin", selectedSkin);
 }
-function DL(z, V) {
-  Qz = z;
-  for (var l = 0; l < skinPreviews.length; l++) {
+// function lL(z, V) {
+//   selectedSkin = z;
+//   for (var l = 0; l < 2; l++) {
+//     Tz[-1] = z;
+//     var D = skinPreviews[l];
+//     v = htmlSkinPreview(-1, D.offsetWidth, false);
+//     if (D.parentNode !== null) {
+//       D.parentNode.replaceChild(v, D);
+//       skinPreviews[l] = v;
+//     }
+//   }
+// const skinHomePageCanvas = document.getElementById("skin-homepage-canvas");
+
+// const preview = htmlSkinPreview(z, 150, true);
+// skinHomePageCanvas.innerHTML = "";
+// skinHomePageCanvas.appendChild(preview, skinHomePageCanvas);
+
+// if (!V) {
+//   localStorage.setItem("playerSkin", selectedSkin);
+// }
+// }
+function changeColor(z, V) {
+  console.log("change color");
+  selectedColor = z;
+  for (var l = 0; l < skinPreviews.length; l++)
     if (skinPreviews[l].skinId) {
-      ((cl[-1] = kV[Qz >= 0 ? Qz : 0]), (Tz[-1] = skinPreviews[l].skinId));
-      var D = skinPreviews[l];
-      v = htmlSkinPreview(-1, D.offsetWidth, Boolean(D.querySelector("input")));
-      if (D.parentNode) {
-        D.parentNode.replaceChild(v, D);
-        skinPreviews[l] = v;
-      } else {
-        const skinHomePageCanvas = document.getElementById(
-          "skin-homepage-canvas",
+      ((cl[-1] = kV[selectedColor >= 0 ? selectedColor : 0]),
+        (Tz[-1] = skinPreviews[l].skinId));
+      var D = skinPreviews[l],
+        v = htmlSkinPreview(
+          -1,
+          D.offsetWidth,
+          Boolean(D.querySelector("input")),
         );
+      (D.parentNode.replaceChild(v, D), (skinPreviews[l] = v));
+    }
 
-        debugger;
-        // skinHomePageCanvas.innerHTML = "";
-        skinHomePageCanvas.appendChild(v);
-      }
-    }
-  }
-  if (!V && typeof Storage !== "undefined") {
-    try {
-      localStorage.setItem("playerSkinColor", Qz);
-    } catch (z) {
-      console.log(z);
-    }
-  }
+  localStorage.setItem("playerSkinColor", selectedColor);
 }
+
+// function DL(z, V) {
+//   Qz = z;
+//   for (var l = 0; l < skinPreviews.length; l++) {
+//     if (skinPreviews[l].skinId) {
+//       ((cl[-1] = kV[Qz >= 0 ? Qz : 0]), (Tz[-1] = skinPreviews[l].skinId));
+//       var D = skinPreviews[l];
+//       v = htmlSkinPreview(-1, D.offsetWidth, Boolean(D.querySelector("input")));
+//       if (D.parentNode) {
+//         D.parentNode.replaceChild(v, D);
+//         skinPreviews[l] = v;
+//       } else {
+//         const skinHomePageCanvas = document.getElementById(
+//           "skin-homepage-canvas",
+//         );
+
+//         debugger;
+//         // skinHomePageCanvas.innerHTML = "";
+//         skinHomePageCanvas.appendChild(v);
+//       }
+//     }
+//   }
+//   if (!V && typeof Storage !== "undefined") {
+//     try {
+//       localStorage.setItem("playerSkinColor", Qz);
+//     } catch (z) {
+//       console.log(z);
+//     }
+//   }
+// }
+
 var vL,
   cL,
   PL = 999,
@@ -8390,7 +8429,7 @@ function hL() {
   } catch (err) {}
   (mL(),
     (Tz[-2] = PL),
-    (cl[-2] = kV[Qz >= 0 ? Qz : 0]),
+    (cl[-2] = kV[selectedColor >= 0 ? selectedColor : 0]),
     setTimeout(gL, 0),
     (cL.stance = 1),
     (vL = setInterval(() => {
@@ -8490,7 +8529,7 @@ function hL() {
 function UL() {
   (clearInterval(vL),
     (document.getElementById("skin-editor").style.display = "none"),
-    lL(PL, true));
+    changeSkin(PL, true));
 }
 function tL() {
   var z = {};
@@ -10050,7 +10089,7 @@ window.defly = (() => {
       document.getElementById("badge-popup").style.display = "none";
       document.getElementById("homepage").classList.remove("blurred");
     },
-    changeSkinColor: DL,
+    changeSkinColor: changeColor,
     changeSkinTab: NP,
     sac: hc,
     selectTeam: bv,
