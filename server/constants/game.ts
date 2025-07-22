@@ -1,7 +1,7 @@
 import { MapShape, SuperpowerType } from "./types";
 
 export const PORT = 8000;
-export const TICK_RATE = 100;
+export const TICK_RATE = 60;
 export const TICK_INTERVAL_MS = 1_000 / TICK_RATE;
 
 export const MAP_WIDTH = 40;
@@ -9,24 +9,24 @@ export const ALLOW_SUPERPOWER = true;
 export const MAP_HEIGHT = 40;
 export const SAFE_MARGIN_X = 0;
 export const SAFE_MARGIN_Y = 0;
-export const MAP_SHAPE: MapShape = MapShape.Circle;
+export const MAP_SHAPE: MapShape = MapShape.Hexagon;
 export const DOT_MIN_DIST = 2;
 export const DOT_OVERLAP_EPS = 1;
 
 export const PLAYER_SIZE = 1;
 export const COLLISION_RADIUS = 0.6;
-export const MOVE_SPEED = 8;
+export const MOVE_SPEED = 12;
 export const COLLISION_THRESHOLD = COLLISION_RADIUS;
 
 export const DOT_HP = 8;
 
-export const BULLET_SPEED = 20;
-export const BULLET_LIFETIME = 100; // ticks (1 second at 60 FPS)
+export const BULLET_SPEED = 10;
+export const BULLET_LIFETIME = 240; // ticks (4 seconds at 60 FPS)
 export const BULLET_RADIUS = 0.3;
 export const BULLET_COOLDOWN = 10;
 
 // Superpower constants
-export const SPEED_BOOST_MULTIPLIER = 1.5;
+export const SPEED_BOOST_MULTIPLIER = 2;
 export const SUPERPOWER_DURATION = {
   [SuperpowerType.DualFire]: 2, // Dual Fire: 2 seconds
   [SuperpowerType.SpeedBoost]: 5, // Speed Boost: 5 seconds

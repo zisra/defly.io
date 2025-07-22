@@ -11,9 +11,9 @@ import {
   TICK_RATE,
 } from "../constants/game";
 import {
-  SuperpowerType,
-  type DeathCause,
+  DeathCause,
   type PlayerPlus,
+  SuperpowerType,
 } from "../constants/types";
 import { buildSuperpowerUpdate } from "../network/packets";
 import { keepInsideMapBounds } from "../utils/keepInsideMapBounds";
@@ -95,7 +95,7 @@ export function handlePlayerCollisions(
       const dist = Math.hypot(a.x - b.x, a.y - b.y);
       if (dist <= COLLISION_THRESHOLD) {
         /* both players die, each receives the other's id */
-        killPlayer(a, 3, broadcastFn, b.playerId);
+        killPlayer(a, DeathCause.PlayerCollision, broadcastFn, b.playerId);
         killPlayer(b, 3, broadcastFn, a.playerId);
       }
     }
@@ -175,7 +175,7 @@ export function stepPlayer(
     const dist = distPointToSegment(p.x, p.y, d1.x, d1.y, d2.x, d2.y);
 
     if (dist <= COLLISION_RADIUS) {
-      killPlayer(p, 2, broadcastFn, 0, seg.owner);
+      killPlayer(p, DeathCause.WallCrash, broadcastFn, 0, seg.owner);
       break;
     }
   }
@@ -204,4 +204,13 @@ export function respawnPlayer(
   sendAllDotsFn(ws);
   sendAllLinesFn(ws);
   sendAllZones(ws as any); // Send all current zones to the player
+}
+
+export function handleBulletCollision(
+  p: PlayerPlus,
+  bulletOwnerId: number,
+  broadcastFn: (buf: ArrayBuffer) => void,
+): void {
+  if (p.dead) return;
+  killPlayer(p, DeathCause.Killed, broadcastFn, bulletOwnerId);
 }

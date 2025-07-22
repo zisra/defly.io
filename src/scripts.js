@@ -14,7 +14,7 @@ window.$ = window.jQuery = jquery;
 const DAMPING = -0.05;
 const BADGE_COUNT = 53;
 const LOAD_COOLDOWN = 10;
-var skinCategories = skinCategoriesImport;
+var skinCategories = skinCategoriesImport.categories;
 
 function loadBadges() {
   const badgeSelect = document.getElementById("badge-select");
@@ -6676,31 +6676,41 @@ function uc(z) {
 var Ec = 0;
 function _c(z) {
   if (z.isTrusted && z instanceof KeyboardEvent) {
-    var V = 4 == hz && !!n;
-    if (0 != e || isMapEditor || V) {
+    var V = hz == 4 && !!n;
+    if (e != 0 || isMapEditor || V) {
       var l = document.getElementById("chat-input"),
         D = l && document.activeElement == l,
-        v = "string" == typeof z.code && z.code.length > 0;
-      if (V)
-        13 == z.keyCode &&
-          (D
-            ? (l.value.length > 0 && HD(l.value), (l.value = ""), l.blur())
-            : ic());
-      else if (D)
-        13 == z.keyCode &&
-          (l.value.length > 0 && HD(l.value),
-          (l.value = ""),
-          l.blur(),
-          document.getElementById("chat-block").classList.remove("typing"));
-      else if (v && dL[z.code]) Mc(dL[z.code]);
-      else if (mc && ((v && "KeyJ" == z.code) || (!v && 74 == z.keyCode))) {
+        v = typeof z.code === "string" && z.code.length > 0;
+
+      if (V) {
+        if (z.keyCode == 13) {
+          if (D) {
+            if (l.value.length > 0) HD(l.value);
+            l.value = "";
+            l.blur();
+          } else {
+            ic();
+          }
+        }
+      } else if (D) {
+        if (z.keyCode == 13) {
+          if (l.value.length > 0) HD(l.value);
+          l.value = "";
+          l.blur();
+          document.getElementById("chat-block").classList.remove("typing");
+        }
+      } else if (v && dL[z.code]) {
+        Mc(dL[z.code]);
+      } else if (mc && ((v && z.code == "KeyJ") || (!v && z.keyCode == 74))) {
         var c = document.getElementById("xp-block");
-        ((c.style.display = "block" == c.style.display ? "none" : "block"),
-          (c.getElementsByClassName("xp-bar")[0].style.display = "none"),
-          (c.getElementsByClassName("text")[1].style.display = "none"));
-        for (var P = "", L = 0; L < _V; L++) {
+        c.style.display = c.style.display == "block" ? "none" : "block";
+        c.getElementsByClassName("xp-bar")[0].style.display = "none";
+        c.getElementsByClassName("text")[1].style.display = "none";
+
+        var P = "";
+        for (var L = 0; L < _V; L++) {
           var W = AV[L + (Pz >= 1 ? 1 : 0)];
-          16252714 == W && (W = 13817893);
+          if (W == 16252714) W = 13817893;
           var g = Bl(W, 0.2);
           P +=
             '<div class="bar" id="map-control-bar-team-' +
@@ -6712,49 +6722,54 @@ function _c(z) {
             ');"></div>';
         }
         document.getElementById("score-bars").innerHTML = P;
-      } else if (mc && ((v && "KeyI" == z.code) || (!v && 73 == z.keyCode))) {
+      } else if (mc && ((v && z.code == "KeyI") || (!v && z.keyCode == 73))) {
         var q = document.getElementById("fps");
-        q.style.display = "block" == q.style.display ? "none" : "block";
-      } else if (mc && ((v && "KeyO" == z.code) || (!v && 79 == z.keyCode)))
+        q.style.display = q.style.display == "block" ? "none" : "block";
+      } else if (mc && ((v && z.code == "KeyO") || (!v && z.keyCode == 79))) {
         hc(2);
-      else if (mc && ((v && "KeyR" == z.code) || (!v && 82 == z.keyCode)))
+      } else if (mc && ((v && z.code == "KeyR") || (!v && z.keyCode == 82))) {
         hc(5);
-      else if (mc && ((v && "KeyT" == z.code) || (!v && 84 == z.keyCode)))
-        (clearInterval(hD), (hD = null));
-      else if (mc && ((v && "KeyY" == z.code) || (!v && 89 == z.keyCode)))
+      } else if (mc && ((v && z.code == "KeyT") || (!v && z.keyCode == 84))) {
+        clearInterval(hD);
+        hD = null;
+      } else if (mc && ((v && z.code == "KeyY") || (!v && z.keyCode == 89))) {
         clearInterval(UD);
-      else if (mc && ((v && "KeyN" == z.code) || (!v && 78 == z.keyCode)))
+      } else if (mc && ((v && z.code == "KeyN") || (!v && z.keyCode == 78))) {
         hc(6);
-      else if (mc && ((v && 77 == z.keyCode) || (!v && 77 == z.keyCode)))
-        "none" == d.style.transform
-          ? ((document.getElementById("minimap").style.width =
-              0.375 * d.width + "px"),
-            (document.getElementById("minimap").style.height =
-              0.375 * d.height + "px"),
-            (d.style.transform = "scale(0.375)"))
-          : ((document.getElementById("minimap").style.width = d.width + "px"),
-            (document.getElementById("minimap").style.height = d.height + "px"),
-            (d.style.transform = "none"));
-      else if (mc && ((v && 70 == z.keyCode) || (!v && 70 == z.keyCode))) {
+      } else if (mc && ((v && z.keyCode == 77) || (!v && z.keyCode == 77))) {
+        if (d.style.transform == "none") {
+          document.getElementById("minimap").style.width =
+            0.375 * d.width + "px";
+          document.getElementById("minimap").style.height =
+            0.375 * d.height + "px";
+          d.style.transform = "scale(0.375)";
+        } else {
+          document.getElementById("minimap").style.width = d.width + "px";
+          document.getElementById("minimap").style.height = d.height + "px";
+          d.style.transform = "none";
+        }
+      } else if (mc && ((v && z.keyCode == 70) || (!v && z.keyCode == 70))) {
         var m = Math.min(window.innerWidth, window.innerHeight) - 32;
-        ((document.getElementById("minimap").style.width = m + "px"),
-          (document.getElementById("minimap").style.height =
-            (m / d.width) * d.height + "px"),
-          (d.style.transform = "scale(" + m / 256 + ")"));
-      } else if (mc && ((v && "KeyH" == z.code) || (!v && 72 == z.keyCode)))
-        document.getElementById("admin-player-list")
-          ? document.body.removeChild(
-              document.getElementById("admin-player-list"),
-            )
-          : hc(8);
-      else {
-        13 == z.keyCode
-          ? ic()
-          : "KeyP" == z.code
-            ? (showAlert("grid version = " + (Gc = (Gc + 1) % 2), 3e3), kc())
-            : "KeyO" != z.code ||
-              isMapEditor ||
-              showAlert("interpolation = " + (CP = !CP), 3e3);
+        document.getElementById("minimap").style.width = m + "px";
+        document.getElementById("minimap").style.height =
+          `${(m / d.width) * d.height}px`;
+        d.style.transform = `scale(${m / 256})`;
+      } else if (mc && ((v && z.code == "KeyH") || (!v && z.keyCode == 72))) {
+        var adminList = document.getElementById("admin-player-list");
+        if (adminList) {
+          document.body.removeChild(adminList);
+        } else {
+          hc(8);
+        }
+      } else {
+        if (z.keyCode == 13) {
+          ic();
+        } else if (z.code == "KeyP") {
+          showAlert(`grid version = ${(Gc = (Gc + 1) % 2)}`, 3000);
+          kc();
+        } else if (z.code != "KeyO" || isMapEditor) {
+          showAlert(`interpolation = ${(CP = !CP)}`, 3000);
+        }
       }
     }
   }
@@ -8124,6 +8139,7 @@ function VL(z) {
     skinCategories.find((i) => i.name === "Insects").list,
     skinCategories.find((i) => i.name === "Astrorace.io").list,
     skinCategories.find((i) => i.name === "Crystals").list,
+    skinCategoriesImport.single,
   ].flat();
   if (IP != -1) allSkins = skinCategories[IP].list;
 

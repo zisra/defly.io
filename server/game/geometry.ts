@@ -4,15 +4,16 @@ import {
   BULLET_SPEED,
   DOT_HP,
 } from "../constants/game";
-import type { Bullet, Dot, Line, PlayerPlus, Zone } from "../constants/types";
+import type { Bullet, Dot, Line, PlayerPlus } from "../constants/types";
 import { Opcode } from "../constants/types";
 import { buildBulletRemove } from "../network/packets";
 import { distPointToSegment } from "../utils/math";
+import { handleBulletCollision } from "./player";
+import { removePlayerZones } from "./zone";
 
 export const dots: Dot[] = [];
 export const lines: Line[] = [];
 export const bullets: Bullet[] = [];
-import { zones, removePlayerZones } from "./zone";
 
 let nextDotId = 1;
 let nextLineId = 1;
@@ -111,20 +112,18 @@ export function updateBullets(
     // Save current position as lastX/Y
     bullet.lastX = bullet.x;
     bullet.lastY = bullet.y;
-    // Update bullet position
-    bullet.x += bullet.sx / 60; // assuming 60 ticks per second
+    // Update bullet position (assuming 60 ticks per second)
+    bullet.x += bullet.sx / 60;
     bullet.y += bullet.sy / 60;
     bullet.lifetime--;
 
-    // Check collision with players (skip owner and dead players)
+    // Check collision with players (skip bullet's owner and dead players)
     for (const p of clients.values()) {
       if (p.playerId === bullet.owner || p.dead) continue;
       const dist = Math.hypot(p.x - bullet.x, p.y - bullet.y);
       if (dist < BULLET_RADIUS) {
-        // Collision detected – kill the player (using collision cause 2 for wall, choose appropriate)
-        // Here we simply mark the player as dead.
-        // In a full implementation, you would call killPlayer(p, ...) from player.ts.
-        p.dead = true;
+        // Use handleBulletCollision to kill the player based on bullet collision
+        handleBulletCollision(p, bullet.owner, broadcastFn);
         toRemove.push(bullet.id);
         break;
       }
@@ -145,7 +144,7 @@ export function updateBullets(
         d2.y,
       );
       if (segDist < BULLET_RADIUS) {
-        // Deflect bullet by reversing its velocity scaled by 0.25
+        // Deflect bullets
         bullet.sx = -bullet.sx * 0.25;
         bullet.sy = -bullet.sy * 0.25;
       }
@@ -189,7 +188,7 @@ export function removePlayerGeometry(playerId: number): {
   // Remove player zones and get their IDs
   const zoneIds = removePlayerZones(playerId);
 
-  /* purge from server-side arrays (→ no more collision) */
+  /* purge from server-side arrays */
   for (let i = dots.length - 1; i >= 0; i--)
     if (dots[i].owner === playerId) dots.splice(i, 1);
   for (let i = lines.length - 1; i >= 0; i--)
