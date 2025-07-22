@@ -1,4 +1,3 @@
-// TODO: Changing badge makes no game-mode be selected
 // Flickering chat in 1v1 mode
 
 import anime from "animejs";
@@ -20,7 +19,6 @@ var skinCategories = skinCategoriesImport;
 function loadBadges() {
   const badgeSelect = document.getElementById("badge-select");
   const currentBadge = parseInt(localStorage.getItem("badge") || 0);
-  const skinHomePageCanvas = document.getElementById("skin-homepage-canvas");
 
   const empty = document.createElement("span");
   empty.classList.add("empty");
@@ -33,7 +31,7 @@ function loadBadges() {
   empty.addEventListener("click", () => {
     localStorage.setItem("badge", 0);
 
-    document.querySelectorAll(".selected").forEach((el) => {
+    document.querySelectorAll("#badge-select .selected").forEach((el) => {
       el.classList.remove("selected");
     });
 
@@ -65,7 +63,7 @@ function loadBadges() {
     imgNode.addEventListener("click", () => {
       localStorage.setItem("badge", i);
 
-      document.querySelectorAll(".selected").forEach((el) => {
+      document.querySelectorAll("#badge-select .selected").forEach((el) => {
         el.classList.remove("selected");
       });
 
