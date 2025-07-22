@@ -204,7 +204,7 @@ export function buildBulletCreate(bullet: {
   const dv = new DataView(buf);
   let o = 0;
   dv.setUint8(o++, 13);
-  dv.setInt32(o, 0); // initialTurn (set to 0 since we don't track this)
+  dv.setInt32(o, 1492); // initialTurn (set to 0 since we don't track this)
   o += 4;
   dv.setInt32(o, bullet.id);
   o += 4;
@@ -321,7 +321,6 @@ export function handleInputPacket(
     if (!p.lastShotTick || serverTick - p.lastShotTick >= BULLET_COOLDOWN) {
       p.lastShotTick = serverTick;
       const bullet = spawnBullet(p.playerId, p.x, p.y, p.aimDirection);
-      bullets.push(bullet);
       broadcastPacket(buildBulletCreate(bullet), clients);
     }
   }

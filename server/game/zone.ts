@@ -1,11 +1,5 @@
-import {
-  Opcode,
-  type Zone as ZoneType,
-  type Dot,
-  type Line,
-} from "../constants/types";
+import type { Dot, Line, Zone as ZoneType } from "../constants/types";
 import { dots, lines } from "./geometry";
-import type { WebSocket } from "ws";
 
 export interface Zone extends ZoneType {}
 
@@ -411,165 +405,285 @@ export function isClosedLoop(newLine: Line, playerDots: Dot[]): boolean {
   return oddVertices === 0;
 }
 
-// Create a zone from a closed loop of lines
+// Create a zone from a closed loop of lines or extend an existing zone if one exists for an endpoint
 export function createZoneFromLoop(newLine: Line, owner: number): Zone | null {
   // Get player's dots and lines
   const playerDots = dots.filter((d) => d.owner === owner);
   const playerLines = lines.filter((l) => l.owner === owner);
 
-  if (playerDots.length < 3 || !isClosedLoop(newLine, playerDots)) {
-    return null;
-  }
+  // First, check if either endpoint already belongs to an existing zone.
+  // (We assume that if a dot id appears in zone.dots, then that zone is connected.)
+  let existingZones = Array.from(zones.values()).filter(
+    (z) =>
+      z.owner === owner &&
+      (z.dots.includes(newLine.a) || z.dots.includes(newLine.b)),
+  );
 
-  // Find all potential loops by traversing the graph
-  const dotConnections: Map<number, number[]> = new Map();
+  // Helper to recalc a zone based on a set of line IDs.
+  function updateZone(zone: Zone, lineIdSet: Set<number>) {
+    const mergedLineIds = Array.from(lineIdSet);
+    // Rebuild the polygon vertices from these lines
+    const polygon = buildPolygonFromLines(mergedLineIds);
+    if (polygon.length < 3) return false;
+    // Update dots by matching vertices (using a simple equality check)
+    const zoneDotIds = polygon
+      .map((pt) => {
+        const found = dots.find((d) => d.x === pt.x && d.y === pt.y);
+        return found ? found.id : null;
+      })
+      .filter((id): id is number => id !== null);
+    zone.dots = zoneDotIds;
 
-  // Initialize connections map
-  for (const dot of playerDots) {
-    dotConnections.set(dot.id, []);
-  }
+    // Recalculate bounding box
+    const minX = Math.min(...polygon.map((v) => v.x));
+    const maxX = Math.max(...polygon.map((v) => v.x));
+    const minY = Math.min(...polygon.map((v) => v.y));
+    const maxY = Math.max(...polygon.map((v) => v.y));
+    zone.boundingBox = { minX, maxX, minY, maxY };
 
-  // Add all connections
-  for (const line of playerLines) {
-    if (dotConnections.has(line.a)) {
-      dotConnections.get(line.a)!.push(line.b);
+    // Calculate area score
+    const area = calculatePolygonArea(polygon);
+    zone.areaScore = Math.floor(area * 10);
+
+    // Update zone.lines and set the line's zone association
+    zone.lines = mergedLineIds.map((lineId) => ({
+      lineId,
+      isLeft: true,
+    }));
+    for (const lineId of mergedLineIds) {
+      const line = lines.find((l) => l.id === lineId);
+      if (line) {
+        line.leftZoneId = zone.id;
+      }
     }
-    if (dotConnections.has(line.b)) {
-      dotConnections.get(line.b)!.push(line.a);
+    return true;
+  }
+
+  // If an existing zone is found at one (or both) endpoints...
+  if (existingZones.length > 0) {
+    // For simplicity, merge into the first found zone
+    const zone = existingZones[0];
+    // Start with the current zone's line IDs
+    const mergedLineIdSet = new Set<number>(zone.lines.map((li) => li.lineId));
+    // Also add the new line
+    mergedLineIdSet.add(newLine.id);
+    // For cycle detection we run a DFS on the player's dot graph
+
+    // Build dot connections (based on player's lines)
+    const dotConnections: Map<number, number[]> = new Map();
+    for (const d of playerDots) {
+      dotConnections.set(d.id, []);
     }
-  }
+    for (const l of playerLines) {
+      if (dotConnections.has(l.a)) {
+        dotConnections.get(l.a)!.push(l.b);
+      }
+      if (dotConnections.has(l.b)) {
+        dotConnections.get(l.b)!.push(l.a);
+      }
+    }
+    // Also include the new line (if not already present)
+    if (dotConnections.has(newLine.a)) {
+      dotConnections.get(newLine.a)!.push(newLine.b);
+    }
+    if (dotConnections.has(newLine.b)) {
+      dotConnections.get(newLine.b)!.push(newLine.a);
+    }
 
-  // Add the new line connections
-  if (dotConnections.has(newLine.a)) {
-    dotConnections.get(newLine.a)!.push(newLine.b);
-  }
-  if (dotConnections.has(newLine.b)) {
-    dotConnections.get(newLine.b)!.push(newLine.a);
-  }
+    // DFS to try to detect a cycle and capture its lines
+    const visited = new Set<number>();
+    const pathDots: number[] = [];
+    const pathLines: number[] = [];
 
-  // Find a cycle (closed loop)
-  const visited = new Set<number>();
-  const pathDots: number[] = [];
-  const pathLines: number[] = [];
+    function findCycle(
+      currentDot: number,
+      parentDot: number | null,
+      depth: number,
+    ): boolean {
+      visited.add(currentDot);
+      pathDots.push(currentDot);
 
-  // Helper function to find a cycle using DFS
-  function findCycle(
-    currentDot: number,
-    parentDot: number | null,
-    depth: number,
-  ): boolean {
-    visited.add(currentDot);
-    pathDots.push(currentDot);
+      const neighbors = dotConnections.get(currentDot) || [];
 
-    const neighbors = dotConnections.get(currentDot) || [];
+      for (const neighbor of neighbors) {
+        if (neighbor === parentDot) continue;
 
-    for (const neighbor of neighbors) {
-      // Skip the parent we just came from
-      if (neighbor === parentDot) continue;
+        // Find the line connecting currentDot and neighbor
+        const line =
+          playerLines.find(
+            (l) =>
+              (l.a === currentDot && l.b === neighbor) ||
+              (l.a === neighbor && l.b === currentDot),
+          ) ||
+          ((newLine.a === currentDot && newLine.b === neighbor) ||
+          (newLine.a === neighbor && newLine.b === currentDot)
+            ? newLine
+            : null);
 
-      // Find the line connecting current dot and neighbor
-      const line = playerLines.find(
-        (l) =>
-          (l.a === currentDot && l.b === neighbor) ||
-          (l.a === neighbor && l.b === currentDot),
-      );
+        if (!line) continue;
 
-      if (!line) continue;
-
-      if (visited.has(neighbor)) {
-        // Found a cycle
-        const cycleStart = pathDots.indexOf(neighbor);
-        if (cycleStart !== -1 && depth - cycleStart >= 3) {
-          // Get cycle dots and lines
-          const cycleDots = pathDots.slice(cycleStart);
-          cycleDots.push(neighbor); // Close the loop
-
-          // Add the current line to complete the cycle
+        if (visited.has(neighbor)) {
+          const cycleStart = pathDots.indexOf(neighbor);
+          // Change condition to count cycle length as (depth - cycleStart + 1)
+          if (cycleStart !== -1 && depth - cycleStart + 1 >= 3) {
+            pathLines.push(line.id); // include current edge
+            return true;
+          }
+        } else {
           pathLines.push(line.id);
-
-          // Convert to a set of unique line IDs
-          const uniqueLineIds = [...new Set(pathLines)];
-
-          // We found a valid cycle with at least 3 vertices
-          return true;
+          if (findCycle(neighbor, currentDot, depth + 1)) {
+            return true;
+          }
+          pathLines.pop();
         }
-      } else {
-        pathLines.push(line.id);
-        if (findCycle(neighbor, currentDot, depth + 1)) {
-          return true;
+      }
+
+      visited.delete(currentDot);
+      pathDots.pop();
+      return false;
+    }
+
+    // Try cycle detection starting from one of the endpoints
+    if (findCycle(newLine.a, null, 0) || findCycle(newLine.b, null, 0)) {
+      // Add any detected lines into our merge set
+      for (const id of pathLines) {
+        mergedLineIdSet.add(id);
+      }
+      // Update the zone based on merged lines
+      if (!updateZone(zone, mergedLineIdSet)) {
+        return null;
+      }
+      return zone;
+    }
+
+    // If no cycle was detected, just add the new line (extension)
+    mergedLineIdSet.add(newLine.id);
+    if (!updateZone(zone, mergedLineIdSet)) {
+      return null;
+    }
+    return zone;
+  } else {
+    // No matching existing zone; require that the new line completes a closed loop.
+    if (playerDots.length < 3 || !isClosedLoop(newLine, playerDots)) {
+      return null;
+    }
+
+    // Build dot connections for DFS (only with player's lines + newLine)
+    const dotConnections: Map<number, number[]> = new Map();
+    for (const d of playerDots) {
+      dotConnections.set(d.id, []);
+    }
+    // Add all player's lines
+    for (const l of playerLines) {
+      if (dotConnections.has(l.a)) dotConnections.get(l.a)!.push(l.b);
+      if (dotConnections.has(l.b)) dotConnections.get(l.b)!.push(l.a);
+    }
+    // Add the new line
+    if (dotConnections.has(newLine.a))
+      dotConnections.get(newLine.a)!.push(newLine.b);
+    if (dotConnections.has(newLine.b))
+      dotConnections.get(newLine.b)!.push(newLine.a);
+
+    // DFS variables
+    const visited = new Set<number>();
+    const pathDots: number[] = [];
+    const pathLines: number[] = [];
+
+    function findCycle(
+      currentDot: number,
+      parentDot: number | null,
+      depth: number,
+    ): boolean {
+      visited.add(currentDot);
+      pathDots.push(currentDot);
+
+      const neighbors = dotConnections.get(currentDot) || [];
+      for (const neighbor of neighbors) {
+        if (neighbor === parentDot) continue;
+        // Find connecting line
+        const line =
+          playerLines.find(
+            (l) =>
+              (l.a === currentDot && l.b === neighbor) ||
+              (l.a === neighbor && l.b === currentDot),
+          ) ||
+          ((newLine.a === currentDot && newLine.b === neighbor) ||
+          (newLine.a === neighbor && newLine.b === currentDot)
+            ? newLine
+            : null);
+
+        if (!line) continue;
+
+        if (visited.has(neighbor)) {
+          const cycleStart = pathDots.indexOf(neighbor);
+          if (cycleStart !== -1 && depth - cycleStart + 1 >= 3) {
+            pathLines.push(line.id); // include the current edge
+            return true;
+          }
+        } else {
+          pathLines.push(line.id);
+          if (findCycle(neighbor, currentDot, depth + 1)) {
+            return true;
+          }
+          pathLines.pop();
         }
-        pathLines.pop();
+      }
+      visited.delete(currentDot);
+      pathDots.pop();
+      return false;
+    }
+
+    if (!findCycle(newLine.a, null, 0) && !findCycle(newLine.b, null, 0)) {
+      return null;
+    }
+    if (pathLines.length < 3) {
+      return null;
+    }
+
+    // Create a new zone
+    const zoneId = getNextZoneId();
+    const zoneLines = pathLines.map((id) => ({ lineId: id, isLeft: true }));
+    // Build vertices from cycle dots
+    const vertices: { x: number; y: number }[] = [];
+    const zoneDotIds: number[] = [];
+    for (const dotId of new Set(pathDots)) {
+      const dot = dots.find((d) => d.id === dotId);
+      if (dot) {
+        vertices.push({ x: dot.x, y: dot.y });
+        zoneDotIds.push(dotId);
+      }
+    }
+    const area = calculatePolygonArea(vertices);
+    const areaScore = Math.floor(area * 10);
+
+    // Calculate bounding box
+    const minX = Math.min(...vertices.map((v) => v.x));
+    const maxX = Math.max(...vertices.map((v) => v.x));
+    const minY = Math.min(...vertices.map((v) => v.y));
+    const maxY = Math.max(...vertices.map((v) => v.y));
+    const boundingBox = { minX, maxX, minY, maxY };
+
+    const newZone: Zone = {
+      id: zoneId,
+      owner,
+      areaScore,
+      lines: zoneLines,
+      dots: zoneDotIds,
+      boundingBox,
+    };
+
+    zones.set(zoneId, newZone);
+
+    // Update zone association for each line in the new cycle
+    for (const lineInfo of zoneLines) {
+      const line = lines.find((l) => l.id === lineInfo.lineId);
+      if (line) {
+        line.leftZoneId = zoneId;
       }
     }
 
-    visited.delete(currentDot);
-    pathDots.pop();
-    return false;
+    return newZone;
   }
-
-  // Try to find a cycle starting from the new line's endpoints
-  findCycle(newLine.a, null, 0) || findCycle(newLine.b, null, 0);
-
-  if (pathLines.length < 3) {
-    return null; // No valid cycle found
-  }
-
-  // Create a new zone
-  const zoneId = getNextZoneId();
-
-  // Get vertices from the found cycle
-  const vertices: { x: number; y: number }[] = [];
-  const zoneDots: number[] = [];
-
-  for (const dotId of new Set(pathDots)) {
-    const dot = dots.find((d) => d.id === dotId);
-    if (dot) {
-      vertices.push({ x: dot.x, y: dot.y });
-      zoneDots.push(dotId);
-    }
-  }
-
-  // Calculate area score (scale it appropriately)
-  const area = calculatePolygonArea(vertices);
-  const areaScore = Math.floor(area * 10); // Scale as needed
-
-  // Determine left/right for each line
-  const zoneLines: { lineId: number; isLeft: boolean }[] = [];
-
-  for (const lineId of pathLines) {
-    const line = lines.find((l) => l.id === lineId);
-    if (!line) continue;
-
-    // For simplicity, we'll set all as left for now
-    // In a real implementation, you'd need to calculate the correct orientation
-    zoneLines.push({ lineId, isLeft: true });
-
-    // Update the line's zone association
-    line.leftZoneId = zoneId;
-  }
-
-  // Calculate bounding box
-  const minX = Math.min(...vertices.map((v) => v.x));
-  const maxX = Math.max(...vertices.map((v) => v.x));
-  const minY = Math.min(...vertices.map((v) => v.y));
-  const maxY = Math.max(...vertices.map((v) => v.y));
-
-  const boundingBox = { minX, maxX, minY, maxY };
-
-  // Create the zone
-  const zone: Zone = {
-    id: zoneId,
-    owner,
-    areaScore,
-    lines: zoneLines,
-    dots: zoneDots,
-    boundingBox,
-  };
-
-  // Store the zone
-  zones.set(zoneId, zone);
-
-  return zone;
 }
 
 // Function to send all zones to a player when they join

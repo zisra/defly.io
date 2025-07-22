@@ -10,7 +10,7 @@ import {
   haveLine,
   lines,
 } from "../game/geometry";
-import { createZoneFromLoop, buildZoneUpdate } from "../game/zone";
+import { buildZoneUpdate, createZoneFromLoop } from "../game/zone";
 import { broadcastPacket } from "./packets";
 
 export function handleBuildTowerPacket(

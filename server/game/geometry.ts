@@ -53,7 +53,7 @@ export function buildDotCreate(dot: Dot): ArrayBuffer {
   o += 4;
   dv.setFloat32(o, dot.y);
   o += 4;
-  dv.setUint8(o++, DOT_HP); // hp
+  dv.setUint8(o++, DOT_HP / 2); // hp
   dv.setUint8(o++, DOT_HP); // maxHp
   dv.setFloat32(o, 0);
   o += 4; // shield

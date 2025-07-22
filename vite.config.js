@@ -4,7 +4,7 @@ import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
   build: {
-    chunkSizeWarningLimit: 13 * 1000 * 1000,
+    chunkSizeWarningLimit: 25 * 1000 * 1000,
   },
   plugins: [
     VitePWA({
@@ -12,7 +12,7 @@ export default defineConfig({
       injectRegister: "auto",
       workbox: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,json,txt}"],
-        maximumFileSizeToCacheInBytes: 13 * 1000 * 1000,
+        maximumFileSizeToCacheInBytes: 25 * 1000 * 1000,
       },
     }),
     nodePolyfills({

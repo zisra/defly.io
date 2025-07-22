@@ -1,3 +1,7 @@
+// TODO: Changing badge makes no game-mode be selected
+// Flickering chat in 1v1 mode
+// Changing badge makes it not possible to change skin
+
 import anime from "animejs";
 import "import-jquery";
 import jquery from "jquery";
@@ -11,6 +15,7 @@ window.$ = window.jQuery = jquery;
 
 const DAMPING = -0.05;
 const BADGE_COUNT = 53;
+const LOAD_COOLDOWN = 10;
 var skinCategories = skinCategoriesImport;
 
 function loadBadges() {
@@ -35,6 +40,7 @@ function loadBadges() {
 
     empty.classList.add("selected");
 
+    cachedSkins[-1] = selectedSkin;
     const updatedPreview = htmlSkinPreview(-1, 150, true);
     skinHomePageCanvas.innerHTML = "";
     skinHomePageCanvas.appendChild(updatedPreview);
@@ -62,6 +68,7 @@ function loadBadges() {
 
       imgNode.classList.add("selected");
 
+      cachedSkins[-1] = selectedSkin;
       const updatedPreview = htmlSkinPreview(-1, 150, true);
       skinHomePageCanvas.innerHTML = "";
       skinHomePageCanvas.appendChild(updatedPreview);
@@ -338,7 +345,7 @@ var z,
   Kz = 0,
   nz = {},
   fz = {},
-  Tz = {},
+  cachedSkins = {},
   selectedSkin = localStorage.getItem("playerSkin") || 1,
   selectedColor = localStorage.getItem("playerSkinColor") || -1,
   sz = false,
@@ -529,7 +536,9 @@ function ml(z) {
 }
 var hl,
   Ul =
-    ((hl = document.createElement("canvas").getContext("2d")),
+    ((hl = document.createElement("canvas").getContext("2d", {
+      willReadFrequently: true,
+    })),
     (window.devicePixelRatio || 1) /
       (hl.webkitBackingStorePixelRatio ||
         hl.mozBackingStorePixelRatio ||
@@ -1069,7 +1078,8 @@ function Xl() {
   if (D === "LOCAL") {
     P.open("POST", `/servers/${hz}.txt`, true);
   } else {
-    var url = `${G}?r=${D || ""}&m=${hz}&u=${encodeURIComponent(c)}&fu=${encodeURIComponent(ol(c))}&s=${opcode || ""}`;
+    // Modified encodeURIComponent(z) to encodeURIComponent("Player")
+    var url = `${G}?r=${D || ""}&m=${hz}&u=${encodeURIComponent("Player")}&fu=${encodeURIComponent(ol("Player"))}&s=${opcode || ""}`;
 
     if (sz) {
       url += "&a=1";
@@ -1105,7 +1115,7 @@ function pingServer() {
   document.getElementById("play-spinner").style.display = "block";
 
   cl = {};
-  Tz = {};
+  cachedSkins = {};
 
   q = new WebSocket(getWebsocketUri(k));
   q.binaryType = "arraybuffer";
@@ -1138,7 +1148,7 @@ function pingServer() {
     view.setInt32(2 + usernameLen + 1 + tokenLen + 4, qz);
     view.setUint8(
       2 + usernameLen + 1 + tokenLen + 4 + 4,
-      localStorage.getItem("badge") ?? 0,
+      parseInt(localStorage.getItem("badge")) || 100,
     );
 
     q.send(view.buffer);
@@ -1469,7 +1479,7 @@ function Ol(z) {
               (_ = new zP(Oz, ez, 2)),
               (i = new zP(Oz, ez, 2))));
         4 != hz && (nz[HV] = m);
-        ((Tz[HV] = selectedSkin), gD(HV));
+        ((cachedSkins[HV] = selectedSkin), gD(HV));
         var J = cl[HV],
           x = {};
         for (var R in cl) R != HV && cl[R] == J && (x[R] = true);
@@ -1626,6 +1636,11 @@ function Ol(z) {
                     "] to show your teammates positions"
                   : ""),
               PV ? "info-dark" : "info",
+              LV ||
+                XD(
+                  "Press ENTER to chat with your teammates",
+                  PV ? "info-dark" : "info",
+                ),
             ));
         if (2 != hz || mc) {
           if (!L && 3 == hz) {
@@ -2360,7 +2375,7 @@ function Ol(z) {
         0;
         ((nz[V] = ol(l, " ").substring(0, 12)),
           (V != HV || "?skin-editor" !== window.location.search) &&
-            (Tz[V] = D));
+            (cachedSkins[V] = D));
         XV[V] && (XV[V].usernameText.text = nz[V]);
         -1 != v && ((uV[V] = v), V == HV && (MV = v));
         2 == hz &&
@@ -3834,9 +3849,11 @@ function LD(z, V) {
 }
 function htmlSkinPreview(z, size, showName) {
   const canvas = vD(256, 256);
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", {
+    willReadFrequently: true,
+  });
 
-  const skinId = Tz[z] || 1;
+  const skinId = cachedSkins[z] || 1;
   const skinData = DD[skinId];
   const container = document.createElement("div");
 
@@ -4121,13 +4138,15 @@ function htmlSkinPreview(z, size, showName) {
 }
 function gD(z) {
   2 != hz &&
-    (SV && (Tz[z] = Math.floor(7 * Math.random()) + 72),
-    Gz && Gz.length > 0 && (Tz[z] = Gz[Math.floor(Math.random() * Gz.length)]),
+    (SV && (cachedSkins[z] = Math.floor(7 * Math.random()) + 72),
+    Gz &&
+      Gz.length > 0 &&
+      (cachedSkins[z] = Gz[Math.floor(Math.random() * Gz.length)]),
     hV &&
-      ((Tz[z] = Math.floor(7 * Math.random()) + 114),
-      Math.random() <= 0.01 && (Tz[z] = 121)),
-    UV && (Tz[z] = Math.floor(6 * Math.random()) + 130));
-  var V = DD[Tz[z] ? Tz[z] : 1];
+      ((cachedSkins[z] = Math.floor(7 * Math.random()) + 114),
+      Math.random() <= 0.01 && (cachedSkins[z] = 121)),
+    UV && (cachedSkins[z] = Math.floor(6 * Math.random()) + 130));
+  var V = DD[cachedSkins[z] ? cachedSkins[z] : 1];
   V || (V = DD[1]);
   var l = new PIXI.Container(),
     D = new PIXI.Sprite(F[V.base]);
@@ -4573,11 +4592,15 @@ function ED() {
           })));
 }
 function _D() {
-  ((document.getElementById("gm-1v1-lobby").style.display = "block"),
-    document.getElementById("chat-block").classList.add("typing"),
-    document.getElementById("chat-block").classList.add("gm-1v1-lobby"),
-    (document.getElementById("spectate-1v1-ui").style.display = "none"),
-    sz || Jz || (document.getElementById("chat-input").style.display = "none"));
+  document.getElementById("gm-1v1-lobby").style.display = "block";
+  document.getElementById("chat-block").classList.add("typing");
+  document.getElementById("chat-block").classList.add("gm-1v1-lobby");
+  document.getElementById("spectate-1v1-ui").style.display = "none";
+
+  console.log(sz, Jz);
+  if (!(sz || Jz)) {
+    //  document.getElementById("chat-input").style.display = "none";
+  }
 }
 function iD() {
   var z = document.getElementById("gm-1v1-main"),
@@ -5708,6 +5731,13 @@ function xv(z) {
                 (document.getElementById("gm-1v1-main").style.gridTemplateRows =
                   "100% 50%"),
                 _D(),
+                LV ||
+                  XD(
+                    sz || Jz
+                      ? "Welcome to the 1v1 lobby. Press ENTER to chat."
+                      : "Welcome to the 1v1 lobby. Chat is disabled for anonymous players. Sign-in with an account to use the chat.",
+                    PV ? "info-dark" : "info",
+                  ),
                 (document.getElementById("gm-1v1-result").style.display =
                   "block"),
                 (document.getElementById("gm-1v1-noresult").style.display =
@@ -6641,30 +6671,31 @@ function uc(z) {
 var Ec = 0;
 function _c(z) {
   if (z.isTrusted && z instanceof KeyboardEvent) {
-    var V = hz == 4 && !!n;
-    if (e != 0 || isMapEditor || V) {
+    var V = 4 == hz && !!n;
+    if (0 != e || isMapEditor || V) {
       var l = document.getElementById("chat-input"),
         D = l && document.activeElement == l,
-        v = typeof z.code == "string" && z.code.length > 0;
-
-      if (D) {
-        if (z.keyCode == 13) {
-          l.value.length > 0 && HD(l.value);
-          l.value = "";
-          l.blur();
-          document.getElementById("chat-block").classList.remove("typing");
-        }
-      } else if (v && dL[z.code]) {
-        Mc(dL[z.code]);
-      } else if (mc && ((v && z.code == "KeyJ") || (!v && z.keyCode == 74))) {
+        v = "string" == typeof z.code && z.code.length > 0;
+      if (V)
+        13 == z.keyCode &&
+          (D
+            ? (l.value.length > 0 && HD(l.value), (l.value = ""), l.blur())
+            : ic());
+      else if (D)
+        13 == z.keyCode &&
+          (l.value.length > 0 && HD(l.value),
+          (l.value = ""),
+          l.blur(),
+          document.getElementById("chat-block").classList.remove("typing"));
+      else if (v && dL[z.code]) Mc(dL[z.code]);
+      else if (mc && ((v && "KeyJ" == z.code) || (!v && 74 == z.keyCode))) {
         var c = document.getElementById("xp-block");
-        c.style.display = c.style.display == "block" ? "none" : "block";
-        c.getElementsByClassName("xp-bar")[0].style.display = "none";
-        c.getElementsByClassName("text")[1].style.display = "none";
-        var P = "";
-        for (var L = 0; L < _V; L++) {
+        ((c.style.display = "block" == c.style.display ? "none" : "block"),
+          (c.getElementsByClassName("xp-bar")[0].style.display = "none"),
+          (c.getElementsByClassName("text")[1].style.display = "none"));
+        for (var P = "", L = 0; L < _V; L++) {
           var W = AV[L + (Pz >= 1 ? 1 : 0)];
-          if (W == 16252714) W = 13817893;
+          16252714 == W && (W = 13817893);
           var g = Bl(W, 0.2);
           P +=
             '<div class="bar" id="map-control-bar-team-' +
@@ -6676,50 +6707,82 @@ function _c(z) {
             ');"></div>';
         }
         document.getElementById("score-bars").innerHTML = P;
-      } else if (mc && ((v && z.code == "KeyI") || (!v && z.keyCode == 73))) {
+      } else if (mc && ((v && "KeyI" == z.code) || (!v && 73 == z.keyCode))) {
         var q = document.getElementById("fps");
-        q.style.display = q.style.display == "block" ? "none" : "block";
-      } else if (mc && ((v && z.code == "KeyO") || (!v && z.keyCode == 79))) {
+        q.style.display = "block" == q.style.display ? "none" : "block";
+      } else if (mc && ((v && "KeyO" == z.code) || (!v && 79 == z.keyCode)))
         hc(2);
-      } else if (mc && ((v && z.code == "KeyR") || (!v && z.keyCode == 82))) {
+      else if (mc && ((v && "KeyR" == z.code) || (!v && 82 == z.keyCode)))
         hc(5);
-      } else if (mc && ((v && z.code == "KeyT") || (!v && z.keyCode == 84))) {
-        clearInterval(hD);
-        hD = null;
-      } else if (mc && ((v && z.code == "KeyY") || (!v && z.keyCode == 89))) {
+      else if (mc && ((v && "KeyT" == z.code) || (!v && 84 == z.keyCode)))
+        (clearInterval(hD), (hD = null));
+      else if (mc && ((v && "KeyY" == z.code) || (!v && 89 == z.keyCode)))
         clearInterval(UD);
-      } else if (mc && ((v && z.code == "KeyN") || (!v && z.keyCode == 78))) {
+      else if (mc && ((v && "KeyN" == z.code) || (!v && 78 == z.keyCode)))
         hc(6);
-      } else if (mc && z.keyCode == 77) {
-        if (d.style.transform == "none") {
-          document.getElementById("minimap").style.width =
-            0.375 * d.width + "px";
-          document.getElementById("minimap").style.height =
-            0.375 * d.height + "px";
-          d.style.transform = "scale(0.375)";
-        } else {
-          document.getElementById("minimap").style.width = d.width + "px";
-          document.getElementById("minimap").style.height = d.height + "px";
-          d.style.transform = "none";
-        }
-      } else if (mc && z.keyCode == 70) {
+      else if (mc && ((v && 77 == z.keyCode) || (!v && 77 == z.keyCode)))
+        "none" == d.style.transform
+          ? ((document.getElementById("minimap").style.width =
+              0.375 * d.width + "px"),
+            (document.getElementById("minimap").style.height =
+              0.375 * d.height + "px"),
+            (d.style.transform = "scale(0.375)"))
+          : ((document.getElementById("minimap").style.width = d.width + "px"),
+            (document.getElementById("minimap").style.height = d.height + "px"),
+            (d.style.transform = "none"));
+      else if (mc && ((v && 70 == z.keyCode) || (!v && 70 == z.keyCode))) {
         var m = Math.min(window.innerWidth, window.innerHeight) - 32;
-        document.getElementById("minimap").style.width = m + "px";
-        document.getElementById("minimap").style.height =
-          (m / d.width) * d.height + "px";
-        d.style.transform = "scale(" + m / 256 + ")";
-      } else if (mc && ((v && z.code == "KeyH") || (!v && z.keyCode == 72))) {
-        var a = document.getElementById("admin-player-list");
-        a ? document.body.removeChild(a) : hc(8);
-      } else {
-        if (z.code == "KeyP") {
-          showAlert("grid version = " + (Gc = (Gc + 1) % 2), 3000);
-          kc();
-        } else if (z.code == "KeyO" && !isMapEditor) {
-          showAlert("interpolation = " + (CP = !CP), 3000);
-        }
+        ((document.getElementById("minimap").style.width = m + "px"),
+          (document.getElementById("minimap").style.height =
+            (m / d.width) * d.height + "px"),
+          (d.style.transform = "scale(" + m / 256 + ")"));
+      } else if (mc && ((v && "KeyH" == z.code) || (!v && 72 == z.keyCode)))
+        document.getElementById("admin-player-list")
+          ? document.body.removeChild(
+              document.getElementById("admin-player-list"),
+            )
+          : hc(8);
+      else {
+        13 == z.keyCode
+          ? ic()
+          : "KeyP" == z.code
+            ? (showAlert("grid version = " + (Gc = (Gc + 1) % 2), 3e3), kc())
+            : "KeyO" != z.code ||
+              isMapEditor ||
+              showAlert("interpolation = " + (CP = !CP), 3e3);
       }
     }
+  }
+}
+
+function ic() {
+  var z = document.getElementById("chat-input");
+  if (!LV && (1 == hz || 2 == hz || 4 == hz || mc)) {
+    (bD(),
+      document.getElementById("chat-block").classList.add("typing"),
+      (document.getElementById("chat-history-full").scrollTop =
+        document.getElementById("chat-history-full").scrollHeight),
+      z.focus(),
+      (Sc = [!1, !1, !1, !1]),
+      Xc(),
+      4 == hz &&
+        document
+          .getElementById("chat-block")
+          .classList.contains("gm-1v1-lobby") &&
+        anime
+          .timeline({
+            targets: "#chat-input",
+            delay: 200,
+            duration: 0,
+            easing: "linear",
+            loop: 2,
+          })
+          .add({ targets: "#chat-input", backgroundColor: "#b4d9fc" })
+          .add({
+            targets: "#chat-input",
+            backgroundColor: "rgba(180, 217, 252, 0)",
+          }),
+      Qc());
   }
 }
 
@@ -8028,7 +8091,7 @@ function VL(z) {
   }
 
   cl[-1] = kV[selectedColor >= 0 ? selectedColor : 0];
-  Tz[-1] = selectedSkin;
+  cachedSkins[-1] = selectedSkin;
 
   const V = htmlSkinPreview(-1, 150, true);
   document.getElementById("skin-homepage-canvas").appendChild(V);
@@ -8043,12 +8106,20 @@ function VL(z) {
     D.appendChild(zL(v, skinCategories[v].name, IP == v));
 
   var allSkins = [
-    1, 2, 3, 4, 5, 6, 8, 7, 9, 10, 107, 13, 14, 18, 108, 81, 19, 11, 12, 89,
-    109, 110, 90, 122, 123, 124, 91, 17, 40, 33, 34, 16, 50, 51, 111, 125, 92,
-    20, 21, 93, 15, 29, 41, 35, 46, 52, 53, 94, 112, 126, 127, 42, 43, 36, 37,
-    24, 25, 47, 54, 44, 38, 23, 30, 31, 55, 57, 58, 59, 60, 61, 62, 95, 113,
-    128, 48, 22, 26, 27, 28, 32, 45, 39, 49, 56, 63, 64, 65, 66,
-  ];
+    skinCategories.find((i) => i.name === "Helicopter").list,
+    skinCategories.find((i) => i.name === "Holidays").list,
+    skinCategories.find((i) => i.name === "Drone").list,
+    skinCategories.find((i) => i.name === "Gyrocopter").list,
+    skinCategories.find((i) => i.name === "UFO").list,
+    skinCategories.find((i) => i.name === "Space").list,
+    skinCategories.find((i) => i.name === "Jet").list,
+    skinCategories.find((i) => i.name === "Beast").list,
+    skinCategories.find((i) => i.name === "Blades").list,
+    skinCategories.find((i) => i.name === "Mythical").list,
+    skinCategories.find((i) => i.name === "Insects").list,
+    skinCategories.find((i) => i.name === "Astrorace.io").list,
+    skinCategories.find((i) => i.name === "Crystals").list,
+  ].flat();
   if (IP != -1) allSkins = skinCategories[IP].list;
 
   for (let v = 0; v < allSkins.length; v++) {
@@ -8056,7 +8127,7 @@ function VL(z) {
     let t;
     if (DD[U]) {
       cl[-1] = kV[selectedColor >= 0 ? selectedColor : 0];
-      Tz[-1] = U;
+      cachedSkins[-1] = U;
       t = htmlSkinPreview(-1, 64);
     } else {
       t = document.createElement("div");
@@ -8106,10 +8177,9 @@ function VL(z) {
 }
 
 function changeSkin(z) {
-  console.log("change skin");
   selectedSkin = z;
   for (var l = 0; l < 2; l++) {
-    Tz[-1] = z;
+    cachedSkins[-1] = z;
     var D = skinPreviews[l];
     var v = htmlSkinPreview(
       -1,
@@ -8124,34 +8194,13 @@ function changeSkin(z) {
 
   localStorage.setItem("playerSkin", selectedSkin);
 }
-// function lL(z, V) {
-//   selectedSkin = z;
-//   for (var l = 0; l < 2; l++) {
-//     Tz[-1] = z;
-//     var D = skinPreviews[l];
-//     v = htmlSkinPreview(-1, D.offsetWidth, false);
-//     if (D.parentNode !== null) {
-//       D.parentNode.replaceChild(v, D);
-//       skinPreviews[l] = v;
-//     }
-//   }
-// const skinHomePageCanvas = document.getElementById("skin-homepage-canvas");
 
-// const preview = htmlSkinPreview(z, 150, true);
-// skinHomePageCanvas.innerHTML = "";
-// skinHomePageCanvas.appendChild(preview, skinHomePageCanvas);
-
-// if (!V) {
-//   localStorage.setItem("playerSkin", selectedSkin);
-// }
-// }
-function changeColor(z, V) {
-  console.log("change color");
+function changeColor(z) {
   selectedColor = z;
   for (var l = 0; l < skinPreviews.length; l++)
     if (skinPreviews[l].skinId) {
       ((cl[-1] = kV[selectedColor >= 0 ? selectedColor : 0]),
-        (Tz[-1] = skinPreviews[l].skinId));
+        (cachedSkins[-1] = skinPreviews[l].skinId));
       var D = skinPreviews[l],
         v = htmlSkinPreview(
           -1,
@@ -8163,36 +8212,6 @@ function changeColor(z, V) {
 
   localStorage.setItem("playerSkinColor", selectedColor);
 }
-
-// function DL(z, V) {
-//   Qz = z;
-//   for (var l = 0; l < skinPreviews.length; l++) {
-//     if (skinPreviews[l].skinId) {
-//       ((cl[-1] = kV[Qz >= 0 ? Qz : 0]), (Tz[-1] = skinPreviews[l].skinId));
-//       var D = skinPreviews[l];
-//       v = htmlSkinPreview(-1, D.offsetWidth, Boolean(D.querySelector("input")));
-//       if (D.parentNode) {
-//         D.parentNode.replaceChild(v, D);
-//         skinPreviews[l] = v;
-//       } else {
-//         const skinHomePageCanvas = document.getElementById(
-//           "skin-homepage-canvas",
-//         );
-
-//         debugger;
-//         // skinHomePageCanvas.innerHTML = "";
-//         skinHomePageCanvas.appendChild(v);
-//       }
-//     }
-//   }
-//   if (!V && typeof Storage !== "undefined") {
-//     try {
-//       localStorage.setItem("playerSkinColor", Qz);
-//     } catch (z) {
-//       console.log(z);
-//     }
-//   }
-// }
 
 var vL,
   cL,
@@ -8218,7 +8237,7 @@ function WL(z) {
 function gL() {
   if (
     (delete XV[-2],
-    (Tz[-2] = PL),
+    (cachedSkins[-2] = PL),
     gD(-2),
     cL.stage.removeChildren(),
     cL.stage.addChild(XV[-2]),
@@ -8428,7 +8447,7 @@ function hL() {
         F[l] = PIXI.Texture.fromImage(LL[l]);
   } catch (err) {}
   (mL(),
-    (Tz[-2] = PL),
+    (cachedSkins[-2] = PL),
     (cl[-2] = kV[selectedColor >= 0 ? selectedColor : 0]),
     setTimeout(gL, 0),
     (cL.stance = 1),
@@ -9842,7 +9861,7 @@ function OL() {
             ((F.dot1 = PIXI.loader.resources["tower-winter"].texture),
             (F.debris = PIXI.loader.resources["debris-winter"].texture)),
           "?skin-editor" == window.location.search && hL(),
-          PIXI.loader.add("add-skins", "img/add-skins.js").load((_z, V) => {
+          PIXI.loader.load((_z, V) => {
             D = [];
             for (var v in addSkins.images)
               F[v] = PIXI.Texture.fromImage(addSkins.images[v]);
@@ -9850,8 +9869,8 @@ function OL() {
               ((DD[parseInt(c)] = addSkins.specs[c]), D.push(parseInt(c)));
             }
             setTimeout(() => {
-              for (var z in (VL(true), Tz))
-                if (XV[z] && -1 !== D.indexOf(Tz[z])) {
+              for (var z in (VL(true), cachedSkins))
+                if (XV[z] && -1 !== D.indexOf(cachedSkins[z])) {
                   var V = XV[z];
                   (Z.removeChild(V),
                     Y.removeChild(V.usernameText),
@@ -9863,7 +9882,7 @@ function OL() {
                     (XV[z].sx = V.sx),
                     (XV[z].sy = V.sy));
                 }
-            }, 50);
+            }, LOAD_COOLDOWN);
           }),
           ("?defuse-editor" != window.location.search &&
             "?map-editor" != window.location.search) ||
@@ -10163,6 +10182,13 @@ window.defly = (() => {
             _z() && !qV && AL());
         }
       } else dl("Log-in first to participate the tournament", "", XP);
+    },
+    showChatInput: ic,
+    toggleChatInput: () => {
+      document.getElementById("chat-block").classList.contains("typing")
+        ? (document.getElementById("chat-input").blur(),
+          document.getElementById("chat-block").classList.remove("typing"))
+        : ic();
     },
     voteForMap: (z) => {
       document.getElementById("map-vote").style.display = "none";
