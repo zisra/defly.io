@@ -1,4 +1,6 @@
 // Flickering chat in 1v1 mode
+// Fix modals
+// Make modals dark in dark mode
 
 import anime from "animejs";
 import "import-jquery";
@@ -1349,6 +1351,8 @@ var Al = 0;
 function Ol(z) {
   var view = new DataView(z.data);
   opcode = view.getUint8(0);
+
+  console.log(opcode);
 
   switch (opcode) {
     case 1:
@@ -3853,20 +3857,26 @@ function LD(z, V) {
   z.putImageData(l, 0, 0);
 }
 function htmlSkinPreview(z, size, showName) {
+  // if (showName) debugger;
   const canvas = vD(256, 256);
   const ctx = canvas.getContext("2d", {
     willReadFrequently: true,
   });
 
-  const skinId = cachedSkins[z] || 1;
-  const skinData = DD[skinId];
+  const skinId = parseInt(cachedSkins[z]) || 1;
+
+  let skinData = DD[skinId];
+  if (!skinData) {
+    skinData = DD[1];
+  }
+
   const container = document.createElement("div");
 
   container.skinId = skinId;
   container.style.position = "relative";
   container.style.display = "inline-block";
-  container.style.width = size + "px";
-  container.style.height = size + (showName ? 10 : 0) + "px"; // leave space for name
+  container.style.width = `${size}px`;
+  container.style.height = `${size + (showName ? 10 : 0)}px`; // leave space for name
   container.style.fontFamily = "Arial";
 
   if (!skinData) {
@@ -3930,7 +3940,7 @@ function htmlSkinPreview(z, size, showName) {
     81, 82, 83, 84, 85, 86, 87, 88, 90, 95, 57, 62, 63, 70,
   ];
 
-  const visibility = visibilityGroup.includes(parseInt(skinId)) ? 1 : 2;
+  const visibility = visibilityGroup.includes(skinId) ? 1 : 2;
   container.rotors = [];
 
   for (const rotor of skinData.rotors) {
@@ -4060,6 +4070,9 @@ function htmlSkinPreview(z, size, showName) {
   badgeWrapper.style.justifyContent = "center";
   badgeWrapper.style.height = "20px";
   badgeWrapper.style.width = "20px";
+  badgeWrapper.style.position = "absolute";
+  badgeWrapper.style.right = "-8px";
+  badgeWrapper.style.top = "154px";
 
   // Create either badge image or black dot
   let badgeElement;
@@ -4067,12 +4080,12 @@ function htmlSkinPreview(z, size, showName) {
   if (!badgeNumber) {
     badgeElement = document.createElement("div");
     badgeElement.textContent = "⚫"; // Unicode black circle
-    badgeElement.style.fontSize = "12px";
+    badgeElement.style.fontSize = "20px";
     badgeElement.style.color = "black";
     badgeElement.style.cursor = "pointer";
   } else {
     badgeElement = document.createElement("img");
-    badgeElement.style.height = "20px";
+    badgeElement.style.height = "25px";
     badgeElement.draggable = false;
     badgeElement.style.cursor = "pointer";
   }
@@ -7929,7 +7942,7 @@ function RP() {
           } catch (z) {
             console.log(z);
           }
-        (F && VL(true),
+        (F && showSkins(true),
           "?tourney-mgr" == window.location.search
             ? kL()
             : 0 == window.location.search.indexOf("?tourney-join") &&
@@ -8089,7 +8102,7 @@ function NP(z) {
   ((document.getElementById("skin-tab-" + IP).className = "skin-tab"),
     (document.getElementById("skin-tab-" + z).className = "skin-tab selected"),
     (IP = z),
-    VL(true));
+    showSkins(true));
 }
 function zL(z, V, l) {
   var D = document.createElement("div");
@@ -8103,7 +8116,7 @@ function zL(z, V, l) {
     D
   );
 }
-function VL(z) {
+function showSkins(z) {
   if (z) {
     document.getElementById("skin-homepage-canvas").innerHTML = "";
     document.getElementById("skin-popup-canvas").innerHTML = "";
@@ -8236,7 +8249,7 @@ function changeColor(z) {
 
 var vL,
   cL,
-  PL = 999,
+  skinId = 999,
   LL = {};
 function WL(z) {
   var V = new FileReader();
@@ -8258,7 +8271,7 @@ function WL(z) {
 function gL() {
   if (
     (delete XV[-2],
-    (cachedSkins[-2] = PL),
+    (cachedSkins[-2] = skinId),
     gD(-2),
     cL.stage.removeChildren(),
     cL.stage.addChild(XV[-2]),
@@ -8272,15 +8285,15 @@ function gL() {
   (cL.stage.setTransform(
     cL.width / 2 / cL.resolution,
     cL.height / 2 / cL.resolution,
-    1 / DD[PL].size,
-    1 / DD[PL].size,
+    1 / DD[skinId].size,
+    1 / DD[skinId].size,
     0,
     0,
     0,
     0,
     0,
   ),
-    localStorage.setItem("skinEditorSkinModel", JSON.stringify(DD[PL])));
+    localStorage.setItem("skinEditorSkinModel", JSON.stringify(DD[skinId])));
 }
 function qL(z, V) {
   var l = '<option name=""></option>';
@@ -8405,7 +8418,7 @@ function qL(z, V) {
     Z.addEventListener("input", f),
     K.addEventListener("input", f),
     n.addEventListener("click", () => {
-      (DD[PL].rotors.splice(V, 1), gL(), mL());
+      (DD[skinId].rotors.splice(V, 1), gL(), mL());
     }),
     v
   );
@@ -8415,12 +8428,12 @@ function mL() {
   for (var V in LL) z += `<option name="${V}">${V}</option>`;
   document.getElementById("skin-editor-base").innerHTML = z;
   document.getElementById("skin-editor-notint").innerHTML = z;
-  document.getElementById("skin-editor-size").value = DD[PL].size;
+  document.getElementById("skin-editor-size").value = DD[skinId].size;
   for (var l = document.getElementById("skin-editor-rotors"); l.firstChild; ) {
     l.removeChild(l.firstChild);
   }
-  for (var V in DD[PL].rotors) {
-    var D = qL(DD[PL].rotors[V], V);
+  for (var V in DD[skinId].rotors) {
+    var D = qL(DD[skinId].rotors[V], V);
     l.appendChild(D);
   }
   var v = document.createElement("button");
@@ -8428,7 +8441,7 @@ function mL() {
   v.className = "button";
   l.appendChild(v);
   v.addEventListener("click", () => {
-    DD[PL].rotors.push({
+    DD[skinId].rotors.push({
       img: "rotor1",
       x: 0,
       y: 0,
@@ -8437,147 +8450,180 @@ function mL() {
     });
     mL();
   });
-  document.getElementById("skin-editor-base").value = DD[PL].base;
-  document.getElementById("skin-editor-notint").value = DD[PL].notint;
+  document.getElementById("skin-editor-base").value = DD[skinId].base;
+  document.getElementById("skin-editor-notint").value = DD[skinId].notint;
 }
-function hL() {
+function skinEditorPreview() {
   kz = 64;
   var z = PIXI.autoDetectRenderer(128, 128, {
     antialias: true,
     transparent: false,
     resolution: zz * Ul,
   });
-  (z.plugins.interaction &&
-    (z.plugins.interaction.destroy(), (z.plugins.interaction = null)),
-    z.plugins.accessibility &&
-      (z.plugins.accessibility.destroy(), (z.plugins.accessibility = null)),
-    (z.backgroundColor = 15923199),
-    (cL = z));
+
+  // Disable default plugins
+  if (z.plugins.interaction) {
+    z.plugins.interaction.destroy();
+    z.plugins.interaction = null;
+  }
+  if (z.plugins.accessibility) {
+    z.plugins.accessibility.destroy();
+    z.plugins.accessibility = null;
+  }
+
+  z.backgroundColor = 0xf2f2f2;
+  cL = z;
+
   var V = new PIXI.Container();
-  ((z.stage = V),
-    V.setTransform(z.width / 2 / zz, z.height / 2 / zz, 1, 1, 0, 0, 0, 0, 0),
-    document.getElementById("skin-editor-canvas").appendChild(z.view),
-    (DD[PL] = { base: "", notint: "", rotors: [], size: 1 }));
+  z.stage = V;
+  V.setTransform(z.width / 2 / zz, z.height / 2 / zz, 1, 1, 0, 0, 0, 0, 0);
+
+  document.getElementById("skin-editor-canvas").appendChild(z.view);
+  DD[skinId] = { base: "", notint: "", rotors: [], size: 1 };
+
   try {
-    if (
-      (localStorage.getItem("skinEditorSkinModel") &&
-        (DD[PL] = JSON.parse(localStorage.getItem("skinEditorSkinModel"))),
-      localStorage.getItem("skinEditorImages"))
-    )
-      for (var l in (LL = JSON.parse(localStorage.getItem("skinEditorImages"))))
+    if (localStorage.getItem("skinEditorSkinModel")) {
+      DD[skinId] = JSON.parse(localStorage.getItem("skinEditorSkinModel"));
+    }
+
+    if (localStorage.getItem("skinEditorImages")) {
+      LL = JSON.parse(localStorage.getItem("skinEditorImages"));
+      for (var l in LL) {
         F[l] = PIXI.Texture.fromImage(LL[l]);
-  } catch (err) {}
-  (mL(),
-    (cachedSkins[-2] = PL),
-    (cl[-2] = kV[selectedColor >= 0 ? selectedColor : 0]),
-    setTimeout(gL, 0),
-    (cL.stance = 1),
-    (vL = setInterval(() => {
-      for (var l = XV[-2], D = 0; D < l.rotors.length; D++) {
-        var v = l.rotors[D];
-        v.noRotation
-          ? (v.sprite.rotation = -l.rotation)
-          : 0 != v.speed &&
-            ((v.sprite.baseRotation -= (v.speed * (1e3 / 60)) / 1e3),
-            v.fixedRotation
-              ? (v.sprite.rotation = v.sprite.baseRotation)
-              : (v.sprite.rotation = v.sprite.baseRotation - l.rotation));
-        var c = 0 != cL.stance;
-        1 == v.visibility
-          ? (v.sprite.visible = c)
-          : 2 == v.visibility && (v.sprite.visible = !c);
       }
-      z.render(V);
-    }, 1e3 / 60)));
+    }
+  } catch (err) {}
+
+  mL();
+  cachedSkins[-2] = skinId;
+  cl[-2] = kV[selectedColor >= 0 ? selectedColor : 0];
+  setTimeout(gL, 0);
+
+  cL.stance = 1;
+  vL = setInterval(() => {
+    var l = XV[-2];
+    for (var D = 0; D < l.rotors.length; D++) {
+      var v = l.rotors[D];
+
+      if (v.noRotation) {
+        v.sprite.rotation = -l.rotation;
+      } else if (v.speed !== 0) {
+        v.sprite.baseRotation -= (v.speed * (1000 / 60)) / 1000;
+        v.sprite.rotation = v.fixedRotation
+          ? v.sprite.baseRotation
+          : v.sprite.baseRotation - l.rotation;
+      }
+
+      var c = cL.stance !== 0;
+      v.sprite.visible =
+        v.visibility === 1 ? c : v.visibility === 2 ? !c : v.sprite.visible;
+    }
+
+    z.render(V);
+  }, 1000 / 60);
+
   defly.closeSkinEditor = UL;
   defly.saveSkin = tL;
+
   defly.clearSkin = () => {
-    (localStorage.removeItem("skinEditorImages"),
-      localStorage.removeItem("skinEditorSkinModel"),
-      (DD[PL] = { base: "", notint: "", rotors: [], size: 1 }),
-      (LL = {}),
-      gL(),
-      mL());
+    localStorage.removeItem("skinEditorImages");
+    localStorage.removeItem("skinEditorSkinModel");
+    DD[skinId] = { base: "", notint: "", rotors: [], size: 1 };
+    LL = {};
+    gL();
+    mL();
   };
-  (document.getElementById("skin-upload-input").addEventListener("change", jL),
-    document
-      .getElementById("skin-editor-input")
-      .addEventListener("change", () => {
-        !((z) => {
-          for (var V = 0; V < z.files.length; V++) WL(z.files[V]);
-        })(document.getElementById("skin-editor-input"));
-      }));
+
+  document.getElementById("skin-upload-input").addEventListener("change", jL);
+
+  document
+    .getElementById("skin-editor-input")
+    .addEventListener("change", () => {
+      let input = document.getElementById("skin-editor-input");
+      for (var i = 0; i < input.files.length; i++) {
+        WL(input.files[i]);
+      }
+    });
+
   document.getElementById("skin-editor-size").addEventListener("input", () => {
-    ((DD[PL].size = parseFloat(
+    DD[skinId].size = parseFloat(
       document.getElementById("skin-editor-size").value,
-    )),
-      gL());
+    );
+    gL();
   });
+
   document.getElementById("skin-editor-base").addEventListener("change", () => {
-    ((DD[PL].base = document.getElementById("skin-editor-base").value), gL());
+    DD[skinId].base = document.getElementById("skin-editor-base").value;
+    gL();
   });
+
   document
     .getElementById("skin-editor-notint")
     .addEventListener("change", () => {
-      ((DD[PL].notint = document.getElementById("skin-editor-notint").value),
-        gL());
+      DD[skinId].notint = document.getElementById("skin-editor-notint").value;
+      gL();
     });
+
   document
     .getElementById("show-collision-circle")
     .addEventListener("change", gL);
+
   document.getElementById("stance-idle").addEventListener("click", () => {
-    ((cL.stance = 0),
-      document.getElementById("stance-idle").classList.remove("back"),
-      document.getElementById("stance-moving").classList.add("back"));
+    cL.stance = 0;
+    document.getElementById("stance-idle").classList.remove("back");
+    document.getElementById("stance-moving").classList.add("back");
   });
+
   document.getElementById("stance-moving").addEventListener("click", () => {
-    ((cL.stance = 1),
-      document.getElementById("stance-idle").classList.add("back"),
-      document.getElementById("stance-moving").classList.remove("back"));
+    cL.stance = 1;
+    document.getElementById("stance-idle").classList.add("back");
+    document.getElementById("stance-moving").classList.remove("back");
   });
+
   var D = "";
   for (var l in F) {
     D += `<option name="${l}">${l}</option>`;
   }
-
   document.getElementById("skin-editor-game-sprites").innerHTML = D;
 
   document
     .getElementById("skin-editor-input2")
     .addEventListener("change", () => {
-      var z = document.getElementById("skin-editor-input2").files[0];
-      var V = new FileReader();
+      var file = document.getElementById("skin-editor-input2").files[0];
+      var reader = new FileReader();
 
-      V.onload = () => {
-        var z =
+      reader.onload = () => {
+        var base64 =
           "data:image/png;base64," +
-          btoa(String.fromCharCode.apply(null, new Uint8Array(V.result)));
-        var l = document.createElement("img");
-        l.src = z;
+          btoa(String.fromCharCode.apply(null, new Uint8Array(reader.result)));
+        var img = document.createElement("img");
+        img.src = base64;
 
         F[document.getElementById("skin-editor-game-sprites").value] =
-          PIXI.Texture.fromImage(l.src);
+          PIXI.Texture.fromImage(img.src);
 
         document.getElementById("skin-editor-input2").value = "";
       };
 
-      V.readAsArrayBuffer(z);
+      reader.readAsArrayBuffer(file);
     });
 
   document.getElementById("skin-editor").style.display = "block";
 }
+
 function UL() {
   (clearInterval(vL),
     (document.getElementById("skin-editor").style.display = "none"),
-    changeSkin(PL, true));
+    changeSkin(skinId, true));
 }
+
 function tL() {
   var z = {};
-  for (var V in ((z[DD[PL].base] = LL[DD[PL].base]),
-  (z[DD[PL].notint] = LL[DD[PL].notint]),
-  DD[PL].rotors))
-    z[DD[PL].rotors[V].img] = LL[DD[PL].rotors[V].img];
-  var l = new Blob([JSON.stringify({ spec: DD[PL], images: z })], {
+  for (var V in ((z[DD[skinId].base] = LL[DD[skinId].base]),
+  (z[DD[skinId].notint] = LL[DD[skinId].notint]),
+  DD[skinId].rotors))
+    z[DD[skinId].rotors[V].img] = LL[DD[skinId].rotors[V].img];
+  var l = new Blob([JSON.stringify({ spec: DD[skinId], images: z })], {
     type: "text/plain;charset=utf-8",
   });
   saveAs(l, new Date().toISOString() + " defly.io skin.txt");
@@ -8587,7 +8633,7 @@ function jL() {
     V = new FileReader();
   ((V.onload = () => {
     var z = JSON.parse(V.result);
-    for (var l in (console.log(z), (DD[PL] = z.spec), z.images)) {
+    for (var l in (console.log(z), (DD[skinId] = z.spec), z.images)) {
       var D = document.createElement("img");
       ((D.src = z.images[l]),
         (LL[l] = z.images[l]),
@@ -8599,18 +8645,6 @@ function jL() {
       (document.getElementById("skin-upload-input").value = ""));
   }),
     V.readAsText(z));
-}
-function aL(z) {
-  var V = z,
-    D = new XMLHttpRequest();
-  ((D.onreadystatechange = () => {
-    4 == D.readyState && D.status;
-  }),
-    (D.onerror = (z) => {
-      (dl("Error updating badge"), console.log(z));
-    }),
-    D.open("POST", `${G}/account/updateBadge?s=${opcode}&b=${V}`, true),
-    D.send(null));
 }
 function CL(z, V, l, D) {
   switch (z) {
@@ -8624,7 +8658,6 @@ function CL(z, V, l, D) {
       return 10 * D;
   }
 }
-var pL = ["FFA", "Team", "Defuse", "E-FFA", "1v1"];
 var YL = {
   3: "Break",
   8: "Backspace",
@@ -8791,7 +8824,7 @@ var ZL,
   FL,
   KL,
   nL = 0;
-function fL(z, V, l) {
+function promptKeyboardCommand(z, V, l) {
   new Date().getTime() - nL < 500 ||
     ((z.innerHTML = "Press a key / click"),
     (z.className = "waiting"),
@@ -9706,14 +9739,14 @@ function OL() {
           m.addEventListener(
             "click",
             ((z, V, l) => () => {
-              fL(z, V, 0);
+              promptKeyboardCommand(z, V, 0);
             })(m, L),
             false,
           ),
           n.addEventListener(
             "click",
             ((z, V, l) => () => {
-              fL(z, V, 1);
+              promptKeyboardCommand(z, V, 1);
             })(n, L),
             false,
           ));
@@ -9847,7 +9880,7 @@ function OL() {
           (document.getElementById("homepage-loading").style.display = "none"),
           (document.getElementById("homepage-loaded").style.display = "block"),
           GL(),
-          VL(),
+          showSkins(),
           ((b = new PIXI.Sprite(F.shoot)).visible = false),
           (b.tint = 0),
           (b.alpha = 0.1),
@@ -9881,7 +9914,7 @@ function OL() {
             PIXI.loader.resources["tower-winter"] &&
             ((F.dot1 = PIXI.loader.resources["tower-winter"].texture),
             (F.debris = PIXI.loader.resources["debris-winter"].texture)),
-          "?skin-editor" == window.location.search && hL(),
+          "?skin-editor" == window.location.search && skinEditorPreview(),
           PIXI.loader.load((_z, V) => {
             D = [];
             for (var v in addSkins.images)
@@ -9890,7 +9923,7 @@ function OL() {
               ((DD[parseInt(c)] = addSkins.specs[c]), D.push(parseInt(c)));
             }
             setTimeout(() => {
-              for (var z in (VL(true), cachedSkins))
+              for (var z in (showSkins(true), cachedSkins))
                 if (XV[z] && -1 !== D.indexOf(cachedSkins[z])) {
                   var V = XV[z];
                   (Z.removeChild(V),

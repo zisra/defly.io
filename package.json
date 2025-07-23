@@ -6,7 +6,7 @@
     "build-skins": "tsx ./scripts/buildSkins.ts",
     "build": "vite build && vite build-skins",
     "preview": "vite preview",
-    "socket": "tsx ./server",
+    "socket": "tsx --env-file=.env ./server ",
     "serve": "(vite build && vite preview --host=0.0.0.0) & pnpm socket"
   },
   "author": "Isra",
@@ -14,6 +14,7 @@
   "type": "module",
   "dependencies": {
     "animejs": "2.2.0",
+    "fastify": "^5.4.0",
     "import-jquery": "^1.0.1",
     "jquery": "^3.7.1",
     "jquery-ui-bundle": "1.12.1-migrate",

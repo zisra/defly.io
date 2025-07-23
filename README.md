@@ -1,10 +1,9 @@
 ## To-do List
 ### Essentials:
 - Figure out how to set initial player speed
-- Fine-tune constants (collision threshold)
 - Finish zones (overlaps and smaller polygons)
 - Finish lines (overlaps)
-- Shooting
+- Shooting (stabilize, add collisions)
 - Superpowers
   - Dual fire
   - Speed boost
@@ -17,15 +16,17 @@
 - Fix styling of skin preview
 - Minimap
 - Winning the game
-- Fix spawns (no collisions)
+- Fix spawns (to precent collisions)
 - Leaderboard
+- Fine-tune constants (collision threshold, etc)
+- Joins and leaves
 
 ### Additional:
 - Game-modes
-  - Teams
-- 1v1
+  - Team mode
+  - 1v1 mode
 - Remove server selection
 - Admin dashboard
 - Deploy
 - Bots using ML
-- Load custom maps
+- Load custom maps from map editor

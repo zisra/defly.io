@@ -1633,6 +1633,15 @@ body.dark-theme #countdown-1v1 {
     text-align: center;
     overflow: auto;
 }
+
+#username {
+    color: black;
+}
+
+.dark-theme #username {
+    color: white;
+}
+
 #homepage .background {
     width: 100%;
     height: 100%;
@@ -1719,6 +1728,7 @@ body.dark-theme #countdown-1v1 {
     display: none;
     background-color: rgba(0, 0, 0, 0.5);
     padding: 16px 16px;
+    position: relative;
     border-radius: 4px;
 }
 #homepage .content .middle-box #homepage-loaded #tourney-countdown {
@@ -1764,7 +1774,7 @@ body.dark-theme #countdown-1v1 {
     border-radius: 4px;
 }
 #homepage .content .middle-box #username {
-    width: 100%;
+    width: 80px;
     display: block;
     height: 64px;
     border-radius: 16px;
@@ -2383,7 +2393,10 @@ body.dark-theme #homepage .content .middle-box #homepage-loaded {
     padding: 32px;
     width: 80%;
     max-width: 100%;
+    height: 80vh;
+    overflow: scroll;
 }
+
 @media screen and (max-width: 800px) {
     #skin-editor .box {
         width: 90%;

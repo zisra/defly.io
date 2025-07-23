@@ -11,7 +11,7 @@ import { haveLine } from "./game/geometry";
 import { clients, handlePlayerCollisions, stepPlayer } from "./game/player";
 import { zones } from "./game/zone";
 import { sendTickPacket } from "./network/packets";
-import { createWebSocketServer } from "./network/websocket";
+import { createServer } from "./network/server";
 
 export {
   haveLine,
@@ -36,12 +36,10 @@ function gameLoop() {
 // Server initialization
 function main() {
   // Create and start WebSocket server
-  createWebSocketServer(() => serverTick);
+  createServer(() => serverTick);
 
   // Start game loop
   setInterval(gameLoop, TICK_INTERVAL_MS);
-
-  console.log("Game server started successfully!");
 }
 
 main();
