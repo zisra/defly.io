@@ -15,7 +15,7 @@ import {
   type PlayerPlus,
   SuperpowerType,
 } from "../constants/types";
-import { buildSuperpowerUpdate } from "../network/packets";
+import { buildSuperpowerUpdate, sendKoth } from "../network/packets";
 import { keepInsideMapBounds } from "../utils/keepInsideMapBounds";
 import { distPointToSegment } from "../utils/math";
 import { randomSpawn } from "../utils/randomSpawn";
@@ -29,7 +29,7 @@ import {
 import { buildZoneRemovePacket, sendAllZones } from "./zone";
 
 export const clients = new Map<WebSocket, PlayerPlus>();
-let nextPlayerId = 1;
+let nextPlayerId = 2;
 
 export function getNextPlayerId(): number {
   return nextPlayerId++;
@@ -110,6 +110,10 @@ export function stepPlayer(
   if (p.dead) {
     p.sx = p.sy = 0;
   } else {
+    // Store previous position before movement
+    const prevX = p.x;
+    const prevY = p.y;
+
     if (p.moving) {
       // Apply speed boost if active
       const speedMultiplier =
@@ -135,6 +139,25 @@ export function stepPlayer(
     });
     p.x = x;
     p.y = y;
+
+    // Check collision with blocking lines (seg.owner === 1)
+    for (const seg of lines) {
+      if (seg.owner !== 1) continue; // Only check blocking lines
+
+      const d1 = dots.find((d) => d.id === seg.a);
+      const d2 = dots.find((d) => d.id === seg.b);
+      if (!d1 || !d2) continue;
+
+      const dist = distPointToSegment(p.x, p.y, d1.x, d1.y, d2.x, d2.y);
+
+      if (dist <= COLLISION_RADIUS) {
+        // Collision detected with blocking line, revert position and stop movement
+        p.x = prevX;
+        p.y = prevY;
+        p.sx = p.sy = 0;
+        break;
+      }
+    }
   }
 
   // Update superpower duration if active
@@ -167,6 +190,10 @@ export function stepPlayer(
 
   for (const seg of lines) {
     if (seg.owner === p.playerId) continue; // ignore own walls
+    if (seg.owner === 1) {
+      // Already handled above - these are blocking lines that stop movement
+      continue;
+    }
 
     const d1 = dots.find((d) => d.id === seg.a);
     const d2 = dots.find((d) => d.id === seg.b);
@@ -203,7 +230,8 @@ export function respawnPlayer(
   ws.send(createGameInitFn(p.playerId, s.x, s.y));
   sendAllDotsFn(ws);
   sendAllLinesFn(ws);
-  sendAllZones(ws as any); // Send all current zones to the player
+  sendAllZones(ws);
+  sendKoth(ws);
 }
 
 export function handleBulletCollision(

@@ -1,6 +1,8 @@
 // Flickering chat in 1v1 mode
-// Fix modals
 // Make modals dark in dark mode
+// Some players larger
+// More space for text
+// Minimap hidden
 
 import anime from "animejs";
 import "import-jquery";
@@ -399,7 +401,7 @@ var iz,
   hV = false,
   UV = false,
   tV = false,
-  jV = null,
+  kothCoordinates = null,
   aV = false,
   BV = false,
   CV = false,
@@ -471,17 +473,28 @@ var iz,
   Dl = [10, 10, 10, 10, 10, 1, 10],
   vl = [30, 30, 30, 30, 30, 30, 30],
   cl = {};
-function Pl(z) {
+function generateColor(z) {
   if (cl[z]) return cl[z];
-  if (uV[z]) return ((cl[z] = AV[uV[z] - 1]), cl[z]);
-  if (z == HV && selectedColor >= 0)
-    return ((cl[z] = kV[selectedColor]), cl[z]);
+
+  if (uV[z]) {
+    cl[z] = AV[uV[z] - 1];
+    return cl[z];
+  }
+
+  if (z == HV && selectedColor >= 0) {
+    cl[z] = kV[selectedColor];
+    return cl[z];
+  }
+
   do {
     var V = kV[Math.floor(Math.random() * kV.length)];
   } while (z != HV && cl[HV] == V);
-  return ((cl[z] = V), V);
+
+  cl[z] = V;
+  return V;
 }
-function Ll(z) {
+
+function generateColorWithTeams(z) {
   return AV[z - 1];
 }
 
@@ -1498,14 +1511,14 @@ function Ol(z) {
           (iz = new PIXI.Sprite(F["wall-line"])).anchor.set(0.5),
           (iz.height = dV),
           (iz.alpha = 0.2),
-          (iz.tint = Pl(HV)),
+          (iz.tint = generateColor(HV)),
           (iz.visible = false),
           B.addChild(iz),
           (wz = new PIXI.Sprite(F.dot1)).anchor.set(0.5),
           (wz.width = 2 * Iz),
           (wz.height = 2 * Iz),
           (wz.alpha = 0.2),
-          (wz.tint = Pl(HV)),
+          (wz.tint = generateColor(HV)),
           (wz.visible = false),
           a.addChild(wz),
           (e = 1),
@@ -1779,47 +1792,67 @@ function Ol(z) {
             q = z.getUint8(D + 17),
             m = z.getFloat32(D + 18),
             h = z.getInt32(D + 22);
-          if (((D += 26), RV[c])) 0;
-          else {
+
+          D += 26;
+
+          if (RV[c]) {
+            // Do nothing if already exists
+            0;
+          } else {
             var U = Wv(P, g, q),
               t = new PIXI.Sprite(F[U]);
-            ((t.x = L),
-              (t.y = W),
-              (t.width = 2 * V),
-              (t.height = 2 * V),
-              (t.size = V),
-              t.anchor.set(0.5),
-              (t.owner = P),
-              (t.hp = g),
-              (t.maxHP = q),
-              (t.creationTurn = h),
-              (t.alpha = 1),
-              (t.tint = 1 == hz || 2 == hz ? Ll(P) : Pl(P)),
+
+            t.x = L;
+            t.y = W;
+            t.width = 2 * V;
+            t.height = 2 * V;
+            t.size = V;
+            t.anchor.set(0.5);
+            t.owner = P;
+            t.hp = g;
+            t.maxHP = q;
+            t.creationTurn = h;
+            t.alpha = 1;
+            t.tint =
+              hz == 1 || hz == 2 ? generateColorWithTeams(P) : generateColor(P);
+
+            if (
               tV &&
-                1 == P &&
-                L >= jV.x1 &&
-                L <= jV.x2 &&
-                W >= jV.y1 &&
-                W <= jV.y2 &&
-                F["tower-kh"] &&
-                ((t.texture = F["tower-kh"]), (t.tint = 15642415)),
-              (t.lines = []),
-              (t.dotId = c),
-              a.addChild(t),
-              (RV[c] = t),
-              t.hp != t.maxHP &&
-                3 != hz &&
-                ((t.healthBar = Zv(t)),
-                p.addChild(t.healthBar),
-                (t.healthBar.outer.width =
-                  (t.healthBar.width * t.hp) / t.maxHP)),
-              m > 0 && Lv(t, m),
-              (0 != hz && 3 != hz) || P != HV || (jP = true),
-              E && (E.add(t, t.position), 3 == hz && av(t)));
+              P == 1 &&
+              L >= kothCoordinates.x1 &&
+              L <= kothCoordinates.x2 &&
+              W >= kothCoordinates.y1 &&
+              W <= kothCoordinates.y2 &&
+              F["tower-kh"]
+            ) {
+              t.texture = F["tower-kh"];
+              t.tint = 15642415;
+            }
+
+            t.lines = [];
+            t.dotId = c;
+            a.addChild(t);
+            RV[c] = t;
+
+            if (t.hp != t.maxHP && hz != 3) {
+              t.healthBar = Zv(t);
+              p.addChild(t.healthBar);
+              t.healthBar.outer.width = (t.healthBar.width * t.hp) / t.maxHP;
+            }
+
+            if (m > 0) Lv(t, m);
+
+            if ((hz == 0 || hz == 3) && P == HV) jP = true;
+
+            if (E) {
+              E.add(t, t.position);
+              if (hz == 3) av(t);
+            }
           }
         }
       })(view);
       break;
+
     case 7:
       gv(view);
       break;
@@ -1845,7 +1878,10 @@ function Ol(z) {
             var h = VD(q, m);
             ((h.lineId = v),
               (h.owner = c),
-              (h.tint = 1 == hz || 2 == hz ? Ll(c) : Pl(c)),
+              (h.tint =
+                1 == hz || 2 == hz
+                  ? generateColorWithTeams(c)
+                  : generateColor(c)),
               tV && 15642415 == q.tint && (h.tint = 15642415),
               (h.dot1 = q),
               (h.dot2 = m),
@@ -1914,7 +1950,10 @@ function Ol(z) {
           ((P[g] = { id: z.getInt32(L), points: z.getInt32(L + 4) }), (L += 8));
           var q = l == g;
           if (!Fl || g < 5) {
-            var m = 1 == hz || 2 == hz ? Ll(uV[P[g].id]) : Pl(P[g].id);
+            var m =
+              1 == hz || 2 == hz
+                ? generateColorWithTeams(uV[P[g].id])
+                : generateColor(P[g].id);
             W += `<div class="lb-item${q ? " is-self" : ""}"><span class="color" style="background-color: ${HP(m)}"></span><span class="rank">${g + 1}.</span><span class="player-name${g + 1 >= 10 ? " l" : ""}">${Cl(nz[P[g].id])}</span><span class="points">${P[g].points}</span></div>`;
           }
         }
@@ -1981,7 +2020,7 @@ function Ol(z) {
             (q.owner = D),
             (q.creator = v),
             (q.tint = Bl(
-              1 == hz || 2 == hz ? Ll(D) : Pl(D),
+              1 == hz || 2 == hz ? generateColorWithTeams(D) : generateColor(D),
               "shoot-enemy" == m ? 0 : -0.2,
             )),
             o.addChild(q),
@@ -2187,7 +2226,7 @@ function Ol(z) {
     case 25: {
       var D = view.getInt32(1),
         v = view.getInt32(5);
-      (cl[v] || Pl(v), (cl[D] = cl[v]), v == HV && (rV = D));
+      (cl[v] || generateColor(v), (cl[D] = cl[v]), v == HV && (rV = D));
       break;
     }
     case 26:
@@ -2264,7 +2303,7 @@ function Ol(z) {
           v = z.getFloat32(13),
           c = z.getFloat32(17),
           P = new PIXI.Sprite(F.grenade);
-        ((P.tint = Pl(V)),
+        ((P.tint = generateColor(V)),
           P.anchor.set(0.5),
           P.position.set(l, D),
           (P.width = kz),
@@ -2389,7 +2428,8 @@ function Ol(z) {
         -1 != v && ((uV[V] = v), V == HV && (MV = v));
         2 == hz &&
           (delete cl[V],
-          V == HV && ((iz.tint = Pl(HV)), (wz.tint = Pl(HV))),
+          V == HV &&
+            ((iz.tint = generateColor(HV)), (wz.tint = generateColor(HV))),
           XV[V] && zc(V));
         c > 0 && V == HV && V > 0 && XV[HV] && zc(V);
       })(view);
@@ -2398,7 +2438,8 @@ function Ol(z) {
       !((z) => {
         var V = z.getInt32(1);
         if (0 != V)
-          var l = 1 == hz || 2 == hz ? Ll(V) : Pl(V),
+          var l =
+              1 == hz || 2 == hz ? generateColorWithTeams(V) : generateColor(V),
             D = (16711680 & l) >> 16,
             v = (65280 & l) >> 8,
             c = 255 & l,
@@ -3080,7 +3121,7 @@ function Ol(z) {
       break;
     case 56:
       !((z) => {
-        ((jV = {
+        ((kothCoordinates = {
           x1: z.getFloat32(1),
           y1: z.getFloat32(5),
           x2: z.getFloat32(9),
@@ -3857,7 +3898,6 @@ function LD(z, V) {
   z.putImageData(l, 0, 0);
 }
 function htmlSkinPreview(z, size, showName) {
-  // if (showName) debugger;
   const canvas = vD(256, 256);
   const ctx = canvas.getContext("2d", {
     willReadFrequently: true,
@@ -3866,7 +3906,8 @@ function htmlSkinPreview(z, size, showName) {
   const skinId = parseInt(cachedSkins[z]) || 1;
 
   let skinData = DD[skinId];
-  if (!skinData) {
+
+  if (!skinData && "?skin-editor" === window.location.search) {
     skinData = DD[1];
   }
 
@@ -3913,7 +3954,7 @@ function htmlSkinPreview(z, size, showName) {
       256,
       256,
     );
-    LD(ctx, Pl(z));
+    LD(ctx, generateColor(z));
   }
 
   if (F[skinData.notint]) {
@@ -3999,7 +4040,7 @@ function htmlSkinPreview(z, size, showName) {
       );
 
       ctx.restore();
-      LD(ctx, Pl(z));
+      LD(ctx, generateColor(z));
       rotorSrc = canvas.toDataURL("image/png");
     } else {
       rotorSrc = PD(tex, 256);
@@ -4171,7 +4212,7 @@ function gD(z) {
   ((D.width = 2 * kz * V.size),
     (D.height = 2 * kz * V.size),
     D.anchor.set(0.5),
-    (D.tint = Pl(z)),
+    (D.tint = generateColor(z)),
     l.addChild(D));
   var v = new PIXI.Sprite(F[V.notint]);
   ((v.width = 2 * kz * V.size),
@@ -4191,7 +4232,7 @@ function gD(z) {
       void 0 !== P.layer && P.layer <= l.children.length
         ? l.addChildAt(L, P.layer)
         : l.addChild(L),
-      void 0 !== P.tinted && P.tinted && (L.tint = Pl(z)),
+      void 0 !== P.tinted && P.tinted && (L.tint = generateColor(z)),
       l.rotors.push({
         sprite: L,
         speed: P.speed,
@@ -4204,7 +4245,7 @@ function gD(z) {
   ((W.width = 2 * kz),
     (W.height = 2 * kz),
     W.anchor.set(0.5),
-    (W.tint = Pl(z)),
+    (W.tint = generateColor(z)),
     (W.visible = false));
   var g = new PIXI.Text(nz[z] ? nz[z] : "", {
     fontFamily: "Arial",
@@ -4314,7 +4355,7 @@ function BD(z) {
   if (z) {
     var V = az.slice();
     az = [];
-    for (var l = 0; l < V.length; l++) Lc(V[l], true);
+    for (var l = 0; l < V.length; l++) getUpgrade(V[l], true);
   } else if (((az = []), jz > 0))
     for (l = 0; l < Bz.length; l++)
       ((document.getElementById("skill-plus-" + l).style.display =
@@ -4731,13 +4772,14 @@ function Pv(z) {
       (q.maxHP = P),
       (q.creationTurn = W),
       (q.alpha = 1),
-      (q.tint = 1 == hz || 2 == hz ? Ll(l) : Pl(l)),
+      (q.tint =
+        1 == hz || 2 == hz ? generateColorWithTeams(l) : generateColor(l)),
       tV &&
         1 == l &&
-        D >= jV.x1 &&
-        D <= jV.x2 &&
-        v >= jV.y1 &&
-        v <= jV.y2 &&
+        D >= kothCoordinates.x1 &&
+        D <= kothCoordinates.x2 &&
+        v >= kothCoordinates.y1 &&
+        v <= kothCoordinates.y2 &&
         F["tower-kh"] &&
         ((q.texture = F["tower-kh"]), (q.tint = 15642415)),
       (q.lines = []),
@@ -4759,7 +4801,10 @@ function Lv(z, V) {
     (l.width = 1.709089011247097 * z.width),
     (l.height = 1.709089011247097 * z.height),
     l.anchor.set(0.5),
-    (l.tint = 1 == hz || 2 == hz ? Ll(z.owner) : Pl(z.owner)),
+    (l.tint =
+      1 == hz || 2 == hz
+        ? generateColorWithTeams(z.owner)
+        : generateColor(z.owner)),
     (l.lastAppearTurn = -1e3),
     (l.appearPercent = V),
     (l.state = 0),
@@ -4795,7 +4840,8 @@ function gv(z) {
     var g = VD(L, W);
     ((g.lineId = V),
       (g.owner = l),
-      (g.tint = 1 == hz || 2 == hz ? Ll(l) : Pl(l)),
+      (g.tint =
+        1 == hz || 2 == hz ? generateColorWithTeams(l) : generateColor(l)),
       tV && 15642415 == L.tint && (g.tint = 15642415),
       (g.dot1 = L),
       (g.dot2 = W),
@@ -4928,7 +4974,10 @@ function updateZones(data, isUpdate) {
       (L.owner = D),
       (L.linePath = m),
       (L.areaScore = v),
-      L.beginFill(1 == hz || 2 == hz ? Ll(D) : Pl(D), 0.5),
+      L.beginFill(
+        1 == hz || 2 == hz ? generateColorWithTeams(D) : generateColor(D),
+        0.5,
+      ),
       tV && m.length > 0 && 15642415 == m[0].tint && L.beginFill(15642415, 0.5),
       L.drawPolygon(h),
       L.endFill(),
@@ -5047,7 +5096,10 @@ function Uv(z, V, l, D) {
       (W.owner = c),
       (W.linePath = h),
       (W.areaScore = P),
-      W.beginFill(1 == hz || 2 == hz ? Ll(c) : Pl(c), 0.5),
+      W.beginFill(
+        1 == hz || 2 == hz ? generateColorWithTeams(c) : generateColor(c),
+        0.5,
+      ),
       tV && h.length > 0 && 15642415 == h[0].tint && W.beginFill(15642415, 0.5),
       W.drawPolygon(U),
       W.endFill(),
@@ -5308,7 +5360,7 @@ function fv(z, V) {
   }
   nv();
   for (
-    var v = Pl(HV),
+    var v = generateColor(HV),
       c = (16711680 & v) >> 16,
       P = (65280 & v) >> 8,
       L = 255 & v,
@@ -5325,8 +5377,8 @@ function fv(z, V) {
             (Pz >= 1 || 2 == hz) && 1 == q
               ? 0
               : 1 == hz || 2 == hz
-                ? Ll(q)
-                : Pl(q))) >>
+                ? generateColorWithTeams(q)
+                : generateColor(q))) >>
         16),
         (P = (65280 & v) >> 8),
         (L = 255 & v),
@@ -5352,7 +5404,9 @@ function Tv(z) {
       E && E.remove(v, v.position),
       a.removeChild(v),
       Hv(
-        1 == hz || 2 == hz ? Ll(v.owner) : Pl(v.owner),
+        1 == hz || 2 == hz
+          ? generateColorWithTeams(v.owner)
+          : generateColor(v.owner),
         v.x,
         v.y,
         6,
@@ -5387,7 +5441,7 @@ function Tv(z) {
       l = z.getFloat32(13),
       v = z.getFloat32(17);
     Hv(
-      1 == hz || 2 == hz ? Ll(V) : Pl(V),
+      1 == hz || 2 == hz ? generateColorWithTeams(V) : generateColor(V),
       l,
       v,
       6,
@@ -5515,7 +5569,7 @@ function sv(z) {
 function Jv(z) {
   return (
     '<span style="font-weight:700;color:' +
-    HP(Pl(z)) +
+    HP(generateColor(z)) +
     '">' +
     Cl(nz[z]) +
     (aV ? " (" + colorNamesNew[uV[z] - 1] + ")" : "") +
@@ -5546,7 +5600,7 @@ function xv(z) {
           ? D == HV
             ? (dv(
                 "You killed " + nz[V] + "!",
-                PV ? 16777215 : Bl(Pl(HV), -0.7),
+                PV ? 16777215 : Bl(generateColor(HV), -0.7),
                 true,
               ),
               XD(
@@ -5574,7 +5628,7 @@ function xv(z) {
               c == HV &&
                 dv(
                   "You killed " + nz[V] + "!",
-                  PV ? 16777215 : Bl(Pl(HV), -0.7),
+                  PV ? 16777215 : Bl(generateColor(HV), -0.7),
                   true,
                 ))
             : 3 == l
@@ -5589,7 +5643,7 @@ function xv(z) {
                 (D == HV
                   ? (dv(
                       "You exploded " + nz[V] + "!",
-                      PV ? 16777215 : Bl(Pl(HV), -0.7),
+                      PV ? 16777215 : Bl(generateColor(HV), -0.7),
                       true,
                     ),
                     XD(
@@ -5613,7 +5667,7 @@ function xv(z) {
         ? D == HV
           ? (dv(
               "You killed " + nz[V] + "!",
-              PV ? 16777215 : Bl(Pl(HV), -0.7),
+              PV ? 16777215 : Bl(generateColor(HV), -0.7),
               true,
             ),
             XD(
@@ -5640,7 +5694,7 @@ function xv(z) {
             c == HV &&
               dv(
                 "You killed " + nz[V] + "!",
-                PV ? 16777215 : Bl(Pl(HV), -0.7),
+                PV ? 16777215 : Bl(generateColor(HV), -0.7),
                 true,
               ))
           : 3 == l &&
@@ -5832,7 +5886,7 @@ function xv(z) {
     (XV[V].sy = 0)),
     !XV[V] ||
       (4 == hz && 4 == l) ||
-      Hv(Pl(V), XV[V].x, XV[V].y, 10, 0.5 * kz, 6),
+      Hv(generateColor(V), XV[V].x, XV[V].y, 10, 0.5 * kz, 6),
     3 != hz && 4 != hz && delete cl[V],
     4 == hz ||
       (1 != l && 5 != l) ||
@@ -6131,7 +6185,7 @@ function Pc() {
     }
   }
 }
-function Lc(z, V) {
+function getUpgrade(z, V) {
   if (
     (document.getElementById("upgrade-block").classList.contains("ask-redo") &&
       !V &&
@@ -6647,13 +6701,20 @@ function uc(z) {
       l = document.getElementById("chat-input");
     if (!(l && document.activeElement == l)) {
       if (V && dL[z.code]) rc(dL[z.code]);
-      else if ((V && "Digit1" == z.code) || (!V && 49 == z.keyCode)) Lc(0);
-      else if ((V && "Digit2" == z.code) || (!V && 50 == z.keyCode)) Lc(1);
-      else if ((V && "Digit3" == z.code) || (!V && 51 == z.keyCode)) Lc(2);
-      else if ((V && "Digit4" == z.code) || (!V && 52 == z.keyCode)) Lc(3);
-      else if ((V && "Digit5" == z.code) || (!V && 53 == z.keyCode)) Lc(4);
-      else if ((V && "Digit6" == z.code) || (!V && 54 == z.keyCode)) Lc(5);
-      else if ((V && "Digit7" == z.code) || (!V && 55 == z.keyCode)) Lc(6);
+      else if ((V && "Digit1" == z.code) || (!V && 49 == z.keyCode))
+        getUpgrade(0);
+      else if ((V && "Digit2" == z.code) || (!V && 50 == z.keyCode))
+        getUpgrade(1);
+      else if ((V && "Digit3" == z.code) || (!V && 51 == z.keyCode))
+        getUpgrade(2);
+      else if ((V && "Digit4" == z.code) || (!V && 52 == z.keyCode))
+        getUpgrade(3);
+      else if ((V && "Digit5" == z.code) || (!V && 53 == z.keyCode))
+        getUpgrade(4);
+      else if ((V && "Digit6" == z.code) || (!V && 54 == z.keyCode))
+        getUpgrade(5);
+      else if ((V && "Digit7" == z.code) || (!V && 55 == z.keyCode))
+        getUpgrade(6);
       else if (66 == z.keyCode) {
         (D = document.getElementById("xp-block")).style.opacity &&
         1 != D.style.opacity
@@ -6682,7 +6743,6 @@ function uc(z) {
         )
       )
         return;
-      n || z.preventDefault();
     }
   }
 }
@@ -6931,7 +6991,7 @@ function Ic(z, V, l) {
     fontFamily: "Arial",
     fontSize: 26,
     fontWeight: 700,
-    fill: PV ? 16777215 : Bl(Pl(HV), -0.7),
+    fill: PV ? 16777215 : Bl(generateColor(HV), -0.7),
     align: "center",
   });
   ((D.x = z),
@@ -7733,7 +7793,7 @@ function YP(z) {
                 ((D.width = kz),
                   (D.height = (D.width / D.texture.width) * D.texture.height),
                   D.anchor.set(0.5),
-                  (D.tint = Pl(z)),
+                  (D.tint = generateColor(z)),
                   (D.playerId = z),
                   p.addChild(D),
                   Vc.push(D));
@@ -9064,14 +9124,14 @@ function wL() {
     (iz = new PIXI.Sprite(F["wall-line"])).anchor.set(0.5),
     (iz.height = dV),
     (iz.alpha = 0.2),
-    (iz.tint = Pl(HV)),
+    (iz.tint = generateColor(HV)),
     (iz.visible = false),
     B.addChild(iz),
     (wz = new PIXI.Sprite(F.dot1)).anchor.set(0.5),
     (wz.width = 2 * Iz),
     (wz.height = 2 * Iz),
     (wz.alpha = 0.2),
-    (wz.tint = Pl(HV)),
+    (wz.tint = generateColor(HV)),
     a.addChild(wz),
     (Bz = [128, 8, 8, 8, 2048, 8, 8]),
     kc(),
@@ -9120,7 +9180,11 @@ function wL() {
         else if ("x" == z.key) XV[HV].visible = !XV[HV].visible;
         else if ("n" == z.key) {
           var D = window.prompt("Team ID? 1=grey, 2 = blue, etc up to 13", MV);
-          D && ((MV = D), (iz.tint = Ll(MV)), (wz.tint = Ll(MV)), (Nc = null));
+          D &&
+            ((MV = D),
+            (iz.tint = generateColorWithTeams(MV)),
+            (wz.tint = generateColorWithTeams(MV)),
+            (Nc = null));
         } else if ("b" == z.key)
           ((o = document.createElement("input")).setAttribute("type", "file"),
             o.setAttribute("accept", "image/*"),
@@ -9238,7 +9302,15 @@ function wL() {
         var z = "MAP_WIDTH " + Oz + "\nMAP_HEIGHT " + ez + "\n";
         tV &&
           (z +=
-            "KOTH " + jV.x1 + " " + jV.y1 + " " + jV.x2 + " " + jV.y2 + "\n");
+            "KOTH " +
+            kothCoordinates.x1 +
+            " " +
+            kothCoordinates.y1 +
+            " " +
+            kothCoordinates.x2 +
+            " " +
+            kothCoordinates.y2 +
+            "\n");
         for (var V = 0; V < yL.length; V++)
           yL[V] && (z += "t " + V + " " + yL[V].x + " " + yL[V].y + "\n");
         for (V = 0; V < bL.length; V++)
@@ -9285,49 +9357,67 @@ function wL() {
         var z = document.createElement("input");
         z.setAttribute("type", "file");
         z.setAttribute("accept", ".txt");
-        (z.addEventListener("change", () => {
+
+        z.addEventListener("change", () => {
           var V = new FileReader();
-          ((V.onload = () => {
+
+          V.onload = () => {
+            // Split file content by line
             var l = V.result.split(/\r?\n/);
-            (a.removeChildren(),
-              B.removeChildren(),
-              C.removeChildren(),
-              B.addChild(iz),
-              a.addChild(wz),
-              (RV = {}),
-              (yV = {}),
-              (bV = {}),
-              (Nc = null),
-              (wz.visible = true),
-              (iz.visible = false),
-              (yL = []),
-              (bL = []),
-              (RL = 1));
+
+            // Reset and prepare containers and variables
+            a.removeChildren();
+            B.removeChildren();
+            C.removeChildren();
+            B.addChild(iz);
+            a.addChild(wz);
+
+            RV = {};
+            yV = {};
+            bV = {};
+            Nc = null;
+            wz.visible = true;
+            iz.visible = false;
+            yL = [];
+            bL = [];
+            RL = 1;
+
+            // Parse each line
             for (var D = 0; D < l.length; D++) {
               var v = l[D].split(" ");
               switch (v[0]) {
                 case "MAP_WIDTH":
                   Oz = parseFloat(v[1]);
                   break;
+
                 case "MAP_HEIGHT":
-                  ((ez = parseFloat(v[1])),
-                    1 == iV
-                      ? ez > (Math.sqrt(3) * Oz) / 2
-                        ? (Oz = (ez / Math.sqrt(3)) * 2)
-                        : Oz > (ez / Math.sqrt(3)) * 2 &&
-                          (ez = (Math.sqrt(3) * Oz) / 2)
-                      : 2 == iV && (Oz >= ez ? (ez = Oz) : (Oz = ez)),
-                    jD());
+                  ez = parseFloat(v[1]);
+                  if (iV === 1) {
+                    if (ez > (Math.sqrt(3) * Oz) / 2) {
+                      Oz = (ez / Math.sqrt(3)) * 2;
+                    } else if (Oz > (ez / Math.sqrt(3)) * 2) {
+                      ez = (Math.sqrt(3) * Oz) / 2;
+                    }
+                  } else if (iV === 2) {
+                    if (Oz >= ez) {
+                      ez = Oz;
+                    } else {
+                      Oz = ez;
+                    }
+                  }
+                  jD();
                   break;
+
                 case "KOTH":
-                  ((jV = {
+                  kothCoordinates = {
                     x1: parseFloat(v[1]),
                     y1: parseFloat(v[2]),
                     x2: parseFloat(v[3]),
                     y2: parseFloat(v[4]),
-                  }),
-                    (tV = true));
+                  };
+                  tV = true;
                   break;
+
                 case "t":
                   XL(
                     parseInt(v[1]),
@@ -9336,6 +9426,7 @@ function wL() {
                     v.length >= 5 && parseInt(v[4]),
                   );
                   break;
+
                 case "s":
                   HL(
                     parseInt(v[1]),
@@ -9344,52 +9435,62 @@ function wL() {
                     v.length >= 5 ? parseInt(v[4]) : 0,
                   );
                   break;
-                case "d":
-                  ((c = new DataView(new ArrayBuffer(27))).setInt32(
-                    1,
-                    parseInt(v[1]),
-                  ),
-                    c.setInt32(5, v.length >= 5 ? parseInt(v[4]) : 1),
-                    c.setFloat32(9, parseFloat(v[2])),
-                    c.setFloat32(13, parseFloat(v[3])),
-                    c.setUint8(17, 1),
-                    c.setUint8(18, 1),
-                    c.setFloat32(19, 0),
-                    c.setInt32(23, 0),
-                    Pv(c),
-                    (RL = Math.max(RL, parseInt(v[1]) + 1)));
-                  break;
-                case "l": {
-                  var c,
-                    P = RV[parseInt(v[1])],
-                    L = RV[parseInt(v[2])];
-                  EL(P, L) ||
-                    ((c = new DataView(new ArrayBuffer(25))).setInt32(1, RL++),
-                    c.setInt32(5, P.owner),
-                    c.setInt32(9, P.dotId),
-                    c.setInt32(13, L.dotId),
-                    c.setInt32(17, 0),
-                    c.setInt32(21, 0),
-                    gv(c));
+
+                case "d": {
+                  // Create a DataView for dot info
+                  var c = new DataView(new ArrayBuffer(27));
+                  c.setInt32(1, parseInt(v[1]));
+                  c.setInt32(5, v.length >= 5 ? parseInt(v[4]) : 1);
+                  c.setFloat32(9, parseFloat(v[2]));
+                  c.setFloat32(13, parseFloat(v[3]));
+                  c.setUint8(17, 1);
+                  c.setUint8(18, 1);
+                  c.setFloat32(19, 0);
+                  c.setInt32(23, 0);
+                  Pv(c);
+                  RL = Math.max(RL, parseInt(v[1]) + 1);
                   break;
                 }
-                case "z":
-                  for (var W = [], g = 1; g < v.length; g++) {
+
+                case "l": {
+                  var P = RV[parseInt(v[1])];
+                  var L = RV[parseInt(v[2])];
+                  if (!EL(P, L)) {
+                    var c = new DataView(new ArrayBuffer(25));
+                    c.setInt32(1, RL++);
+                    c.setInt32(5, P.owner);
+                    c.setInt32(9, P.dotId);
+                    c.setInt32(13, L.dotId);
+                    c.setInt32(17, 0);
+                    c.setInt32(21, 0);
+                    gv(c);
+                  }
+                  break;
+                }
+
+                case "z": {
+                  var W = [];
+                  for (var g = 1; g < v.length; g++) {
                     var q = RV[parseInt(v[g])];
                     W.push(q);
                   }
                   iL(W);
+                  break;
+                }
               }
             }
-            (XV[HV].position.set(Oz / 2, ez / 2),
-              kc(),
-              xD("File loaded: " + z.files[0].name));
-          }),
-            V.readAsText(z.files[0]));
-        }),
-          setTimeout(() => {
-            z.click();
-          }, 200));
+
+            XV[HV].position.set(Oz / 2, ez / 2);
+            kc();
+            xD("File loaded: " + z.files[0].name);
+          };
+
+          V.readAsText(z.files[0]);
+        });
+
+        setTimeout(() => {
+          z.click();
+        }, 200);
       },
       mapDim: () => {
         var z = parseInt(prompt("Map Width?", Oz));
@@ -9413,27 +9514,41 @@ function wL() {
       kothBounds: () => {
         var z = prompt(
           "Upper-left X coordinate? (empty to remove KOTH bounds)",
-          jV ? jV.x1 : "",
+          kothCoordinates ? kothCoordinates.x1 : "",
         );
         if (z) {
-          var V = prompt("Upper-left Y coordinate?", jV ? jV.y1 : ""),
-            l = prompt("Lower-right X coordinate?", jV ? jV.x2 : ""),
-            D = prompt("Lower-right Y coordinate?", jV ? jV.y2 : "");
-          ((jV = {
+          var V = prompt(
+              "Upper-left Y coordinate?",
+              kothCoordinates ? kothCoordinates.y1 : "",
+            ),
+            l = prompt(
+              "Lower-right X coordinate?",
+              kothCoordinates ? kothCoordinates.x2 : "",
+            ),
+            D = prompt(
+              "Lower-right Y coordinate?",
+              kothCoordinates ? kothCoordinates.y2 : "",
+            );
+          ((kothCoordinates = {
             x1: parseFloat(z),
             y1: parseFloat(V),
             x2: parseFloat(l),
             y2: parseFloat(D),
           }),
             (tV = true));
-        } else ((jV = null), (tV = false));
+        } else ((kothCoordinates = null), (tV = false));
         for (var v in RV) {
           var c = RV[v],
             P = 15642415 == c.tint;
           if (
-            (tV && c.x >= jV.x1 && c.x <= jV.x2 && c.y >= jV.y1 && c.y <= jV.y2
+            (tV &&
+            c.x >= kothCoordinates.x1 &&
+            c.x <= kothCoordinates.x2 &&
+            c.y >= kothCoordinates.y1 &&
+            c.y <= kothCoordinates.y2
               ? ((c.texture = F["tower-kh"]), (c.tint = 15642415))
-              : ((c.texture = F.dot1), (c.tint = Ll(c.owner))),
+              : ((c.texture = F.dot1),
+                (c.tint = generateColorWithTeams(c.owner))),
             P ^ (15642415 == c.tint))
           )
             for (var L = 0; L < c.lines.length; L++) c.lines[L].tint = c.tint;
@@ -9632,7 +9747,7 @@ function AL() {
     (qV = true),
     (document.querySelector("#homepage .logo img").src = "img/logohw5.png"));
 }
-function OL() {
+function onLoad() {
   try {
     var D = localStorage.getItem("quality");
     D && al(D);
@@ -10051,8 +10166,8 @@ function OL() {
       }));
 }
 ("loading" !== document.readyState
-  ? OL()
-  : document.addEventListener("DOMContentLoaded", OL, false),
+  ? onLoad()
+  : document.addEventListener("DOMContentLoaded", onLoad, false),
   window.addEventListener("beforeunload", (z) => {
     if ((0 != e && !n && !xz) || mc || isMapEditor) {
       return ((z.returnValue = "Exit the game?"), "Exit the game?");
@@ -10132,7 +10247,7 @@ window.defly = (() => {
           : gc()
         : (document.getElementById("respawn").style.display = "none");
     },
-    upgrade: Lc,
+    upgrade: getUpgrade,
     selectSuperpower: (z) => {
       document.getElementById("choose-superpower").style.display = "none";
       var V = new DataView(new ArrayBuffer(2));

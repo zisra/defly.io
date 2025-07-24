@@ -1,11 +1,12 @@
 import type { Dot, Line, Zone as ZoneType } from "../constants/types";
+import { defaultGeometry } from "../mapFiles";
 import { dots, lines } from "./geometry";
 
 export interface Zone extends ZoneType {}
 
 // Store zones by ID
-export const zones: Map<number, Zone> = new Map();
-let nextZoneId = 1;
+export const zones: Zone[] = [...defaultGeometry.zones];
+let nextZoneId = defaultGeometry.zones.length + 1;
 
 export function getNextZoneId(): number {
   return nextZoneId++;
@@ -324,10 +325,11 @@ export function buildBulkZoneUpdate(
 export function removePlayerZones(playerId: number): number[] {
   const removedZoneIds: number[] = [];
 
-  for (const [id, zone] of zones) {
+  zones.forEach((zone, index) => {
     if (zone.owner === playerId) {
-      zones.delete(id);
-      removedZoneIds.push(id);
+      // Remove the zone from the original zones collection
+      zones.splice(index, 1); // Assuming zones is an array
+      removedZoneIds.push(zone.id);
 
       // Update line zone associations
       for (const lineInfo of zone.lines) {
@@ -341,7 +343,7 @@ export function removePlayerZones(playerId: number): number[] {
         }
       }
     }
-  }
+  });
 
   return removedZoneIds;
 }
@@ -413,7 +415,7 @@ export function createZoneFromLoop(newLine: Line, owner: number): Zone | null {
 
   // First, check if either endpoint already belongs to an existing zone.
   // (We assume that if a dot id appears in zone.dots, then that zone is connected.)
-  let existingZones = Array.from(zones.values()).filter(
+  const existingZones = zones.filter(
     (z) =>
       z.owner === owner &&
       (z.dots.includes(newLine.a) || z.dots.includes(newLine.b)),
@@ -672,7 +674,7 @@ export function createZoneFromLoop(newLine: Line, owner: number): Zone | null {
       boundingBox,
     };
 
-    zones.set(zoneId, newZone);
+    zones[zoneId] = newZone;
 
     // Update zone association for each line in the new cycle
     for (const lineInfo of zoneLines) {
@@ -688,10 +690,10 @@ export function createZoneFromLoop(newLine: Line, owner: number): Zone | null {
 
 // Function to send all zones to a player when they join
 export function sendAllZones(ws: any): void {
-  if (zones.size === 0) return;
+  if (zones.length === 0) return;
 
   // Convert to arrays for the packet builder
-  const allZones = Array.from(zones.values());
+  const allZones = zones;
 
   // Send a bulk update with all zones
   const buf = buildBulkZoneUpdate(allZones, [], []);

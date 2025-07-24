@@ -1,12 +1,13 @@
 import { MapShape, SuperpowerType } from "./types";
+import { mapFile } from "../mapFiles";
 
 export const PORT = 8000;
 export const TICK_RATE = 60;
 export const TICK_INTERVAL_MS = 1_000 / TICK_RATE;
 
-export const MAP_WIDTH = 180;
+export const MAP_WIDTH = mapFile.width;
+export const MAP_HEIGHT = mapFile.height;
 export const ALLOW_SUPERPOWER = true;
-export const MAP_HEIGHT = 180;
 export const SAFE_MARGIN_X = 0;
 export const SAFE_MARGIN_Y = 0;
 export const MAP_SHAPE: MapShape = MapShape.Square;
@@ -18,7 +19,7 @@ export const COLLISION_RADIUS = 0.6;
 export const MOVE_SPEED = 12;
 export const COLLISION_THRESHOLD = COLLISION_RADIUS;
 
-export const DOT_HP = 8;
+export const DOT_HP = 0;
 
 export const BULLET_SPEED = 10;
 export const BULLET_LIFETIME = 240; // ticks (4 seconds at 60 FPS)

@@ -6,17 +6,18 @@ import {
 } from "../constants/game";
 import type { Bullet, Dot, Line, PlayerPlus } from "../constants/types";
 import { Opcode } from "../constants/types";
+import { defaultGeometry } from "../mapFiles";
 import { buildBulletRemove } from "../network/packets";
 import { distPointToSegment } from "../utils/math";
 import { handleBulletCollision } from "./player";
 import { removePlayerZones } from "./zone";
 
-export const dots: Dot[] = [];
-export const lines: Line[] = [];
+export const dots: Dot[] = [...defaultGeometry.dots];
+export const lines: Line[] = [...defaultGeometry.lines];
 export const bullets: Bullet[] = [];
 
-let nextDotId = 1;
-let nextLineId = 1;
+let nextDotId = defaultGeometry.dots.length + 1;
+let nextLineId = defaultGeometry.lines.length + 1;
 let nextBulletId = 1;
 
 export function getNextDotId(): number {
@@ -56,7 +57,7 @@ export function buildDotCreate(dot: Dot): ArrayBuffer {
   o += 4;
   dv.setUint8(o++, DOT_HP / 2); // hp
   dv.setUint8(o++, DOT_HP); // maxHp
-  dv.setFloat32(o, 0);
+  dv.setFloat32(o, 1);
   o += 4; // shield
   dv.setInt32(o, dot.creationTick);
   o += 4;

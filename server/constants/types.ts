@@ -25,6 +25,7 @@ export enum Opcode {
   BulletRemove = 14,
   DotCreate = 49,
   LineCreate = 50,
+  KothCreate = 56,
   BuildTower = 16,
   DotRemove = 8,
   LineRemove = 20,
@@ -105,6 +106,15 @@ export interface Zone {
   lines: { lineId: number; isLeft: boolean }[];
   dots?: number[]; // For simplified zone representation
   boundingBox?: { minX: number; maxX: number; minY: number; maxY: number }; // For simplified zones
+}
+
+export interface MapFile {
+  width: number | null;
+  height: number | null;
+  koth: { x1: number; y1: number; x2: number; y2: number } | null;
+  dots: Array<{ id: number; x: number; y: number; owner: number }>;
+  lines: Array<{ from: number; to: number }>;
+  zones: Array<Array<number>>;
 }
 
 export interface Bullet {

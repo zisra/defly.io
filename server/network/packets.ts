@@ -24,6 +24,28 @@ import {
   updateBullets,
 } from "../game/geometry";
 import { parseString, writeString } from "../utils/strings";
+import { mapFile } from "../mapFiles";
+
+export function sendKoth(ws: WebSocket): void {
+  const koth = mapFile.koth;
+
+  if (
+    koth?.x1 !== undefined &&
+    koth?.x2 !== undefined &&
+    koth?.y1 !== undefined &&
+    koth?.y2 !== undefined
+  ) {
+    const buf = new ArrayBuffer(1 + 4 + 4 + 4 + 4);
+    const dv = new DataView(buf);
+    dv.setUint8(0, Opcode.KothCreate);
+    dv.setFloat32(1, koth.x1);
+    dv.setFloat32(5, koth.y1);
+    dv.setFloat32(9, koth.x2);
+    dv.setFloat32(13, koth.y2);
+
+    ws.send(buf);
+  }
+}
 
 export function sendAllDots(ws: WebSocket): void {
   if (dots.length === 0) return;
@@ -256,7 +278,7 @@ export function createGameInitPacket(
   x: number,
   y: number,
 ): ArrayBuffer {
-  const buf = new ArrayBuffer(90);
+  const buf = new ArrayBuffer(90); // increase size if you add more later
   const view = new DataView(buf);
   let off = 0;
 
@@ -293,6 +315,10 @@ export function createGameInitPacket(
   view.setInt32(off, 0);
   off += 4; // colour index
   view.setInt32(off, MAP_SHAPE);
+  off += 4;
+
+  // Set admin color
+  view.setUint8(off, 1);
 
   return buf;
 }
@@ -345,8 +371,6 @@ export function handleSuperpowerSelect(
 
   const dv = new DataView(buf);
   const superpowerType = dv.getUint8(1);
-
-  console.log(superpowerType);
 
   // Valid superpower type (0-5)
   if (superpowerType >= 0 && superpowerType <= 5) {

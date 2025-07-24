@@ -21,6 +21,7 @@ import {
   parseLoginPacket,
   sendAllDots,
   sendAllLines,
+  sendKoth,
   superpowerSelectionPacket,
 } from "./packets";
 import apiRoutes from "../api";
@@ -97,6 +98,8 @@ export function createServer(getServerTick: () => number): WebSocketServer {
               sendAllDots(ws);
               sendAllLines(ws);
               sendAllZones(ws);
+              sendKoth(ws);
+
               if (ALLOW_SUPERPOWER) {
                 ws.send(superpowerSelectionPacket());
               }
