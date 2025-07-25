@@ -30,6 +30,9 @@ importers:
         specifier: ^8.18.2
         version: 8.18.2
     devDependencies:
+      '@types/node':
+        specifier: ^24.1.0
+        version: 24.1.0
       '@types/pixi.js':
         specifier: 4.8.6
         version: 4.8.6
@@ -41,13 +44,13 @@ importers:
         version: 4.20.3
       vite:
         specifier: ^6.3.5
-        version: 6.3.5(@types/node@24.0.3)(terser@5.43.1)(tsx@4.20.3)
+        version: 6.3.5(@types/node@24.1.0)(terser@5.43.1)(tsx@4.20.3)
       vite-plugin-node-polyfills:
         specifier: ^0.23.0
-        version: 0.23.0(rollup@2.79.2)(vite@6.3.5(@types/node@24.0.3)(terser@5.43.1)(tsx@4.20.3))
+        version: 0.23.0(rollup@2.79.2)(vite@6.3.5(@types/node@24.1.0)(terser@5.43.1)(tsx@4.20.3))
       vite-plugin-pwa:
         specifier: ^1.0.0
-        version: 1.0.0(vite@6.3.5(@types/node@24.0.3)(terser@5.43.1)(tsx@4.20.3))(workbox-build@7.3.0)(workbox-window@7.3.0)
+        version: 1.0.0(vite@6.3.5(@types/node@24.1.0)(terser@5.43.1)(tsx@4.20.3))(workbox-build@7.3.0)(workbox-window@7.3.0)
 
 packages:
 
@@ -902,8 +905,8 @@ packages:
   '@types/estree@1.0.8':
     resolution: {integrity: sha512-dWHzHa2WqEXI/O1E9OjrocMTKJl2mSrEolh1Iomrv6U+JuNwaHXsXx9bLu5gG7BUWFIN0skIQJQ/L1rIex4X6w==}
 
-  '@types/node@24.0.3':
-    resolution: {integrity: sha512-R4I/kzCYAdRLzfiCabn9hxWfbuHS573x+r0dJMkkzThEa7pbrcDWK+9zu3e7aBOouf+rQAciqPFMnxwr0aWgKg==}
+  '@types/node@24.1.0':
+    resolution: {integrity: sha512-ut5FthK5moxFKH2T1CUOC6ctR67rQRvvHdFLCD2Ql6KXmMuCrjsSsRI9UsLCm9M18BMwClv4pn327UvB7eeO1w==}
 
   '@types/pixi.js@4.8.6':
     resolution: {integrity: sha512-70PcmzoHG723nMLx7OzMM7xoH8EnJfVVQmh1WQgXGaXdU9ygq3VlsXLRt/g6Z124abKDvmzg3hfRpA8CvBp2eA==}
@@ -3243,7 +3246,7 @@ snapshots:
 
   '@types/estree@1.0.8': {}
 
-  '@types/node@24.0.3':
+  '@types/node@24.1.0':
     dependencies:
       undici-types: 7.8.0
 
@@ -3255,7 +3258,7 @@ snapshots:
 
   '@types/ws@8.18.1':
     dependencies:
-      '@types/node': 24.0.3
+      '@types/node': 24.1.0
 
   abstract-logging@2.0.1: {}
 
@@ -4820,26 +4823,26 @@ snapshots:
       is-typed-array: 1.1.15
       which-typed-array: 1.1.19
 
-  vite-plugin-node-polyfills@0.23.0(rollup@2.79.2)(vite@6.3.5(@types/node@24.0.3)(terser@5.43.1)(tsx@4.20.3)):
+  vite-plugin-node-polyfills@0.23.0(rollup@2.79.2)(vite@6.3.5(@types/node@24.1.0)(terser@5.43.1)(tsx@4.20.3)):
     dependencies:
       '@rollup/plugin-inject': 5.0.5(rollup@2.79.2)
       node-stdlib-browser: 1.3.1
-      vite: 6.3.5(@types/node@24.0.3)(terser@5.43.1)(tsx@4.20.3)
+      vite: 6.3.5(@types/node@24.1.0)(terser@5.43.1)(tsx@4.20.3)
     transitivePeerDependencies:
       - rollup
 
-  vite-plugin-pwa@1.0.0(vite@6.3.5(@types/node@24.0.3)(terser@5.43.1)(tsx@4.20.3))(workbox-build@7.3.0)(workbox-window@7.3.0):
+  vite-plugin-pwa@1.0.0(vite@6.3.5(@types/node@24.1.0)(terser@5.43.1)(tsx@4.20.3))(workbox-build@7.3.0)(workbox-window@7.3.0):
     dependencies:
       debug: 4.4.1
       pretty-bytes: 6.1.1
       tinyglobby: 0.2.14
-      vite: 6.3.5(@types/node@24.0.3)(terser@5.43.1)(tsx@4.20.3)
+      vite: 6.3.5(@types/node@24.1.0)(terser@5.43.1)(tsx@4.20.3)
       workbox-build: 7.3.0
       workbox-window: 7.3.0
     transitivePeerDependencies:
       - supports-color
 
-  vite@6.3.5(@types/node@24.0.3)(terser@5.43.1)(tsx@4.20.3):
+  vite@6.3.5(@types/node@24.1.0)(terser@5.43.1)(tsx@4.20.3):
     dependencies:
       esbuild: 0.25.5
       fdir: 6.4.6(picomatch@4.0.2)
@@ -4848,7 +4851,7 @@ snapshots:
       rollup: 4.44.0
       tinyglobby: 0.2.14
     optionalDependencies:
-      '@types/node': 24.0.3
+      '@types/node': 24.1.0
       fsevents: 2.3.3
       terser: 5.43.1
       tsx: 4.20.3

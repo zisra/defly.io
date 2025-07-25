@@ -5,8 +5,8 @@ export const PORT = 8000;
 export const TICK_RATE = 60;
 export const TICK_INTERVAL_MS = 1_000 / TICK_RATE;
 
-export const MAP_WIDTH = mapFile.width;
-export const MAP_HEIGHT = mapFile.height;
+export const MAP_WIDTH = mapFile.width || 100;
+export const MAP_HEIGHT = mapFile.height || 100;
 export const ALLOW_SUPERPOWER = true;
 export const SAFE_MARGIN_X = 0;
 export const SAFE_MARGIN_Y = 0;

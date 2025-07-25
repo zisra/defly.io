@@ -141,6 +141,8 @@ export function stepPlayer(
     p.y = y;
 
     // Check collision with blocking lines (seg.owner === 1)
+    // Try to "slide" along blocking lines rather than stopping all movement
+    let blocked = false;
     for (const seg of lines) {
       if (seg.owner !== 1) continue; // Only check blocking lines
 
@@ -151,12 +153,60 @@ export function stepPlayer(
       const dist = distPointToSegment(p.x, p.y, d1.x, d1.y, d2.x, d2.y);
 
       if (dist <= COLLISION_RADIUS) {
-        // Collision detected with blocking line, revert position and stop movement
-        p.x = prevX;
-        p.y = prevY;
-        p.sx = p.sy = 0;
+        blocked = true;
         break;
       }
+    }
+
+    if (blocked) {
+      // Try moving only in X
+      let tryX = { x: p.x, y: prevY };
+      let xBlocked = false;
+      for (const seg of lines) {
+        if (seg.owner !== 1) continue;
+        const d1 = dots.find((d) => d.id === seg.a);
+        const d2 = dots.find((d) => d.id === seg.b);
+        if (!d1 || !d2) continue;
+        const dist = distPointToSegment(tryX.x, tryX.y, d1.x, d1.y, d2.x, d2.y);
+        if (dist <= COLLISION_RADIUS) {
+          xBlocked = true;
+          break;
+        }
+      }
+
+      // Try moving only in Y
+      let tryY = { x: prevX, y: p.y };
+      let yBlocked = false;
+      for (const seg of lines) {
+        if (seg.owner !== 1) continue;
+        const d1 = dots.find((d) => d.id === seg.a);
+        const d2 = dots.find((d) => d.id === seg.b);
+        if (!d1 || !d2) continue;
+        const dist = distPointToSegment(tryY.x, tryY.y, d1.x, d1.y, d2.x, d2.y);
+        if (dist <= COLLISION_RADIUS) {
+          yBlocked = true;
+          break;
+        }
+      }
+
+      if (!xBlocked && yBlocked) {
+        // Only X is allowed
+        p.x = tryX.x;
+        p.y = tryX.y;
+      } else if (xBlocked && !yBlocked) {
+        // Only Y is allowed
+        p.x = tryY.x;
+        p.y = tryY.y;
+      } else if (!xBlocked && !yBlocked) {
+        // Both are allowed (shouldn't happen if original move was blocked, but fallback)
+        p.x = tryX.x;
+        p.y = tryY.y;
+      } else {
+        // Both blocked, revert to previous position
+        p.x = prevX;
+        p.y = prevY;
+      }
+      // Optionally, you could zero out the blocked direction's speed, but keep the other
     }
   }
 
@@ -189,11 +239,7 @@ export function stepPlayer(
   if (p.dead) return; // no collision check while dead
 
   for (const seg of lines) {
-    if (seg.owner === p.playerId) continue; // ignore own walls
-    if (seg.owner === 1) {
-      // Already handled above - these are blocking lines that stop movement
-      continue;
-    }
+    if (seg.owner === p.playerId || seg.owner === 1) continue; // ignore own walls
 
     const d1 = dots.find((d) => d.id === seg.a);
     const d2 = dots.find((d) => d.id === seg.b);
@@ -226,12 +272,12 @@ export function respawnPlayer(
   p.superpowerActive = false;
   p.superpowerCooldown = 0;
 
-  /* tell THAT client all world-constants again (same packet used at login) */
+  /* same packet used at login */
   ws.send(createGameInitFn(p.playerId, s.x, s.y));
+  sendKoth(ws);
   sendAllDotsFn(ws);
   sendAllLinesFn(ws);
   sendAllZones(ws);
-  sendKoth(ws);
 }
 
 export function handleBulletCollision(

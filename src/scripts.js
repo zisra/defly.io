@@ -1,8 +1,6 @@
 // Flickering chat in 1v1 mode
 // Make modals dark in dark mode
-// Some players larger
 // More space for text
-// Minimap hidden
 
 import anime from "animejs";
 import "import-jquery";
@@ -377,7 +375,7 @@ function _z() {
     (10 == z.getMonth() && 1 == z.getDate())
   );
 }
-var iz,
+var playerLine,
   wz,
   Gz,
   kz,
@@ -387,7 +385,7 @@ var iz,
   ez,
   Nz,
   zV,
-  VV,
+  lengthOfLine,
   lV,
   DV,
   vV = false,
@@ -1365,8 +1363,6 @@ function Ol(z) {
   var view = new DataView(z.data);
   opcode = view.getUint8(0);
 
-  console.log(opcode);
-
   switch (opcode) {
     case 1:
       (console.error("received map unavailable"),
@@ -1420,7 +1416,7 @@ function Ol(z) {
         Wz = [];
         Dz = [];
         rD = [];
-        Nc = null;
+        ownPlayer = null;
         oz = -1;
         Fz = false;
         Kz = 0;
@@ -1441,7 +1437,7 @@ function Ol(z) {
         TV = z.getFloat32(41);
         $V = z.getFloat32(45);
         z.getFloat32(49);
-        VV = z.getFloat32(53);
+        lengthOfLine = z.getFloat32(53);
         Nz = z.getFloat32(57);
         zV = z.getFloat32(61);
         var l = z.getFloat32(65);
@@ -1508,12 +1504,12 @@ function Ol(z) {
         for (var R in x) delete cl[R];
         ((XV[HV].x = l),
           (XV[HV].y = D),
-          (iz = new PIXI.Sprite(F["wall-line"])).anchor.set(0.5),
-          (iz.height = dV),
-          (iz.alpha = 0.2),
-          (iz.tint = generateColor(HV)),
-          (iz.visible = false),
-          B.addChild(iz),
+          (playerLine = new PIXI.Sprite(F["wall-line"])).anchor.set(0.5),
+          (playerLine.height = dV),
+          (playerLine.alpha = 0.2),
+          (playerLine.tint = generateColor(HV)),
+          (playerLine.visible = false),
+          B.addChild(playerLine),
           (wz = new PIXI.Sprite(F.dot1)).anchor.set(0.5),
           (wz.width = 2 * Iz),
           (wz.height = 2 * Iz),
@@ -1676,7 +1672,7 @@ function Ol(z) {
         (CD(),
           (oD = new Date().getTime()),
           mc &&
-            ((XV[HV].visible = iz.visible = wz.visible = false),
+            ((XV[HV].visible = playerLine.visible = wz.visible = false),
             (n = XV[HV].position),
             clearTimeout(Sv)));
         BV ||
@@ -1989,10 +1985,10 @@ function Ol(z) {
     case 12:
       !((z) => {
         var V = z.getInt32(1);
-        if (0 == V) ((Nc = null), (iz.visible = false));
+        if (0 == V) ((ownPlayer = null), (playerLine.visible = false));
         else {
           var l = RV[V];
-          Nc = l;
+          ownPlayer = l;
         }
       })(view);
       break;
@@ -2429,7 +2425,8 @@ function Ol(z) {
         2 == hz &&
           (delete cl[V],
           V == HV &&
-            ((iz.tint = generateColor(HV)), (wz.tint = generateColor(HV))),
+            ((playerLine.tint = generateColor(HV)),
+            (wz.tint = generateColor(HV))),
           XV[V] && zc(V));
         c > 0 && V == HV && V > 0 && XV[HV] && zc(V);
       })(view);
@@ -2982,7 +2979,7 @@ function Ol(z) {
                 ((n = null),
                 (Kz = 0),
                 XV[HV] && (XV[HV].visible = true),
-                (Nc = null),
+                (ownPlayer = null),
                 (document.getElementById("respawn-gm2").style.display = "none"),
                 (document.getElementById("bs-kills").innerHTML = Rz),
                 (document.getElementById("bs-deaths").innerHTML = yz),
@@ -4070,9 +4067,8 @@ function htmlSkinPreview(z, size, showName) {
   nameWrapper.style.display = "flex";
   nameWrapper.style.alignItems = "center";
   nameWrapper.style.justifyContent = "center";
-  nameWrapper.style.marginTop = "140px"; // More spacing below preview
-  nameWrapper.style.gap = "10px"; // More spacing between name and badge
-  nameWrapper.style.width = `${size}px`;
+  nameWrapper.style.marginTop = "140px";
+  nameWrapper.style.gap = "10px";
   nameWrapper.style.fontFamily = "Arial";
 
   // Create editable name field
@@ -4087,6 +4083,7 @@ function htmlSkinPreview(z, size, showName) {
   nameInput.maxLength = 12;
   nameInput.placeHolder = "Player";
   nameInput.id = "username";
+  nameInput.style.width = "120px";
   nameInput.style.marginLeft = "auto";
   nameInput.style.marginRight = "auto";
 
@@ -5719,7 +5716,7 @@ function xv(z) {
         console.log(z);
       }
     switch (
-      ((iz.visible = false),
+      ((playerLine.visible = false),
       (wz.visible = false),
       (n = XV[HV] ? XV[HV].position : { x: Oz / 2, y: ez / 2 }),
       (f = lz),
@@ -5829,9 +5826,9 @@ function xv(z) {
               (uz = Date.now()))),
           (Qv = false));
       }, 1500),
-      (iz.visible = false),
+      (playerLine.visible = false),
       (wz.visible = false),
-      (Nc = null),
+      (ownPlayer = null),
       "undefined" != typeof aiptag &&
         aiptag.cmd.display.push &&
         !_P &&
@@ -6144,16 +6141,16 @@ function Pc() {
             (z.y = snapToGrid(z.y)),
             l.position.dst(z) < Iz)
           ) {
-            if (Nc && Nc != l)
-              if (!EL(l, Nc))
+            if (ownPlayer && ownPlayer != l)
+              if (!EL(l, ownPlayer))
                 ((D = new DataView(new ArrayBuffer(25))).setInt32(1, RL++),
                   D.setInt32(5, l.owner),
-                  D.setInt32(9, Nc.dotId),
+                  D.setInt32(9, ownPlayer.dotId),
                   D.setInt32(13, l.dotId),
                   D.setInt32(17, 0),
                   D.setInt32(21, 0),
                   gv(D));
-            return ((Nc = l), void (iz.visible = true));
+            return ((ownPlayer = l), void (playerLine.visible = true));
           }
       }
       var D = new DataView(new ArrayBuffer(27)),
@@ -6168,16 +6165,16 @@ function Pc() {
         D.setFloat32(19, 0),
         D.setInt32(23, 0),
         Pv(D),
-        null != Nc)
+        null != ownPlayer)
       )
         ((D = new DataView(new ArrayBuffer(25))).setInt32(1, RL++),
           D.setInt32(5, MV),
-          D.setInt32(9, Nc.dotId),
+          D.setInt32(9, ownPlayer.dotId),
           D.setInt32(13, v),
           D.setInt32(17, 0),
           D.setInt32(21, 0),
           gv(D));
-      ((Nc = RV[v]), (iz.visible = true), (sc = false));
+      ((ownPlayer = RV[v]), (playerLine.visible = true), (sc = false));
     } else {
       ((D = new DataView(new ArrayBuffer(1))).setUint8(0, 16),
         q.send(D.buffer),
@@ -6606,7 +6603,7 @@ function rc(z) {
     case "SHOOT":
       K.shooting = true;
       tc();
-      iz.visible = false;
+      playerLine.visible = false;
       break;
     case "BUILD":
       if (!Hc && !K.shooting) {
@@ -6648,8 +6645,13 @@ function Mc(z) {
       bc = false;
       break;
     case "SHOOT":
-      if (((K.shooting = false), tc(), (iz.visible = !!Nc), isMapEditor))
-        for (var V in ((Nc = null), (iz.visible = false), RV)) {
+      if (
+        ((K.shooting = false),
+        tc(),
+        (playerLine.visible = !!ownPlayer),
+        isMapEditor)
+      )
+        for (var V in ((ownPlayer = null), (playerLine.visible = false), RV)) {
           var l = RV[V],
             D = getLocationWithBuildDistance();
           if (
@@ -7019,7 +7021,7 @@ function ec(z) {
   for (; z > 2 * Math.PI; ) z -= 2 * Math.PI;
   return z;
 }
-var Nc = null;
+var ownPlayer = null;
 function zP(z, V, l) {
   this.gridSize = l;
   var D = Math.ceil((z + 1) / l),
@@ -7683,11 +7685,11 @@ function YP(z) {
       ((t.position.x = Math.round(t.position.x / Y) * Y - o + (Y / 2) * 0),
         (t.position.y = Math.round(t.position.y / Y) * Y - Z + (Y / 2) * 0));
     }
-    var $ = getLocationWithBuildDistance(L);
-    if (iz && Nc) {
-      ((v = Nc),
-        (c = $),
-        ((D = iz).rotation = Math.atan2(
+    var location = getLocationWithBuildDistance(L);
+    if (playerLine && ownPlayer) {
+      ((v = ownPlayer),
+        (c = location),
+        ((D = playerLine).rotation = Math.atan2(
           snapToGrid(c.y) - v.y,
           snapToGrid(c.x) - v.x,
         )),
@@ -7708,12 +7710,14 @@ function YP(z) {
             (v.x - snapToGrid(c.x)) ** 2 + (v.y - snapToGrid(c.y)) ** 2,
           ) -
           0.9 * (v.size + wz.width / 2)));
-      var Q = Nc.position.dst($);
-      ((iz.visible = !n && !K.shooting && Q < VV),
-        (iz.height = Q > 0.8 * VV ? ((1 - Q / VV) / 0.2) * dV : dV));
+      var Q = ownPlayer.position.dst(location);
+      ((playerLine.visible = !n && !K.shooting && Q < lengthOfLine),
+        (playerLine.height =
+          Q > 0.8 * lengthOfLine ? ((1 - Q / lengthOfLine) / 0.2) * dV : dV));
     }
     ((wz.visible = !n && !K.shooting),
-      wz.visible && wz.position.set(snapToGrid($.x), snapToGrid($.y)));
+      wz.visible &&
+        wz.position.set(snapToGrid(location.x), snapToGrid(location.y)));
   }
   if (CP) {
     for (var d in XV) {
@@ -9095,7 +9099,7 @@ function wL() {
     (TV = 96),
     ($V = 48),
     2 * (kz *= GV),
-    (VV = 1e3),
+    (lengthOfLine = 1000),
     (Nz = 70),
     (zV = 40),
     (MV = 1),
@@ -9121,12 +9125,12 @@ function wL() {
     gD(HV),
     (XV[HV].visible = false),
     XV[HV].position.set(Oz / 2, ez / 2),
-    (iz = new PIXI.Sprite(F["wall-line"])).anchor.set(0.5),
-    (iz.height = dV),
-    (iz.alpha = 0.2),
-    (iz.tint = generateColor(HV)),
-    (iz.visible = false),
-    B.addChild(iz),
+    (playerLine = new PIXI.Sprite(F["wall-line"])).anchor.set(0.5),
+    (playerLine.height = dV),
+    (playerLine.alpha = 0.2),
+    (playerLine.tint = generateColor(HV)),
+    (playerLine.visible = false),
+    B.addChild(playerLine),
     (wz = new PIXI.Sprite(F.dot1)).anchor.set(0.5),
     (wz.width = 2 * Iz),
     (wz.height = 2 * Iz),
@@ -9182,9 +9186,9 @@ function wL() {
           var D = window.prompt("Team ID? 1=grey, 2 = blue, etc up to 13", MV);
           D &&
             ((MV = D),
-            (iz.tint = generateColorWithTeams(MV)),
+            (playerLine.tint = generateColorWithTeams(MV)),
             (wz.tint = generateColorWithTeams(MV)),
-            (Nc = null));
+            (ownPlayer = null));
         } else if ("b" == z.key)
           ((o = document.createElement("input")).setAttribute("type", "file"),
             o.setAttribute("accept", "image/*"),
@@ -9369,15 +9373,15 @@ function wL() {
             a.removeChildren();
             B.removeChildren();
             C.removeChildren();
-            B.addChild(iz);
+            B.addChild(playerLine);
             a.addChild(wz);
 
             RV = {};
             yV = {};
             bV = {};
-            Nc = null;
+            ownPlayer = null;
             wz.visible = true;
-            iz.visible = false;
+            playerLine.visible = false;
             yL = [];
             bL = [];
             RL = 1;
@@ -10030,12 +10034,24 @@ function onLoad() {
             ((F.dot1 = PIXI.loader.resources["tower-winter"].texture),
             (F.debris = PIXI.loader.resources["debris-winter"].texture)),
           "?skin-editor" == window.location.search && skinEditorPreview(),
-          PIXI.loader.load((_z, V) => {
+          PIXI.loader.load((_z) => {
             D = [];
-            for (var v in addSkins.images)
+            const addSkinsWithoutPreloaded = {
+              images: addSkins.images,
+              specs: Object.keys(addSkins.specs)
+                .filter((key) => parseInt(key) >= 26)
+                .reduce((obj, key) => {
+                  obj[key] = addSkins.specs[key];
+                  return obj;
+                }, {}),
+            };
+
+            for (var v in addSkinsWithoutPreloaded.images) {
               F[v] = PIXI.Texture.fromImage(addSkins.images[v]);
-            for (var c in addSkins.specs) {
-              ((DD[parseInt(c)] = addSkins.specs[c]), D.push(parseInt(c)));
+            }
+            for (var c in addSkinsWithoutPreloaded.specs) {
+              DD[parseInt(c)] = addSkins.specs[c];
+              D.push(parseInt(c));
             }
             setTimeout(() => {
               for (var z in (showSkins(true), cachedSkins))

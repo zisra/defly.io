@@ -16,13 +16,7 @@ import {
   type Player,
   type PlayerPlus,
 } from "../constants/types";
-import {
-  bullets,
-  dots,
-  lines,
-  spawnBullet,
-  updateBullets,
-} from "../game/geometry";
+import { dots, lines, spawnBullet, updateBullets } from "../game/geometry";
 import { parseString, writeString } from "../utils/strings";
 import { mapFile } from "../mapFiles";
 
@@ -278,47 +272,74 @@ export function createGameInitPacket(
   x: number,
   y: number,
 ): ArrayBuffer {
-  const buf = new ArrayBuffer(90); // increase size if you add more later
+  const buf = new ArrayBuffer(90); // Adjust if you add more fields
   const view = new DataView(buf);
-  let off = 0;
 
-  view.setUint8(off++, Opcode.InitOK);
-  view.setInt32(off, id);
-  off += 4;
-  view.setInt32(off, 1);
-  off += 4; // team / unused
+  // Byte 0: Opcode
+  view.setUint8(0, Opcode.InitOK);
 
-  const ZOOM = 30;
-  const worldFloats = [
-    MAP_WIDTH, // 800
-    MAP_HEIGHT, // 800
-    PLAYER_SIZE, // 3.14
-    COLLISION_RADIUS,
-    0.3,
-    0.3,
-    0.67,
-    0.6,
-    7,
-    96,
-    48,
-    ZOOM,
-    70,
-    40,
-    x,
-    y,
-  ];
-  for (const f of worldFloats) {
-    view.setFloat32(off, f);
-    off += 4;
-  }
+  // Bytes 1–4: Player ID
+  view.setInt32(1, id);
 
-  view.setInt32(off, 0);
-  off += 4; // colour index
-  view.setInt32(off, MAP_SHAPE);
-  off += 4;
+  // Bytes 5–8: Team (unused, set to 1)
+  view.setInt32(5, 1);
 
-  // Set admin color
-  view.setUint8(off, 1);
+  // Bytes 9–12: MAP_WIDTH
+  view.setFloat32(9, MAP_WIDTH);
+
+  // Bytes 13–16: MAP_HEIGHT
+  view.setFloat32(13, MAP_HEIGHT);
+
+  // Bytes 17–20: PLAYER_SIZE
+  view.setFloat32(17, PLAYER_SIZE); // e.g. 3.14
+
+  // Bytes 21–24: COLLISION_RADIUS
+  view.setFloat32(21, COLLISION_RADIUS);
+
+  // Bytes 25–28: Unused float #1
+  view.setFloat32(25, 0.3);
+
+  // Bytes 29–32: Unused float #2
+  view.setFloat32(29, 0.3);
+
+  // Bytes 33–36: Unused float #3
+  view.setFloat32(33, 0.6);
+
+  // Bytes 37–40: Unused float #4
+  view.setFloat32(37, 7);
+
+  // Bytes 41–44: Unused float #5
+  view.setFloat32(41, 70);
+
+  // Bytes 45–48: Unused float #6
+  view.setFloat32(45, 96);
+
+  // Bytes 49–52: Unused float #7
+  view.setFloat32(49, 48);
+
+  // Bytes 53–56: Length of line
+  view.setFloat32(53, 30);
+
+  // Bytes 57–60: Unused float #8
+  view.setFloat32(57, 120);
+
+  // Bytes 61–64: Unused float #9
+  view.setFloat32(61, 40);
+
+  // Bytes 65–68: Player X position
+  view.setFloat32(65, x);
+
+  // Bytes 69–72: Player Y position
+  view.setFloat32(69, y);
+
+  // Bytes 73–76: Color index
+  view.setInt32(73, 0);
+
+  // Bytes 77–80: MAP_SHAPE
+  view.setInt32(77, MAP_SHAPE);
+
+  // Byte 81: Admin flag
+  view.setUint8(81, 1);
 
   return buf;
 }

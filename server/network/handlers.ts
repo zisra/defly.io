@@ -6,6 +6,7 @@ import {
   buildLineCreate,
   dots,
   getNextDotId,
+  getNextDotId,
   getNextLineId,
   haveLine,
   lines,
@@ -83,8 +84,10 @@ export function handleBuildTowerPacket(
   for (const d of dots) if (Math.hypot(d.x - x, d.y - y) < DOT_MIN_DIST) return;
 
   /* 4 – create a brand-new tower                                   */
+  const nextDotId = getNextDotId();
+  console.log(dots.length);
   const dot: Dot = {
-    id: getNextDotId(),
+    id: nextDotId,
     owner: p.playerId,
     x,
     y,

@@ -95,10 +95,10 @@ export function createServer(getServerTick: () => number): WebSocketServer {
 
               /* c) normal game-init packet */
               ws.send(createGameInitPacket(id, pos.x, pos.y));
+              sendKoth(ws);
               sendAllDots(ws);
               sendAllLines(ws);
               sendAllZones(ws);
-              sendKoth(ws);
 
               if (ALLOW_SUPERPOWER) {
                 ws.send(superpowerSelectionPacket());
