@@ -1,12 +1,48 @@
-import type { Dot, Line, Zone as ZoneType } from "../constants/types";
-import { defaultGeometry } from "../mapFiles";
+import { MAP_HEIGHT, MAP_WIDTH } from "../constants/game";
+import type { Zone as ZoneType, Line, Dot } from "../constants/types";
+import { mapFile } from "../mapFiles";
 import { dots, lines } from "./geometry";
 
 export interface Zone extends ZoneType {}
 
 // Store zones by ID
-export const zones: Zone[] = [...defaultGeometry.zones];
-let nextZoneId = defaultGeometry.zones.length + 1;
+export const zones: Zone[] = [...mapFile.zones];
+let nextZoneId = mapFile.zones.length + 1;
+
+export function generateTerritorySpans(
+  polygon: { x: number; y: number }[],
+): { y: number; x1: number; x2: number }[] {
+  if (polygon.length < 3) return [];
+  // determine y‐bounds in integer pixel rows
+  const ys = polygon.map((v) => v.y);
+  const yMin = Math.max(0, Math.floor(Math.min(...ys)));
+  const yMax = Math.min(MAP_HEIGHT - 1, Math.ceil(Math.max(...ys)));
+  const spans: { y: number; x1: number; x2: number }[] = [];
+
+  for (let y = yMin; y <= yMax; y++) {
+    const inter: number[] = [];
+    // scan each edge of polygon
+    for (let i = 0; i < polygon.length; i++) {
+      const a = polygon[i];
+      const b = polygon[(i + 1) % polygon.length];
+      // check if scanline y intersects edge [a,b]
+      if ((a.y <= y && b.y > y) || (b.y <= y && a.y > y)) {
+        // linear interpolate x at this y
+        const t = (y - a.y) / (b.y - a.y);
+        inter.push(a.x + (b.x - a.x) * t);
+      }
+    }
+    if (inter.length < 2) continue;
+    // sort intersections and pair them up
+    inter.sort((u, v) => u - v);
+    for (let i = 0; i + 1 < inter.length; i += 2) {
+      const x1 = Math.max(0, Math.floor(inter[i]));
+      const x2 = Math.min(MAP_WIDTH - 1, Math.ceil(inter[i + 1]));
+      if (x1 <= x2) spans.push({ y, x1, x2 });
+    }
+  }
+  return spans;
+}
 
 export function getNextZoneId(): number {
   return nextZoneId++;
@@ -200,7 +236,8 @@ export function buildBulkZoneUpdate(
   // Regular zones
   for (const zone of regularZones) {
     size += 4 + 4 + 4 + 2; // zoneId + ownerId + areaScore + lineCount
-    size += zone.lines.length * 5; // lineId (4) + left/right flag (1) for each line
+
+    if (zone?.lines) size += zone.lines.length * 5; // lineId (4) + left/right flag (1) for each line
   }
 
   size += 2; // newZones count
@@ -237,6 +274,8 @@ export function buildBulkZoneUpdate(
 
   // Write regular zones
   for (const zone of regularZones) {
+    console.log(regularZones);
+    if (!zone) continue;
     dv.setInt32(offset, zone.id);
     offset += 4;
     dv.setInt32(offset, zone.owner);
@@ -418,6 +457,7 @@ export function createZoneFromLoop(newLine: Line, owner: number): Zone | null {
   const existingZones = zones.filter(
     (z) =>
       z.owner === owner &&
+      z.dots &&
       (z.dots.includes(newLine.a) || z.dots.includes(newLine.b)),
   );
 

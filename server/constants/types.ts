@@ -17,6 +17,8 @@ export enum Opcode {
   Login = 1,
   Input = 2,
   Tick = 4,
+  TerritoryUpdate = 31,
+  TerritoryUpdateStatic = 37, // Static territory update (no flash)
   SuperpowerSelect = 6,
   SuperpowerUse = 7,
   Ping = 99,
@@ -53,7 +55,6 @@ export interface Player {
   badge: number;
   gamesPlayed: number;
   score: number;
-  badge: number;
 
   /* input state */
   shooting: boolean;
@@ -112,9 +113,9 @@ export interface MapFile {
   width: number | null;
   height: number | null;
   koth: { x1: number; y1: number; x2: number; y2: number } | null;
-  dots: Array<{ id: number; x: number; y: number; owner: number }>;
-  lines: Array<{ from: number; to: number }>;
-  zones: Array<Array<number>>;
+  dots: Dot[];
+  lines: Line[];
+  zones: Zone[];
 }
 
 export interface Bullet {

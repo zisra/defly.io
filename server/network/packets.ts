@@ -267,6 +267,51 @@ export function buildSuperpowerUpdate(
   o += 4;
   return buf;
 }
+
+/**
+ * Opcode 31: send a series of (y,x1,x2) spans.
+ * teamId=0 → client will blink; otherwise solid color.
+ */
+export function buildTerritoryUpdatePacket(
+  teamId: number,
+  segments: { y: number; x1: number; x2: number }[],
+): ArrayBuffer {
+  const buf = new ArrayBuffer(1 + 4 + segments.length * 3);
+  const dv = new DataView(buf);
+  let o = 0;
+  dv.setUint8(o++, Opcode.TerritoryUpdate);
+  dv.setInt32(o, teamId);
+  o += 4;
+  for (const seg of segments) {
+    dv.setUint8(o++, seg.y);
+    dv.setUint8(o++, seg.x1);
+    dv.setUint8(o++, seg.x2);
+  }
+  return buf;
+}
+
+/**
+ * Opcode 37: send a series of (y,x1,x2) spans for static territory updates.
+ * This is used for territory updates that should not flash.
+ */
+export function buildStaticTerritoryUpdatePacket(
+  teamId: number,
+  segments: { y: number; x1: number; x2: number }[],
+): ArrayBuffer {
+  const buf = new ArrayBuffer(1 + 4 + segments.length * 3);
+  const dv = new DataView(buf);
+  let o = 0;
+  dv.setUint8(o++, Opcode.TerritoryUpdateStatic);
+  dv.setInt32(o, teamId);
+  o += 4;
+  for (const seg of segments) {
+    dv.setUint8(o++, seg.y);
+    dv.setUint8(o++, seg.x1);
+    dv.setUint8(o++, seg.x2);
+  }
+  return buf;
+}
+
 export function createGameInitPacket(
   id: number,
   x: number,

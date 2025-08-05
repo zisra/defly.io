@@ -6,18 +6,19 @@ import {
 } from "../constants/game";
 import type { Bullet, Dot, Line, PlayerPlus } from "../constants/types";
 import { Opcode } from "../constants/types";
-import { defaultGeometry } from "../mapFiles";
+import { mapFile } from "../mapFiles";
 import { buildBulletRemove } from "../network/packets";
 import { distPointToSegment } from "../utils/math";
 import { handleBulletCollision } from "./player";
-import { removePlayerZones } from "./zone";
+import { removePlayerZones, zones, buildPolygonFromLines, generateTerritorySpans, buildZoneRemovePacket } from "./zone";
+import { buildTerritoryUpdatePacket, buildStaticTerritoryUpdatePacket } from "../network/packets";
 
-export const dots: Dot[] = [...defaultGeometry.dots];
-export const lines: Line[] = [...defaultGeometry.lines];
+export const dots: Dot[] = [...mapFile.dots];
+export const lines: Line[] = [...mapFile.lines];
 export const bullets: Bullet[] = [];
 
-let nextDotId = defaultGeometry.dots.length + 1;
-let nextLineId = defaultGeometry.lines.length + 1;
+let nextDotId = mapFile.dots.length + 1;
+let nextLineId = mapFile.lines.length + 1;
 let nextBulletId = 1;
 
 export function getNextDotId(): number {
@@ -130,7 +131,19 @@ export function updateBullets(
       }
     }
 
-    // Check deflection from enemy lines
+    // Check collision with dots (skip bullet's owner's dots)
+    for (const dot of dots) {
+      if (dot.owner === bullet.owner) continue; // Skip own dots
+      const dist = Math.hypot(dot.x - bullet.x, dot.y - bullet.y);
+      if (dist < BULLET_RADIUS) {
+        // Destroy the dot and its connected lines/zones
+        destroyDotAndConnections(dot.id, bullet.owner, clients, broadcastFn);
+        toRemove.push(bullet.id);
+        break;
+      }
+    }
+
+    // Check deflection from enemy lines (no territory breaking)
     for (const line of lines) {
       if (line.owner === bullet.owner) continue;
       const d1 = dots.find((d) => d.id === line.a);
@@ -148,6 +161,8 @@ export function updateBullets(
         // Deflect bullets
         bullet.sx = -bullet.sx * 0.25;
         bullet.sy = -bullet.sy * 0.25;
+        toRemove.push(bullet.id);
+        break;
       }
     }
 
@@ -216,4 +231,87 @@ export function spawnBullet(
     lastY: y,
   };
   return bullet;
+}
+
+// Function to destroy a dot and its connected lines/zones
+export function destroyDotAndConnections(
+  dotId: number,
+  destroyingPlayerId: number,
+  clients: Map<WebSocket, PlayerPlus>,
+  broadcastFn: (buf: ArrayBuffer) => void,
+): void {
+  const dot = dots.find((d) => d.id === dotId);
+  if (!dot) return;
+
+  // Find all lines connected to this dot
+  const connectedLines = lines.filter((l) => l.a === dotId || l.b === dotId);
+  const connectedLineIds = connectedLines.map((l) => l.id);
+
+  // Find all zones that contain any of these lines
+  const affectedZones: number[] = [];
+  for (const line of connectedLines) {
+    if (line.leftZoneId > 0) {
+      affectedZones.push(line.leftZoneId);
+    }
+    if (line.rightZoneId > 0) {
+      affectedZones.push(line.rightZoneId);
+    }
+  }
+
+  // Remove the dot
+  const dotIndex = dots.findIndex((d) => d.id === dotId);
+  if (dotIndex !== -1) {
+    dots.splice(dotIndex, 1);
+  }
+
+  // Remove connected lines
+  for (const lineId of connectedLineIds) {
+    const lineIndex = lines.findIndex((l) => l.id === lineId);
+    if (lineIndex !== -1) {
+      lines.splice(lineIndex, 1);
+    }
+  }
+
+  // Remove affected zones and send territory updates
+  for (const zoneId of affectedZones) {
+    const zoneIndex = zones.findIndex((z) => z.id === zoneId);
+    if (zoneIndex !== -1) {
+      const zone = zones[zoneIndex];
+      
+      // Rasterize the territory that was broken
+      const polygon = buildPolygonFromLines(zone.lines.map((l) => l.lineId));
+      const spans = generateTerritorySpans(polygon);
+
+      // Find the destroying player's WebSocket
+      const destroyingPlayerWs = Array.from(clients.keys()).find(
+        (ws) => clients.get(ws)?.playerId === destroyingPlayerId
+      );
+
+      if (destroyingPlayerWs) {
+        // Send opcode 31 (flashing) to the destroying player only
+        destroyingPlayerWs.send(buildTerritoryUpdatePacket(0, spans));
+
+        // Send opcode 37 (static) to all other players to remove the territory
+        for (const [clientWs, clientPlayer] of clients.entries()) {
+          if (clientWs !== destroyingPlayerWs) {
+            clientWs.send(buildStaticTerritoryUpdatePacket(0, spans));
+          }
+        }
+      }
+
+      // Remove the zone
+      zones.splice(zoneIndex, 1);
+    }
+  }
+
+  // Broadcast dot and line removal
+  broadcastFn(buildDotRemovePacket([dotId]));
+  if (connectedLineIds.length > 0) {
+    broadcastFn(buildLineRemovePacket(connectedLineIds));
+  }
+
+  // Broadcast zone removal for affected zones
+  if (affectedZones.length > 0) {
+    broadcastFn(buildZoneRemovePacket(affectedZones));
+  }
 }

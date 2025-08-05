@@ -1,5 +1,7 @@
+import { fastifyCors } from "@fastify/cors";
 import Fastify from "fastify";
 import { WebSocketServer } from "ws";
+import apiRoutes from "../api";
 import { ALLOW_SUPERPOWER, PORT, TICK_RATE } from "../constants/game";
 import { Opcode, type PlayerPlus } from "../constants/types";
 import {
@@ -8,12 +10,19 @@ import {
   removePlayerGeometry,
 } from "../game/geometry";
 import { clients, getNextPlayerId, respawnPlayer } from "../game/player";
-import { sendAllZones } from "../game/zone";
+import {
+  buildPolygonFromLines,
+  buildZoneRemovePacket,
+  generateTerritorySpans,
+  sendAllZones,
+  zones,
+} from "../game/zone";
 import { randomSpawn } from "../utils/randomSpawn";
 import { handleBuildTowerPacket } from "./handlers";
 import {
   broadcastPacket,
   buildPlayerInfoPacket,
+  buildStaticTerritoryUpdatePacket,
   createGameInitPacket,
   handleInputPacket,
   handleSuperpowerSelect,
@@ -24,13 +33,30 @@ import {
   sendKoth,
   superpowerSelectionPacket,
 } from "./packets";
-import apiRoutes from "../api";
 
 export function createServer(getServerTick: () => number): WebSocketServer {
   const fastify = Fastify();
 
   fastify.get("/", async (_request, reply) => {
     reply.send({ message: "Server running!" });
+  });
+
+  fastify.register(fastifyCors, {
+    origin: "*",
+    credentials: true,
+    methods: ["GET", "PUT", "PATCH", "POST", "DELETE", "OPTIONS"],
+    allowedHeaders: [
+      "Origin",
+      "X-Requested-With",
+      "Accept",
+      "Content-Type",
+      "Authorization",
+    ],
+    exposedHeaders: [
+      "Access-Control-Allow-Origin",
+      "Access-Control-Allow-Methods",
+      "Access-Control-Allow-Headers",
+    ],
   });
 
   fastify.register(apiRoutes);
@@ -99,6 +125,14 @@ export function createServer(getServerTick: () => number): WebSocketServer {
               sendAllDots(ws);
               sendAllLines(ws);
               sendAllZones(ws);
+              for (const zone of zones) {
+                if (!zone) continue;
+                const poly = buildPolygonFromLines(
+                  zone.lines.map((li) => li.lineId),
+                );
+                const spans = generateTerritorySpans(poly);
+                ws.send(buildStaticTerritoryUpdatePacket(zone.owner, spans));
+              }
 
               if (ALLOW_SUPERPOWER) {
                 ws.send(superpowerSelectionPacket());
@@ -150,13 +184,33 @@ export function createServer(getServerTick: () => number): WebSocketServer {
           if (p) {
             console.log(`[-] ${p.username} disconnected`);
 
-            const { dotIds, lineIds } = removePlayerGeometry(p.playerId);
+            const { dotIds, lineIds, zoneIds } = removePlayerGeometry(
+              p.playerId,
+            );
 
             /* inform clients so the sprites vanish */
             if (dotIds.length > 0)
               broadcastPacket(buildDotRemovePacket(dotIds), clients);
             if (lineIds.length > 0)
               broadcastPacket(buildLineRemovePacket(lineIds), clients);
+            if (zoneIds.length > 0)
+              broadcastPacket(buildZoneRemovePacket(zoneIds), clients);
+
+            // Clear minimap for all remaining clients by sending territory removal for all zones
+            for (const zone of zones) {
+              const poly = buildPolygonFromLines(
+                zone.lines.map((li) => li.lineId),
+              );
+              const spans = generateTerritorySpans(poly);
+
+              // Send territory removal to all remaining clients
+              for (const [clientWs] of clients.entries()) {
+                if (clientWs !== ws) {
+                  // Don't send to the disconnecting client
+                  clientWs.send(buildStaticTerritoryUpdatePacket(0, spans));
+                }
+              }
+            }
           }
           clients.delete(ws);
         });

@@ -17,6 +17,7 @@ const DAMPING = -0.05;
 const BADGE_COUNT = 53;
 const LOAD_COOLDOWN = 10;
 var skinCategories = skinCategoriesImport.categories;
+const SERVER_URL = "http://localhost:8000";
 
 function loadBadges() {
   const badgeSelect = document.getElementById("badge-select");
@@ -303,8 +304,8 @@ var z,
   f,
   T,
   Q,
-  d,
-  s,
+  minimapCanvas,
+  minimapCanvasContext,
   J,
   x,
   S,
@@ -318,7 +319,7 @@ var z,
   _,
   i,
   w,
-  G = "http://s.defly.io",
+  deflyServer = "http://s.defly.io",
   k = "192.168.0.12:3000",
   websocketConnections = {},
   A = {},
@@ -403,7 +404,7 @@ var playerLine,
   aV = false,
   BV = false,
   CV = false,
-  pV = false,
+  isTourneyOrganizer = false,
   YV = false,
   oV = false,
   ZV = 0,
@@ -1066,7 +1067,7 @@ function Xl() {
         }
 
         var parts = response.split(" ");
-        k = parts[0];
+        k = regions[D].uri;
         opcode = parts[1];
         if (parts.length >= 3) {
           hz = parseInt(parts[2], 10);
@@ -1096,8 +1097,7 @@ function Xl() {
   if (D === "LOCAL") {
     P.open("POST", `/servers/${hz}.txt`, true);
   } else {
-    // Modified encodeURIComponent(z) to encodeURIComponent("Player")
-    var url = `${G}?r=${D || ""}&m=${hz}&u=${encodeURIComponent("Player")}&fu=${encodeURIComponent(ol("Player"))}&s=${opcode || ""}`;
+    var url = `${deflyServer}?r=${D || ""}&m=${hz}&u=${encodeURIComponent("Player")}&fu=${encodeURIComponent(ol("Player"))}&s=${opcode || ""}`;
 
     if (sz) {
       url += "&a=1";
@@ -1171,7 +1171,7 @@ function pingServer() {
 
     q.send(view.buffer);
 
-    if (pV) hc(1, qc);
+    if (isTourneyOrganizer) hc(1, tourneyOrganizerCode);
   });
 
   q.addEventListener("error", (e) => {
@@ -1311,7 +1311,7 @@ function il() {
 }
 var wl = false;
 function Gl() {
-  if (_P || pV) return false;
+  if (_P || isTourneyOrganizer) return false;
   try {
     if (((wl = true), window.famobi)) window.famobi.showAd(kl);
     else {
@@ -1362,7 +1362,7 @@ var Al = 0;
 function Ol(z) {
   var view = new DataView(z.data);
   opcode = view.getUint8(0);
-
+  console.log(opcode);
   switch (opcode) {
     case 1:
       (console.error("received map unavailable"),
@@ -1586,16 +1586,18 @@ function Ol(z) {
           Oz > ez)
         ) {
           var M = Math.ceil((96 / Oz) * ez);
-          ((d.width = 96), (d.height = M));
+          ((minimapCanvas.width = 96), (minimapCanvas.height = M));
         } else if (ez > Oz) {
           var u = Math.ceil((96 / ez) * Oz);
           ((document.getElementById("minimap").style.width = u + "px"),
-            (d.width = u),
-            (d.height = 96));
-        } else ((d.width = 96), (d.height = 96));
+            (minimapCanvas.width = u),
+            (minimapCanvas.height = 96));
+        } else ((minimapCanvas.width = 96), (minimapCanvas.height = 96));
         if (
-          ((document.getElementById("minimap").style.width = d.width + "px"),
-          (document.getElementById("minimap").style.height = d.height + "px"),
+          ((document.getElementById("minimap").style.width =
+            minimapCanvas.width + "px"),
+          (document.getElementById("minimap").style.height =
+            minimapCanvas.height + "px"),
           2 == hz)
         ) {
           var G = document.getElementById("minimap-target-positions");
@@ -1677,7 +1679,7 @@ function Ol(z) {
             clearTimeout(Sv)));
         BV ||
           (window.location.hash = "#" + hz + "-" + k.replace(".defly.io", ""));
-        !pV ||
+        !isTourneyOrganizer ||
           hD ||
           (0 != hz && 3 != hz) ||
           (hc(5),
@@ -2396,7 +2398,7 @@ function Ol(z) {
                   ),
                   (Gv = null));
               }, 1e4))));
-        pV &&
+        isTourneyOrganizer &&
           hD &&
           mc &&
           0 == Kz &&
@@ -2473,12 +2475,14 @@ function Ol(z) {
           kv && clearTimeout(kv));
         kv = setTimeout(() => {
           if (
-            (s.putImageData(J, 0, 0), Iv && clearInterval(Iv), 0 == V && !mc)
+            (minimapCanvasContext.putImageData(J, 0, 0),
+            Iv && clearInterval(Iv),
+            0 == V && !mc)
           ) {
             var z = 0;
             Iv = setInterval(() => {
               (z++,
-                s.putImageData(z % 2 == 0 ? J : x, 0, 0),
+                minimapCanvasContext.putImageData(z % 2 == 0 ? J : x, 0, 0),
                 z >= 10 && clearInterval(Iv));
             }, 250);
           }
@@ -2579,7 +2583,9 @@ function Ol(z) {
               (U += "<td>" + v[t].members.length + "/" + l + " players</td>"));
         for (var t in ((U += '</tr><tr class="player-names">'), v)) {
           var a = v[t];
-          if (((U += "<td>"), pV && V && a.members.length > 6)) {
+          if (
+            ((U += "<td>"), isTourneyOrganizer && V && a.members.length > 6)
+          ) {
             for (var B = [], c = 0; c < 7; c++) {
               var C;
               do {
@@ -2601,17 +2607,12 @@ function Ol(z) {
           for (var t in ((U += '<tr id="team-choice-buttons">'), v)) {
             var j = AV[t - 1];
             (16252714 == j && (j = 13817893),
-              v[t].available
-                ? (U +=
-                    '<td><button class="button" style="background-color: ' +
-                    HP(j) +
-                    '" onclick="defly.selectTeam(' +
-                    t +
-                    ');">Select</button></td>')
-                : (U +=
-                    '<td><button class="button disabled" style="background-color: ' +
-                    HP(j) +
-                    '">Unavailable</button></td>'));
+              (U +=
+                '<td><button class="button" style="background-color: ' +
+                HP(j) +
+                '" onclick="defly.selectTeam(' +
+                t +
+                ');">Select</button></td>'));
           }
           U += "</tr>";
         }
@@ -2630,7 +2631,7 @@ function Ol(z) {
             (Sv = setTimeout(Xv, CV ? 1e3 : 1e4)),
             document.getElementById("youtube-live") &&
               (document.getElementById("youtube-live").style.display = "none"));
-        pV &&
+        isTourneyOrganizer &&
           !hD &&
           ((hD = setInterval(() => {
             hc(5);
@@ -5336,24 +5337,30 @@ function Kv(z, V, l, D, v, c, P) {
       (J.data[g + 3] = P));
 }
 function nv() {
-  ((J = s.createImageData(d.width, d.height)),
-    (x = s.createImageData(d.width, d.height)),
-    s.putImageData(J, 0, 0));
+  ((J = minimapCanvasContext.createImageData(
+    minimapCanvas.width,
+    minimapCanvas.height,
+  )),
+    (x = minimapCanvasContext.createImageData(
+      minimapCanvas.width,
+      minimapCanvas.height,
+    )),
+    minimapCanvasContext.putImageData(J, 0, 0));
 }
 function fv(z, V) {
   if (mc && V && BV) {
     if (Oz > ez) {
       var l = Math.ceil((256 / Oz) * ez);
-      ((d.width = 256), (d.height = l));
+      ((minimapCanvas.width = 256), (minimapCanvas.height = l));
     } else if (ez > Oz) {
       var D = Math.ceil((256 / ez) * Oz);
       ((document.getElementById("minimap").style.width = D + "px"),
-        (d.width = D),
-        (d.height = 256));
-    } else ((d.width = 256), (d.height = 256));
-    ((d.style.transformOrigin = "top left"),
+        (minimapCanvas.width = D),
+        (minimapCanvas.height = 256));
+    } else ((minimapCanvas.width = 256), (minimapCanvas.height = 256));
+    ((minimapCanvas.style.transformOrigin = "top left"),
       "256px" != document.getElementById("minimap").style.width &&
-        (d.style.transform = "scale(0.375)"));
+        (minimapCanvas.style.transform = "scale(0.375)"));
   }
   nv();
   for (
@@ -5388,7 +5395,7 @@ function fv(z, V) {
   }
   (kv && clearTimeout(kv),
     (kv = setTimeout(() => {
-      s.putImageData(J, 0, 0);
+      minimapCanvasContext.putImageData(J, 0, 0);
     }, 100)));
 }
 function Tv(z) {
@@ -5802,9 +5809,7 @@ function xv(z) {
                 _D(),
                 LV ||
                   XD(
-                    sz || Jz
-                      ? "Welcome to the 1v1 lobby. Press ENTER to chat."
-                      : "Welcome to the 1v1 lobby. Chat is disabled for anonymous players. Sign-in with an account to use the chat.",
+                    "Welcome to the 1v1 lobby. Chat is disabled for anonymous players. Sign-in with an account to use the chat.",
                     PV ? "info-dark" : "info",
                   ),
                 (document.getElementById("gm-1v1-result").style.display =
@@ -6226,7 +6231,7 @@ function gc() {
       1e4,
     ));
 }
-var qc,
+var tourneyOrganizerCode,
   mc = false;
 function hc(z, V) {
   if (q && 1 == q.readyState) {
@@ -6812,23 +6817,25 @@ function _c(z) {
       } else if (mc && ((v && z.code == "KeyN") || (!v && z.keyCode == 78))) {
         hc(6);
       } else if (mc && ((v && z.keyCode == 77) || (!v && z.keyCode == 77))) {
-        if (d.style.transform == "none") {
+        if (minimapCanvas.style.transform == "none") {
           document.getElementById("minimap").style.width =
-            0.375 * d.width + "px";
+            0.375 * minimapCanvas.width + "px";
           document.getElementById("minimap").style.height =
-            0.375 * d.height + "px";
-          d.style.transform = "scale(0.375)";
+            0.375 * minimapCanvas.height + "px";
+          minimapCanvas.style.transform = "scale(0.375)";
         } else {
-          document.getElementById("minimap").style.width = d.width + "px";
-          document.getElementById("minimap").style.height = d.height + "px";
-          d.style.transform = "none";
+          document.getElementById("minimap").style.width =
+            minimapCanvas.width + "px";
+          document.getElementById("minimap").style.height =
+            minimapCanvas.height + "px";
+          minimapCanvas.style.transform = "none";
         }
       } else if (mc && ((v && z.keyCode == 70) || (!v && z.keyCode == 70))) {
         var m = Math.min(window.innerWidth, window.innerHeight) - 32;
         document.getElementById("minimap").style.width = m + "px";
         document.getElementById("minimap").style.height =
-          `${(m / d.width) * d.height}px`;
-        d.style.transform = `scale(${m / 256})`;
+          `${(m / minimapCanvas.width) * minimapCanvas.height}px`;
+        minimapCanvas.style.transform = `scale(${m / 256})`;
       } else if (mc && ((v && z.code == "KeyH") || (!v && z.keyCode == 72))) {
         var adminList = document.getElementById("admin-player-list");
         if (adminList) {
@@ -7947,36 +7954,6 @@ function JP() {
       console.log(z);
     }
 }
-function xP() {
-  google.accounts.id.revoke(KP, (z) => {
-    (console.log("User signed out from google."),
-      z.successful ||
-        (alert("Google logout error: " + z.error),
-        console.error("Google logout error: " + z.error)),
-      (sz = false),
-      JP(),
-      (document.getElementById("account-warning").style.display = "none"),
-      google.accounts.id.disableAutoSelect());
-    try {
-      localStorage.removeItem("previousGoogleCredential");
-    } catch (z) {}
-  });
-}
-function SP(z) {
-  if ((console.log("Facebook login status", z), !sz))
-    if ("connected" === z.status) {
-      ((Jz = true),
-        (ZP = z.authResponse.accessToken),
-        FB.api("/me?fields=picture,email&redirect=false", (z) => {
-          (z && z.picture && z.picture.data && (FP = z.picture.data.url),
-            z && z.email && (KP = z.email),
-            yP());
-        }));
-      try {
-        localStorage.removeItem("wasLoggedInWithGoogle");
-      } catch (z) {}
-    } else (Jz && JP(), (Jz = false));
-}
 function RP() {
   var z = new XMLHttpRequest();
   ((z.onreadystatechange = () => {
@@ -8043,7 +8020,7 @@ function RP() {
                   );
                   (V.open(
                     "GET",
-                    G +
+                    deflyServer +
                       "/tourney/useInviteCode?s=" +
                       (opcode || "") +
                       "&c=" +
@@ -8076,7 +8053,7 @@ function RP() {
     }),
     z.open(
       "POST",
-      G +
+      deflyServer +
         "/login?s=" +
         (opcode || "") +
         (sz ? "&a=1" : "") +
@@ -8107,22 +8084,12 @@ function yP() {
 }
 function bP() {
   return (
-    sz && xP(),
-    Jz && FB.logout(SP),
     (document.getElementById("connected-block").style.display = "none"),
     (document.getElementById("unconnected-block").style.display = "block"),
     changeSkin(1),
     changeColor(0),
     false
   );
-}
-function XP() {
-  ((document.getElementById("login-popup").style.display = "block"),
-    (void 0 !== window.google &&
-      void 0 !== window.google.accounts &&
-      void 0 !== window.google.accounts.id) ||
-      (document.getElementById("google-login-button").innerHTML =
-        '<div class="blocked">Your browser is blocking Google API. Unblock to sign-in with Google.</div>'));
 }
 function HP(z) {
   return (
@@ -8131,26 +8098,6 @@ function HP(z) {
     ")"
   );
 }
-window.onGoogleLibraryLoad = () => {
-  try {
-    var z = localStorage.getItem("previousGoogleCredential");
-    if (z) {
-      var V;
-      try {
-        V = QP(z);
-      } catch (z) {}
-      V && Date.now() / 1e3 < V.exp - 60
-        ? sP(z, V)
-        : google.accounts.id.prompt((z) => {
-            0;
-          });
-    } else
-      localStorage.getItem("wasLoggedInWithGoogle") &&
-        google.accounts.id.prompt((z) => {
-          0;
-        });
-  } catch (z) {}
-};
 var skinPreviews = [],
   uP = [],
   EP = 0,
@@ -9082,10 +9029,64 @@ function iL(z) {
   }
   updateZones(W, false);
 }
+function getMap() {
+  var z = "MAP_WIDTH " + Oz + "\nMAP_HEIGHT " + ez + "\n";
+  tV &&
+    (z +=
+      "KOTH " +
+      kothCoordinates.x1 +
+      " " +
+      kothCoordinates.y1 +
+      " " +
+      kothCoordinates.x2 +
+      " " +
+      kothCoordinates.y2 +
+      "\n");
+  for (var V = 0; V < yL.length; V++)
+    yL[V] && (z += "t " + V + " " + yL[V].x + " " + yL[V].y + "\n");
+  for (V = 0; V < bL.length; V++)
+    bL[V] &&
+      (z +=
+        "s " +
+        V +
+        " " +
+        bL[V].x +
+        " " +
+        bL[V].y +
+        " " +
+        bL[V].spawnDirection +
+        "\n");
+  for (var l in RV)
+    z +=
+      "d " +
+      l +
+      " " +
+      RV[l].x +
+      " " +
+      RV[l].y +
+      (1 == RV[l].owner ? "" : " " + RV[l].owner) +
+      "\n";
+  for (var l in yV)
+    z += "l " + yV[l].dot1.dotId + " " + yV[l].dot2.dotId + "\n";
+  for (var l in bV) {
+    z += "z";
+    var D = bV[l].linePath,
+      v = D[D.length - 1];
+    for (V = 0; V < D.length; V++) {
+      var c = D[V];
+      ((z +=
+        " " + (c.dot1 == v.dot1 || c.dot1 == v.dot2 ? c.dot1 : c.dot2).dotId),
+        (v = c));
+    }
+    z += "\n";
+  }
+  return z;
+}
+
 function wL() {
   var z, V;
-  ((isMapEditor = true),
-    xL(),
+  isMapEditor = true;
+  (xL(),
     AV.splice(0, 0, 5066061),
     colorNamesNew.splice(0, 0, "Walls"),
     (Oz = 210),
@@ -9108,10 +9109,17 @@ function wL() {
     (z = document.createElement("div")).setAttribute(
       "id",
       "defuse-editor-help",
-    ),
-    (z.innerHTML =
-      '<div style="text-align:center"><div id="defuse-help-hide" class="button" onclick="$(\'#defuse-help-content\').toggle();$(\'#defuse-help-hide\').toggle();$(\'#defuse-help-show\').toggle();">Hide menu</div><div style="display:none" id="defuse-help-show" class="button" onclick="$(\'#defuse-help-content\').toggle();$(\'#defuse-help-hide\').toggle();$(\'#defuse-help-show\').toggle();">Show menu</div></div><div id="defuse-help-content"><div onclick="defly.editor.downloadMap();" class="button">Download the map file</div><div onclick="defly.editor.loadMap();" class="button">Load a map file</div><div onclick="defly.editor.mapDim();" class="button">Change map dimensions</div><div onclick="defly.editor.mapShape();" class="button">Switch map shape</div><div onclick="defly.editor.kothBounds();" class="button">Edit KOTH Bounds</div><div style="margin-top:16px;">Key bindings:</div><ul><li> WASD: move</li><li>Right-Click/space: build a tower</li><li>Left-Click: remove tower/cancel wall</li><li>+/- and mouse wheel: zoom</li><li>=: Reset zoom</li><li>F: color grey enclosed area (grey areas appear on the minimap)</li><li>G: snap cursor to grid</li><li>X: view/hide helicopter</li><li>Y: (DEFUSE) place bomb spot A</li><li>U: (DEFUSE) place bomb spot B</li><li>R: (DEFUSE) place blue spawn area / rotate blue spawn</li><li>T: (DEFUSE) place red spawn area / rotate red spawn</li><li>N: Change Team Color</li><li>B: Load background image trace</li></ul></div>'),
-    document.body.appendChild(z),
+    ));
+
+  z.innerHTML = `<div style="text-align:center"><div id="defuse-help-hide" class="button" onclick="$(\'#defuse-help-content\').toggle();$(\'#defuse-help-hide\').toggle();$(\'#defuse-help-show\').toggle();">Hide menu</div><div style="display:none" id="defuse-help-show" class="button" onclick="$(\'#defuse-help-content\').toggle();$(\'#defuse-help-hide\').toggle();$(\'#defuse-help-show\').toggle();">Show menu</div></div><div id="defuse-help-content"><div onclick="defly.editor.downloadMap();" class="button">Download the map file</div><div onclick="defly.editor.loadMap();" class="button">Load a map file</div><div onclick="defly.editor.uploadMap();" id="upload-button" class="button">Upload map to server</div><div onclick="defly.editor.mapDim();" class="button">Change map dimensions</div><div onclick="defly.editor.mapShape();" class="button">Switch map shape</div><div onclick="defly.editor.kothBounds();" class="button">Edit KOTH Bounds</div><div style="margin-top:16px;">Key bindings:</div><ul><li> WASD: move</li><li>Right-Click/space: build a tower</li><li>Left-Click: remove tower/cancel wall</li><li>+/- and mouse wheel: zoom</li><li>=: Reset zoom</li><li>F: color grey enclosed area (grey areas appear on the minimap)</li><li>G: snap cursor to grid</li><li>X: view/hide helicopter</li><li>Y: (DEFUSE) place bomb spot A</li><li>U: (DEFUSE) place bomb spot B</li><li>R: (DEFUSE) place blue spawn area / rotate blue spawn</li><li>T: (DEFUSE) place red spawn area / rotate red spawn</li><li>N: Change Team Color</li><li>B: Load background image trace</li></ul></div>`;
+
+  if (localStorage.getItem("admin") !== null) {
+    requestAnimationFrame(() => {
+      document.getElementById("upload-button").style.display = "block";
+    });
+  }
+
+  (document.body.appendChild(z),
     (z = document.createElement("div")).setAttribute(
       "id",
       "defuse-editor-position",
@@ -9303,59 +9311,11 @@ function wL() {
     ),
     (window.defly.editor = {
       downloadMap: () => {
-        var z = "MAP_WIDTH " + Oz + "\nMAP_HEIGHT " + ez + "\n";
-        tV &&
-          (z +=
-            "KOTH " +
-            kothCoordinates.x1 +
-            " " +
-            kothCoordinates.y1 +
-            " " +
-            kothCoordinates.x2 +
-            " " +
-            kothCoordinates.y2 +
-            "\n");
-        for (var V = 0; V < yL.length; V++)
-          yL[V] && (z += "t " + V + " " + yL[V].x + " " + yL[V].y + "\n");
-        for (V = 0; V < bL.length; V++)
-          bL[V] &&
-            (z +=
-              "s " +
-              V +
-              " " +
-              bL[V].x +
-              " " +
-              bL[V].y +
-              " " +
-              bL[V].spawnDirection +
-              "\n");
-        for (var l in RV)
-          z +=
-            "d " +
-            l +
-            " " +
-            RV[l].x +
-            " " +
-            RV[l].y +
-            (1 == RV[l].owner ? "" : " " + RV[l].owner) +
-            "\n";
-        for (var l in yV)
-          z += "l " + yV[l].dot1.dotId + " " + yV[l].dot2.dotId + "\n";
-        for (var l in bV) {
-          z += "z";
-          var D = bV[l].linePath,
-            v = D[D.length - 1];
-          for (V = 0; V < D.length; V++) {
-            var c = D[V];
-            ((z +=
-              " " +
-              (c.dot1 == v.dot1 || c.dot1 == v.dot2 ? c.dot1 : c.dot2).dotId),
-              (v = c));
-          }
-          z += "\n";
-        }
-        var P = new Blob([z], { type: "text/plain;charset=utf-8" });
-        saveAs(P, new Date().toISOString() + " defly.io defuse map.txt");
+        const mapString = getMap();
+        var skinBlob = new Blob([mapString], {
+          type: "text/plain;charset=utf-8",
+        });
+        saveAs(skinBlob, new Date().toISOString() + " defly.io map.txt");
       },
       loadMap: () => {
         var z = document.createElement("input");
@@ -9496,6 +9456,28 @@ function wL() {
           z.click();
         }, 200);
       },
+      uploadMap: () => {
+        const mapString = getMap();
+        const authentication = localStorage.getItem("admin");
+
+        fetch(`${SERVER_URL}/api/createMap`, {
+          method: "POST",
+          headers: {
+            Authorization: `Basic ${btoa(authentication)}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            data: mapString,
+            name: new Date().toISOString() + " defly.io map.txt",
+          }),
+        }).then((res) => {
+          if (res.ok) {
+            xD("Map uploaded successfully");
+          } else {
+            xD("Failed to upload map");
+          }
+        });
+      },
       mapDim: () => {
         var z = parseInt(prompt("Map Width?", Oz));
         if (z) {
@@ -9631,7 +9613,11 @@ function kL() {
                     }),
                     V.open(
                       "GET",
-                      G + "/tourney/remove?s=" + (opcode || "") + "&u=" + z,
+                      deflyServer +
+                        "/tourney/remove?s=" +
+                        (opcode || "") +
+                        "&u=" +
+                        z,
                       true,
                     ),
                     V.send(null));
@@ -9670,7 +9656,7 @@ function kL() {
               }),
               z.open(
                 "GET",
-                G + "/tourney/changeInviteCode?s=" + (opcode || ""),
+                deflyServer + "/tourney/changeInviteCode?s=" + (opcode || ""),
                 true,
               ),
               z.send(null));
@@ -9684,7 +9670,7 @@ function kL() {
         "error",
       );
     }),
-    z.open("GET", G + "/tourney/members?s=" + (opcode || ""), true),
+    z.open("GET", deflyServer + "/tourney/members?s=" + (opcode || ""), true),
     z.send(null));
 }
 function IL() {
@@ -9937,7 +9923,7 @@ function onLoad() {
             (document.getElementById("gamemode-4").style.display = "none")),
         ("?streamTourney" != window.location.search &&
           "?streamEpicTourney" != window.location.search) ||
-          ((pV = true), (BV = true)),
+          ((isTourneyOrganizer = true), (BV = true)),
         bl(),
         V))
           if (V[l].error) {
@@ -10146,8 +10132,10 @@ function onLoad() {
     }
     return (window.document.body.removeChild(V), z);
   })()),
-    (d = document.getElementById("minimap-canvas")),
-    (s = document.getElementById("minimap-canvas").getContext("2d")),
+    (minimapCanvas = document.getElementById("minimap-canvas")),
+    (minimapCanvasContext = document
+      .getElementById("minimap-canvas")
+      .getContext("2d")),
     (fl || Tl || Ql || $l) &&
       document.getElementById("portal-button") &&
       (document.getElementById("portal-button").style.display = "none"));
@@ -10207,20 +10195,12 @@ window.defly = (() => {
             GL())));
     },
     clickPlay: () => {
-      if (pV && !qc) {
-        qc = window.prompt("?", "");
+      if (isTourneyOrganizer && !tourneyOrganizerCode) {
+        tourneyOrganizerCode = window.prompt("?", "");
       }
 
-      if (pV || !BV || sz || Jz) {
+      if (true) {
         _l();
-        if (typeof gtag !== "undefined") {
-          gtag("event", "Play", {
-            event_category: "Click",
-            gamesPlayed: qz,
-            initialGameMode: KV === -1 ? null : KV,
-          });
-          initialGamemodeinitialGamemode;
-        }
 
         try {
           localStorage.setItem("gameMode", hz);
@@ -10350,12 +10330,13 @@ window.defly = (() => {
       }
     },
     joinTourney: () => {
-      if (pV || sz || Jz) {
+      if (isTourneyOrganizer || sz || Jz) {
         if (!N) {
           ((N = true),
             (BV = true),
             (YV = true),
-            pV && (qc = window.prompt("?", "")),
+            isTourneyOrganizer &&
+              (tourneyOrganizerCode = window.prompt("?", "")),
             (hz = 0));
           for (var z = 0; z <= 4; z++)
             document.getElementById("gamemode-" + z) &&
@@ -10422,17 +10403,17 @@ window.defly = (() => {
       document.getElementById("gm-1v1-confirm-duel").style.visibility =
         "hidden";
     },
-    answerChallenge: (z, V) => {
-      var l = new DataView(new ArrayBuffer(6));
-      l.setUint8(0, 15);
-      l.setInt32(1, z);
-      l.setUint8(5, V ? 1 : 0);
-      q.send(l.buffer);
+    answerChallenge: (playerId, isAccepted) => {
+      const data = new DataView(new ArrayBuffer(6));
+      data.setUint8(0, 15);
+      data.setInt32(1, playerId);
+      data.setUint8(5, isAccepted ? 1 : 0);
+      q.send(data.buffer);
       XD(
         "You " +
-          (V ? "accepted" : "rejected") +
+          (isAccepted ? "accepted" : "rejected") +
           " the challenge from " +
-          Cl(EV[z].name),
+          Cl(EV[playerId].name),
         "bold",
       );
     },

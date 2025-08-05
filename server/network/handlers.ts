@@ -6,13 +6,17 @@ import {
   buildLineCreate,
   dots,
   getNextDotId,
-  getNextDotId,
   getNextLineId,
   haveLine,
   lines,
 } from "../game/geometry";
-import { buildZoneUpdate, createZoneFromLoop } from "../game/zone";
-import { broadcastPacket } from "./packets";
+import {
+  buildPolygonFromLines,
+  buildZoneUpdate,
+  createZoneFromLoop,
+  generateTerritorySpans,
+} from "../game/zone";
+import { broadcastPacket, buildTerritoryUpdatePacket, buildStaticTerritoryUpdatePacket } from "./packets";
 
 export function handleBuildTowerPacket(
   ws: WebSocket,
@@ -67,13 +71,24 @@ export function handleBuildTowerPacket(
         // Check if this completes a loop (creates a zone)
         const zone = createZoneFromLoop(line, p.playerId);
         if (zone) {
-          // Send zone update to all players
           broadcastFn(buildZoneUpdate(zone, false));
-
-          // Update player score (optional)
-          if (p) {
-            p.score += zone.areaScore;
+          // Rasterize the territory
+          const polygon = buildPolygonFromLines(
+            zone.lines.map((l) => l.lineId),
+          );
+          const spans = generateTerritorySpans(polygon);
+          
+          // Send opcode 31 (flashing) to the builder only
+          ws.send(buildTerritoryUpdatePacket(0, spans));
+          
+          // Send opcode 37 (static) to all other players
+          for (const [clientWs, clientPlayer] of clients.entries()) {
+            if (clientWs !== ws) {
+              clientWs.send(buildStaticTerritoryUpdatePacket(zone.owner, spans));
+            }
           }
+          
+          p.score += zone.areaScore;
         }
       }
     }
@@ -116,6 +131,22 @@ export function handleBuildTowerPacket(
     if (zone) {
       // Send zone update to all players
       broadcastFn(buildZoneUpdate(zone, false));
+
+      // Rasterize the territory
+      const polygon = buildPolygonFromLines(
+        zone.lines.map((l) => l.lineId),
+      );
+      const spans = generateTerritorySpans(polygon);
+      
+      // Send opcode 31 (flashing) to the builder only
+      ws.send(buildTerritoryUpdatePacket(0, spans));
+      
+      // Send opcode 37 (static) to all other players
+      for (const [clientWs, clientPlayer] of clients.entries()) {
+        if (clientWs !== ws) {
+          clientWs.send(buildStaticTerritoryUpdatePacket(zone.owner, spans));
+        }
+      }
 
       // Update player score (optional)
       if (p) {

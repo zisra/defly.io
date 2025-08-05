@@ -27,6 +27,8 @@ import {
   removePlayerGeometry,
 } from "./geometry";
 import { buildZoneRemovePacket, sendAllZones } from "./zone";
+import { buildTerritoryUpdatePacket, buildStaticTerritoryUpdatePacket } from "../network/packets";
+import { zones, buildPolygonFromLines, generateTerritorySpans } from "./zone";
 
 export const clients = new Map<WebSocket, PlayerPlus>();
 let nextPlayerId = 2;
@@ -278,6 +280,12 @@ export function respawnPlayer(
   sendAllDotsFn(ws);
   sendAllLinesFn(ws);
   sendAllZones(ws);
+
+  for (const zone of zones) {
+    const poly = buildPolygonFromLines(zone.lines.map((li) => li.lineId));
+    const spans = generateTerritorySpans(poly);
+    ws.send(buildStaticTerritoryUpdatePacket(zone.owner, spans));
+  }
 }
 
 export function handleBulletCollision(
