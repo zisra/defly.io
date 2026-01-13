@@ -1,6 +1,7 @@
 // Flickering chat in 1v1 mode
 // Make modals dark in dark mode
 // More space for text
+// Search for "// FIX"
 
 import anime from "animejs";
 import "import-jquery";
@@ -320,7 +321,7 @@ var z,
   i,
   w,
   deflyServer = "http://s.defly.io",
-  k = "192.168.0.12:3000",
+  serverUri = "192.168.0.12:3000",
   websocketConnections = {},
   A = {},
   O = false,
@@ -433,16 +434,16 @@ var playerLine,
   iV = 0,
   wV = 4,
   GV = QV / 0.5036440950091954,
-  kV = [
+  colors1 = [
     4021759, 9587711, 16144895, 16736174, 16594229, 16747050, 9698816, 1630751,
     32823, 65468, 5625343,
   ],
-  IV = [
+  colors2 = [
     4021759, 16594229, 32823, 16747050, 9587711, 5625343, 1630751, 16144895,
     16252714, 16736174, 9698816, 65468,
   ],
-  AV = IV.slice(),
-  OV = [5066061, 4021759, 16594229],
+  AV = colors2.slice(),
+  defuseColors = [5066061, 4021759, 16594229],
   colorNames = [
     "Blue",
     "Red",
@@ -460,7 +461,7 @@ var playerLine,
   colorNamesNew = colorNames.slice(),
   zl = false,
   Vl = ["", "Blue", "Red"],
-  ll = [
+  superpowers = [
     "Dual Fire",
     "Speed Boost",
     "Clone",
@@ -481,12 +482,12 @@ function generateColor(z) {
   }
 
   if (z == HV && selectedColor >= 0) {
-    cl[z] = kV[selectedColor];
+    cl[z] = colors1[selectedColor];
     return cl[z];
   }
 
   do {
-    var V = kV[Math.floor(Math.random() * kV.length)];
+    var V = colors1[Math.floor(Math.random() * colors1.length)];
   } while (z != HV && cl[HV] == V);
 
   cl[z] = V;
@@ -860,7 +861,7 @@ function checkServerPing(server) {
           document.getElementById("server").innerHTML = l;
           document.getElementById("server").value = v;
           $("#server").selectmenu("refresh");
-          if (BV && YV) Xl();
+          if (BV && YV) startSession();
         })();
       } else {
         l.target.sendPing();
@@ -893,7 +894,7 @@ function bl() {
       try {
         var V = z.responseText.split("=");
         regions = JSON.parse(V[0]);
-        BV ? (regions = { TR: regions.TR }) : delete regions.TR;
+        // BV ? (regions = { TR: regions.TR }) : delete regions.TR;
         var l = false;
         for (const region in regions) {
           if (regions[region]) {
@@ -998,7 +999,8 @@ function bl() {
   z.open("GET", "/servers/" + hz + ".json", true);
   z.send();
 }
-function Xl() {
+
+function startSession() {
   clearTimeout(Rl);
   document.getElementById("play-button").style.display = "none";
   document.getElementById("play-spinner").style.display = "block";
@@ -1008,8 +1010,31 @@ function Xl() {
     return;
   }
 
-  var D = document.getElementById("server").value || v;
-  var c = document.getElementById("username").value.substring(0, 12);
+  var currentServer = document.getElementById("server").value || v;
+  var usernameDefinition = document
+    .getElementById("username")
+    .value.substring(0, 12);
+
+  // ✅ If LOCAL, bypass request and simulate a success response
+  if (currentServer === "LOCAL") {
+    serverUri = regions[currentServer].uri; // still assign server URI
+    opcode = "local-session"; // dummy session ID
+    hz = hz || 0; // keep hz valid
+
+    if (typeof Storage !== "undefined") {
+      try {
+        localStorage.setItem("sessionId", opcode);
+      } catch (err) {
+        console.log(err);
+      }
+    }
+
+    console.log("Server", serverUri, "reservationKey", V, "(LOCAL mode)");
+    pingServer();
+    return;
+  }
+
+  // 🔽 Normal remote server path
   var P = new XMLHttpRequest();
 
   P.onreadystatechange = () => {
@@ -1067,7 +1092,13 @@ function Xl() {
         }
 
         var parts = response.split(" ");
-        k = regions[D].uri;
+        // FIX
+        if (currentServer === "LOCAL" || currentServer === "TR") {
+          serverUri = regions[currentServer].uri;
+        } else {
+          serverUri = parts[0];
+        }
+
         opcode = parts[1];
         if (parts.length >= 3) {
           hz = parseInt(parts[2], 10);
@@ -1081,7 +1112,7 @@ function Xl() {
           }
         }
 
-        console.log("Server", k, "reservationKey", V);
+        console.log("Server", serverUri, "reservationKey", V);
         pingServer();
       } else {
         P.onerror(P.status);
@@ -1094,25 +1125,22 @@ function Xl() {
     Rl = setTimeout(Xl, 3000);
   };
 
-  if (D === "LOCAL") {
-    P.open("POST", `/servers/${hz}.txt`, true);
-  } else {
-    var url = `${deflyServer}?r=${D || ""}&m=${hz}&u=${encodeURIComponent("Player")}&fu=${encodeURIComponent(ol("Player"))}&s=${opcode || ""}`;
+  console.log(currentServer);
+  var url = `${deflyServer}?r=${currentServer || ""}&m=${hz}&u=${encodeURIComponent("Player")}&fu=${encodeURIComponent(ol("Player"))}&s=${opcode || ""}`;
 
-    if (sz) {
-      url += "&a=1";
-    }
-
-    if (!sz && Jz) {
-      url += "&a=2";
-    }
-
-    if (z) {
-      url += `&p=${encodeURIComponent(z)}`;
-    }
-
-    P.open("POST", url, true);
+  if (sz) {
+    url += "&a=1";
   }
+
+  if (!sz && Jz) {
+    url += "&a=2";
+  }
+
+  if (z) {
+    url += `&p=${encodeURIComponent(z)}`;
+  }
+
+  P.open("POST", url, true);
 
   if (sz) {
     P.send(oP);
@@ -1135,7 +1163,9 @@ function pingServer() {
   cl = {};
   cachedSkins = {};
 
-  q = new WebSocket(getWebsocketUri(k));
+  console.log("xxx", serverUri);
+
+  q = new WebSocket(getWebsocketUri(serverUri));
   q.binaryType = "arraybuffer";
 
   q.addEventListener("open", () => {
@@ -1163,7 +1193,9 @@ function pingServer() {
     zD(view, 1, m);
     zD(view, 1 + usernameLen + 1, D);
     view.setInt32(2 + usernameLen + 1 + tokenLen, selectedSkin);
+    console.log(selectedSkin);
     view.setInt32(2 + usernameLen + 1 + tokenLen + 4, qz);
+    // FIX: Create;
     view.setUint8(
       2 + usernameLen + 1 + tokenLen + 4 + 4,
       parseInt(localStorage.getItem("badge")) || 100,
@@ -1252,10 +1284,10 @@ var Ml,
 function El() {
   N = true;
   if (window.DEFLY_SERVER_URL) {
-    k = window.DEFLY_SERVER_URL;
+    serverUri = window.DEFLY_SERVER_URL;
     pingServer();
   } else {
-    Xl();
+    startSession();
   }
 }
 function _l() {
@@ -1362,7 +1394,7 @@ var Al = 0;
 function Ol(z) {
   var view = new DataView(z.data);
   opcode = view.getUint8(0);
-  console.log(opcode);
+
   switch (opcode) {
     case 1:
       (console.error("received map unavailable"),
@@ -1372,7 +1404,7 @@ function Ol(z) {
             ? setTimeout(() => {
                 bv(yv);
               }, 250)
-            : ((O = true), q.close(), (Rl = setTimeout(Xl, 250)))
+            : ((O = true), q.close(), (Rl = setTimeout(startSession, 250)))
           : setTimeout(Wc, 250),
         Al >= 20 &&
           (document.getElementById("spawn-warning").style.display = "block"));
@@ -1467,7 +1499,7 @@ function Ol(z) {
             c++
           ) {
             var $ = z.getUint8(W + 1 + c);
-            ((U += "<td>" + ll[$] + "</td>"),
+            ((U += "<td>" + superpowers[$] + "</td>"),
               (f +=
                 '<td><div class="icon" onclick="defly.selectSuperpower(' +
                 $ +
@@ -1678,7 +1710,8 @@ function Ol(z) {
             (n = XV[HV].position),
             clearTimeout(Sv)));
         BV ||
-          (window.location.hash = "#" + hz + "-" + k.replace(".defly.io", ""));
+          (window.location.hash =
+            "#" + hz + "-" + serverUri.replace(".defly.io", ""));
         !isTourneyOrganizer ||
           hD ||
           (0 != hz && 3 != hz) ||
@@ -2538,7 +2571,7 @@ function Ol(z) {
     case 35:
       !((z) => {
         var V = mc && 1 == e;
-        2 == hz && ((AV = OV), (colorNamesNew = Vl));
+        2 == hz && ((AV = defuseColors), (colorNamesNew = Vl));
         var l = z.getUint8(1);
         _V = z.getUint8(2);
         for (var D = 3, v = {}, c = 0; c < _V; c++) {
@@ -3140,8 +3173,9 @@ function Ol(z) {
           var D = parseInt(V[l]);
           isFinite(D) &&
             D >= 1 &&
-            D <= IV.length &&
-            ((AV[l] = IV[D - 1]), zl || (colorNamesNew[l] = colorNames[D - 1]));
+            D <= colors2.length &&
+            ((AV[l] = colors2[D - 1]),
+            zl || (colorNamesNew[l] = colorNames[D - 1]));
         }
       })(view);
       break;
@@ -6066,10 +6100,10 @@ function Ov() {
         (z.length > 0 ? " or " : "") +
         oL(customKeyboardCommands.SUPERPOWER[1])));
   var V = Fz
-    ? ll[oz] + " active"
+    ? superpowers[oz] + " active"
     : Zz >= 100
-      ? ll[oz] + " ready, " + (Fl ? "double-tap" : "press " + z)
-      : "Recharging " + ll[oz] + "...";
+      ? superpowers[oz] + " ready, " + (Fl ? "double-tap" : "press " + z)
+      : "Recharging " + superpowers[oz] + "...";
   document.getElementById("superpower-label").textContent != V &&
     (document.getElementById("superpower-label").textContent = V);
   var l = Math.min(100, Zz) + "%";
@@ -6704,52 +6738,57 @@ function uc(z) {
     (0 != e || isMapEditor) &&
     (4 != hz || !n)
   ) {
-    var V = "string" == typeof z.code && z.code.length > 0,
+    var V = typeof z.code === "string" && z.code.length > 0,
       l = document.getElementById("chat-input");
+
     if (!(l && document.activeElement == l)) {
-      if (V && dL[z.code]) rc(dL[z.code]);
-      else if ((V && "Digit1" == z.code) || (!V && 49 == z.keyCode))
+      if (z.metaKey) return;
+
+      if (V && dL[z.code]) {
+        rc(dL[z.code]);
+      } else if ((V && z.code == "Digit1") || (!V && z.keyCode == 49)) {
         getUpgrade(0);
-      else if ((V && "Digit2" == z.code) || (!V && 50 == z.keyCode))
+      } else if ((V && z.code == "Digit2") || (!V && z.keyCode == 50)) {
         getUpgrade(1);
-      else if ((V && "Digit3" == z.code) || (!V && 51 == z.keyCode))
+      } else if ((V && z.code == "Digit3") || (!V && z.keyCode == 51)) {
         getUpgrade(2);
-      else if ((V && "Digit4" == z.code) || (!V && 52 == z.keyCode))
+      } else if ((V && z.code == "Digit4") || (!V && z.keyCode == 52)) {
         getUpgrade(3);
-      else if ((V && "Digit5" == z.code) || (!V && 53 == z.keyCode))
+      } else if ((V && z.code == "Digit5") || (!V && z.keyCode == 53)) {
         getUpgrade(4);
-      else if ((V && "Digit6" == z.code) || (!V && 54 == z.keyCode))
+      } else if ((V && z.code == "Digit6") || (!V && z.keyCode == 54)) {
         getUpgrade(5);
-      else if ((V && "Digit7" == z.code) || (!V && 55 == z.keyCode))
+      } else if ((V && z.code == "Digit7") || (!V && z.keyCode == 55)) {
         getUpgrade(6);
-      else if (66 == z.keyCode) {
+      } else if (z.keyCode == 66) {
         (D = document.getElementById("xp-block")).style.opacity &&
-        1 != D.style.opacity
-          ? 0 == D.style.opacity
+        D.style.opacity != 1
+          ? D.style.opacity == 0
             ? (D.style.opacity = 1)
-            : 0.5 == D.style.opacity && (D.style.opacity = 0)
+            : D.style.opacity == 0.5 && (D.style.opacity = 0)
           : (D.style.opacity = 0.5);
-      } else if (76 == z.keyCode) {
+      } else if (z.keyCode == 76) {
         var D;
         (D = document.getElementById("leaderboard-block")).style.opacity &&
-        1 != D.style.opacity
-          ? 0 == D.style.opacity
+        D.style.opacity != 1
+          ? D.style.opacity == 0
             ? (D.style.opacity = 1)
-            : 0.5 == D.style.opacity && (D.style.opacity = 0)
+            : D.style.opacity == 0.5 && (D.style.opacity = 0)
           : (D.style.opacity = 0.5);
-      } else if (73 == z.keyCode)
+      } else if (z.keyCode == 73) {
         document.getElementById("settings-popup").style.display =
-          "block" == document.getElementById("settings-popup").style.display
+          document.getElementById("settings-popup").style.display == "block"
             ? "none"
             : "block";
-      else if (
+      } else if (
         !(
-          9 == z.keyCode ||
+          z.keyCode == 9 ||
           (z.keyCode >= 65 && z.keyCode <= 90) ||
-          60 == z.keyCode
+          z.keyCode == 60
         )
-      )
+      ) {
         return;
+      }
     }
   }
 }
@@ -7908,7 +7947,12 @@ var oP,
   TP = false;
 function $P(z, V) {
   ((document.getElementById("fps").textContent =
-    "server: " + k + " fps: " + Math.round(z) + " ping: " + Math.round(L)),
+    "server: " +
+    serverUri +
+    " fps: " +
+    Math.round(z) +
+    " ping: " +
+    Math.round(L)),
     V &&
       (console.log("panic: simulation is too late, dropping updates"),
       MainLoop.resetFrameDelta(),
@@ -8134,7 +8178,7 @@ function showSkins(z) {
     document.getElementById("skin-list").innerHTML = "";
   }
 
-  cl[-1] = kV[selectedColor >= 0 ? selectedColor : 0];
+  cl[-1] = colors1[selectedColor >= 0 ? selectedColor : 0];
   cachedSkins[-1] = selectedSkin;
 
   const V = htmlSkinPreview(-1, 150, true);
@@ -8150,20 +8194,21 @@ function showSkins(z) {
     D.appendChild(zL(v, skinCategories[v].name, IP == v));
 
   var allSkins = [
-    skinCategories.find((i) => i.name === "Helicopter").list,
-    skinCategories.find((i) => i.name === "Holidays").list,
-    skinCategories.find((i) => i.name === "Drone").list,
-    skinCategories.find((i) => i.name === "Gyrocopter").list,
-    skinCategories.find((i) => i.name === "UFO").list,
-    skinCategories.find((i) => i.name === "Space").list,
-    skinCategories.find((i) => i.name === "Jet").list,
-    skinCategories.find((i) => i.name === "Beast").list,
-    skinCategories.find((i) => i.name === "Blades").list,
-    skinCategories.find((i) => i.name === "Mythical").list,
-    skinCategories.find((i) => i.name === "Insects").list,
-    skinCategories.find((i) => i.name === "Astrorace.io").list,
-    skinCategories.find((i) => i.name === "Crystals").list,
+    // skinCategories.find((i) => i.name === "Helicopter").list,
+    // skinCategories.find((i) => i.name === "Holidays").list,
+    // skinCategories.find((i) => i.name === "Drone").list,
+    // skinCategories.find((i) => i.name === "Gyrocopter").list,
+    // skinCategories.find((i) => i.name === "UFO").list,
+    // skinCategories.find((i) => i.name === "Space").list,
+    // skinCategories.find((i) => i.name === "Jet").list,
+    // skinCategories.find((i) => i.name === "Beast").list,
+    // skinCategories.find((i) => i.name === "Blades").list,
+    // skinCategories.find((i) => i.name === "Mythical").list,
+    // skinCategories.find((i) => i.name === "Insects").list,
+    // skinCategories.find((i) => i.name === "Astrorace.io").list,
+    // skinCategories.find((i) => i.name === "Crystals").list,
     skinCategoriesImport.single,
+    skinCategories.find((i) => i.name === "Harp").list,
   ].flat();
   if (IP != -1) allSkins = skinCategories[IP].list;
 
@@ -8171,7 +8216,7 @@ function showSkins(z) {
     const U = allSkins[v];
     let t;
     if (DD[U]) {
-      cl[-1] = kV[selectedColor >= 0 ? selectedColor : 0];
+      cl[-1] = colors1[selectedColor >= 0 ? selectedColor : 0];
       cachedSkins[-1] = U;
       t = htmlSkinPreview(-1, 64);
     } else {
@@ -8201,9 +8246,9 @@ function showSkins(z) {
   }
 
   if (!z) {
-    for (let v = 0; v < kV.length; v++) {
+    for (let v = 0; v < colors1.length; v++) {
       const Y = document.createElement("div");
-      Y.style.backgroundColor = HP(kV[v]);
+      Y.style.backgroundColor = HP(colors1[v]);
       Y.style.width = "32px";
       Y.style.height = "32px";
       Y.style.display = "inline-block";
@@ -8244,7 +8289,7 @@ function changeColor(z) {
   selectedColor = z;
   for (var l = 0; l < skinPreviews.length; l++)
     if (skinPreviews[l].skinId) {
-      ((cl[-1] = kV[selectedColor >= 0 ? selectedColor : 0]),
+      ((cl[-1] = colors1[selectedColor >= 0 ? selectedColor : 0]),
         (cachedSkins[-1] = skinPreviews[l].skinId));
       var D = skinPreviews[l],
         v = htmlSkinPreview(
@@ -8507,7 +8552,7 @@ function skinEditorPreview() {
 
   mL();
   cachedSkins[-2] = skinId;
-  cl[-2] = kV[selectedColor >= 0 ? selectedColor : 0];
+  cl[-2] = colors1[selectedColor >= 0 ? selectedColor : 0];
   setTimeout(gL, 0);
 
   cL.stance = 1;
@@ -8669,7 +8714,7 @@ function CL(z, V, l, D) {
       return 10 * D;
   }
 }
-var YL = {
+var keys = {
   3: "Break",
   8: "Backspace",
   9: "Tab",
@@ -8818,8 +8863,8 @@ function oL(z) {
   return z.code
     ? z.code.replace(/^Key/, "")
     : z.keyCode
-      ? YL[z.keyCode]
-        ? YL[z.keyCode]
+      ? keys[z.keyCode]
+        ? keys[z.keyCode]
         : z.keyCode
       : void 0 !== z.button
         ? 0 == z.button
@@ -8927,13 +8972,13 @@ function HL(z, V, l, D) {
     ? bL[z].position.x == V &&
       bL[z].position.y == l &&
       ((bL[z].spawnDirection = (bL[z].spawnDirection + 1) % 4),
-      v(bL[z], OV[z], bL[z].spawnDirection))
+      v(bL[z], defuseColors[z], bL[z].spawnDirection))
     : ((bL[z] = new PIXI.Graphics()),
-      bL[z].beginFill(OV[z], 0.5),
+      bL[z].beginFill(defuseColors[z], 0.5),
       bL[z].drawRect(0, 0, 9, 9),
       a.addChild(bL[z]),
       (bL[z].spawnDirection = void 0 === D ? 0 : D),
-      v(bL[z], OV[z], bL[z].spawnDirection)),
+      v(bL[z], defuseColors[z], bL[z].spawnDirection)),
     bL[z].position.set(V, l));
 }
 function rL(z, V, l) {

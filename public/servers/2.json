@@ -3,5 +3,6 @@
   "AU": { "uri": "au4.defly.io:3002" },
   "TOK1": { "uri": "tok5.defly.io:3012" },
   "USE1": { "uri": "use9.defly.io:3022" },
-  "USW1": { "uri": "usw4.defly.io:3022" }
+  "USW1": { "uri": "usw4.defly.io:3022" },
+  "TR": { "uri": "use5.defly.io:3009" }
 }

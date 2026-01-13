@@ -110,6 +110,6 @@ export function parseMapFile(mapText: string): MapFile {
   };
 }
 
-const mapText = maps.getAll.all()[1]?.data || "";
+const mapText = /*  maps.getAll.all()[2]?.data ||*/ "";
 
 export const mapFile = parseMapFile(mapText);

@@ -362,8 +362,5 @@
       ]
     }
   ],
-  "single": [
-    { "id": 1049, "path": "/Single/LunarYear" },
-    { "id": 1050, "path": "/Single/YinYang" }
-  ]
+  "single": [{ "id": 1, "path": "/[In-Game]/Helicopter/skin1" }]
 }

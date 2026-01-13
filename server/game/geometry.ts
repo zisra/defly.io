@@ -8,10 +8,19 @@ import type { Bullet, Dot, Line, PlayerPlus } from "../constants/types";
 import { Opcode } from "../constants/types";
 import { mapFile } from "../mapFiles";
 import { buildBulletRemove } from "../network/packets";
-import { distPointToSegment } from "../utils/math";
+import { distPointToSegment, segmentCircleIntersect } from "../utils/math";
 import { handleBulletCollision } from "./player";
-import { removePlayerZones, zones, buildPolygonFromLines, generateTerritorySpans, buildZoneRemovePacket } from "./zone";
-import { buildTerritoryUpdatePacket, buildStaticTerritoryUpdatePacket } from "../network/packets";
+import {
+  removePlayerZones,
+  zones,
+  buildPolygonFromLines,
+  generateTerritorySpans,
+  buildZoneRemovePacket,
+} from "./zone";
+import {
+  buildTerritoryUpdatePacket,
+  buildStaticTerritoryUpdatePacket,
+} from "../network/packets";
 
 export const dots: Dot[] = [...mapFile.dots];
 export const lines: Line[] = [...mapFile.lines];
@@ -108,69 +117,87 @@ export function updateBullets(
   broadcastFn: (buf: ArrayBuffer) => void,
   clients: Map<any, PlayerPlus>,
 ) {
-  const toRemove: number[] = [];
-  for (let i = 0; i < bullets.length; i++) {
-    const bullet = bullets[i];
-    // Save current position as lastX/Y
-    bullet.lastX = bullet.x;
-    bullet.lastY = bullet.y;
-    // Update bullet position (assuming 60 ticks per second)
+  const toRemove = new Set<number>();
+
+  for (const bullet of bullets) {
+    // Save previous position
+    const x0 = bullet.x;
+    const y0 = bullet.y;
+
+    // Integrate motion (still assuming 60hz, but now logically correct)
     bullet.x += bullet.sx / 60;
     bullet.y += bullet.sy / 60;
     bullet.lifetime--;
 
-    // Check collision with players (skip bullet's owner and dead players)
+    const x1 = bullet.x;
+    const y1 = bullet.y;
+
+    /* ---------------- PLAYER COLLISION ---------------- */
     for (const p of clients.values()) {
       if (p.playerId === bullet.owner || p.dead) continue;
-      const dist = Math.hypot(p.x - bullet.x, p.y - bullet.y);
-      if (dist < BULLET_RADIUS) {
-        // Use handleBulletCollision to kill the player based on bullet collision
+
+      if (segmentCircleIntersect(x0, y0, x1, y1, p.x, p.y, BULLET_RADIUS)) {
         handleBulletCollision(p, bullet.owner, broadcastFn);
-        toRemove.push(bullet.id);
+        toRemove.add(bullet.id);
         break;
       }
     }
+    if (toRemove.has(bullet.id)) continue;
 
-    // Check collision with dots (skip bullet's owner's dots)
+    /* ---------------- DOT COLLISION ---------------- */
     for (const dot of dots) {
-      if (dot.owner === bullet.owner) continue; // Skip own dots
-      const dist = Math.hypot(dot.x - bullet.x, dot.y - bullet.y);
-      if (dist < BULLET_RADIUS) {
-        // Destroy the dot and its connected lines/zones
-        destroyDotAndConnections(dot.id, bullet.owner, clients, broadcastFn);
-        toRemove.push(bullet.id);
+      if (dot.owner === bullet.owner) continue;
+
+      if (segmentCircleIntersect(x0, y0, x1, y1, dot.x, dot.y, BULLET_RADIUS)) {
+        dot.hp--;
+
+        if (dot.hp <= 0) {
+          destroyDotAndConnections(dot.id, bullet.owner, clients, broadcastFn);
+        }
+
+        toRemove.add(bullet.id);
         break;
       }
     }
+    if (toRemove.has(bullet.id)) continue;
 
-    // Check deflection from enemy lines (no territory breaking)
+    /* ---------------- LINE DEFLECTION ---------------- */
     for (const line of lines) {
       if (line.owner === bullet.owner) continue;
+
       const d1 = dots.find((d) => d.id === line.a);
       const d2 = dots.find((d) => d.id === line.b);
       if (!d1 || !d2) continue;
-      const segDist = distPointToSegment(
-        bullet.x,
-        bullet.y,
-        d1.x,
-        d1.y,
-        d2.x,
-        d2.y,
-      );
-      if (segDist < BULLET_RADIUS) {
-        // Deflect bullets
-        bullet.sx = -bullet.sx * 0.25;
-        bullet.sy = -bullet.sy * 0.25;
-        toRemove.push(bullet.id);
+
+      const dist = distPointToSegment(x1, y1, d1.x, d1.y, d2.x, d2.y);
+
+      if (dist < BULLET_RADIUS) {
+        // Proper deflection (reflect direction)
+        const lx = d2.x - d1.x;
+        const ly = d2.y - d1.y;
+        const len = Math.hypot(lx, ly);
+        const nx = -ly / len;
+        const ny = lx / len;
+
+        const dot = bullet.sx * nx + bullet.sy * ny;
+        bullet.sx -= 2 * dot * nx;
+        bullet.sy -= 2 * dot * ny;
+
+        bullet.sx *= 0.25;
+        bullet.sy *= 0.25;
+
+        // Do NOT remove bullet
         break;
       }
     }
 
+    /* ---------------- LIFETIME ---------------- */
     if (bullet.lifetime <= 0) {
-      toRemove.push(bullet.id);
+      toRemove.add(bullet.id);
     }
   }
-  // Remove expired or spent bullets and broadcast bullet removal packets
+
+  /* ---------------- CLEANUP ---------------- */
   for (const id of toRemove) {
     const index = bullets.findIndex((b) => b.id === id);
     if (index !== -1) {
@@ -277,14 +304,14 @@ export function destroyDotAndConnections(
     const zoneIndex = zones.findIndex((z) => z.id === zoneId);
     if (zoneIndex !== -1) {
       const zone = zones[zoneIndex];
-      
+
       // Rasterize the territory that was broken
       const polygon = buildPolygonFromLines(zone.lines.map((l) => l.lineId));
       const spans = generateTerritorySpans(polygon);
 
       // Find the destroying player's WebSocket
       const destroyingPlayerWs = Array.from(clients.keys()).find(
-        (ws) => clients.get(ws)?.playerId === destroyingPlayerId
+        (ws) => clients.get(ws)?.playerId === destroyingPlayerId,
       );
 
       if (destroyingPlayerWs) {
