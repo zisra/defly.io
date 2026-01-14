@@ -1,8 +1,3 @@
-// Flickering chat in 1v1 mode
-// Make modals dark in dark mode
-// More space for text
-// Search for "// FIX"
-
 import anime from "animejs";
 import "import-jquery";
 import jquery from "jquery";
@@ -12,12 +7,19 @@ import * as PIXI from "pixi.js";
 import addSkins from "./add-skins.json";
 import skinCategoriesImport from "./skin-categories.json";
 
-window.$ = window.jQuery = jquery;
+// Flickering chat in 1v1 mode
+// Make modals dark in dark mode
+// More space for text
+// Search for "// FIX"
+
+window.$ = jquery;
+
+window.jQuery = jquery;
 
 const DAMPING = -0.05;
 const BADGE_COUNT = 61;
 const LOAD_COOLDOWN = 10;
-var skinCategories = skinCategoriesImport.categories;
+var skinCategoriesImport_categories = skinCategoriesImport.categories;
 const SERVER_URL = "http://localhost:8000";
 
 function loadBadges() {
@@ -36,7 +38,7 @@ function loadBadges() {
     });
     empty.classList.add("selected");
     cachedSkins[-1] = selectedSkin;
-    var D = skinPreviews[0];
+    var [D] = skinPreviews;
     const updatedPreview = htmlSkinPreview(-1, 150, true);
     if (D.parentNode !== null) {
       D.parentNode.replaceChild(updatedPreview, D);
@@ -63,7 +65,7 @@ function loadBadges() {
       });
       imgNode.classList.add("selected");
       cachedSkins[-1] = selectedSkin;
-      var D = skinPreviews[0];
+      var [D] = skinPreviews;
       const updatedPreview = htmlSkinPreview(-1, 150, true);
       if (D.parentNode !== null) {
         D.parentNode.replaceChild(updatedPreview, D);
@@ -88,7 +90,9 @@ function saveAs(data, filename = "download") {
 
   // Helper to trigger a click on an anchor
   function triggerClick(node) {
-    setTimeout(() => node.dispatchEvent(new MouseEvent("click")), 0);
+    setTimeout(() => {
+      return node.dispatchEvent(new MouseEvent("click"));
+    }, 0);
   }
 
   // Helper to check for cross-origin URLs
@@ -201,13 +205,19 @@ const MainLoop = (() => {
   }
 
   return {
-    getSimulationTimestep: () => c,
+    getSimulationTimestep: () => {
+      return c;
+    },
     setSimulationTimestep: function (a) {
       c = a;
       return this;
     },
-    getFPS: () => f,
-    getMaxAllowedFPS: () => 1000 / l,
+    getFPS: () => {
+      return f;
+    },
+    getMaxAllowedFPS: () => {
+      return 1000 / l;
+    },
     setMaxAllowedFPS: function (a) {
       if (typeof a === "undefined") {
         a = Infinity;
@@ -260,7 +270,9 @@ const MainLoop = (() => {
       r(x);
       return this;
     },
-    isRunning: () => m,
+    isRunning: () => {
+      return m;
+    },
   };
 })();
 
@@ -621,8 +633,12 @@ function tl() {
   }
   return {
     dppx: V,
-    dpi: () => V() * z.dpi,
-    dpcm: () => V() * z.dpcm,
+    dpi: () => {
+      return V() * z.dpi;
+    },
+    dpcm: () => {
+      return V() * z.dpcm;
+    },
   };
 }
 var jl = tl().dpcm();
@@ -871,8 +887,12 @@ function sl(z, V, l) {
     easing: "easeInQuad",
     opacity: [0, 1],
   });
-  L.addEventListener("click", () => g(true));
-  W.addEventListener("click", () => g(false));
+  L.addEventListener("click", () => {
+    return g(true);
+  });
+  W.addEventListener("click", () => {
+    return g(false);
+  });
 }
 function getWebsocketUri(z) {
   if (
@@ -902,7 +922,9 @@ function checkServerPing(server) {
   websocketConnections[server].addEventListener("error", function (z) {
     if (!this.cancelled) {
       console.log(
-        `${new Date().toLocaleTimeString()} - Error reaching server in ${server} ${z.type} ${z.code}`,
+        `${new Date().toLocaleTimeString()} - Error reaching server in ${server} ${
+          z.type
+        } ${z.code}`,
         "",
       );
     }
@@ -991,10 +1013,10 @@ function bl() {
         }
         if (V.length > 1) {
           for (var v = 1; v < V.length; v++) {
-            var P = V[v];
-            if (P.startsWith("event=")) {
-              P = P.slice(6);
-              var L = JSON.parse(P);
+            var V_v = V[v];
+            if (V_v.startsWith("event=")) {
+              V_v = V_v.slice(6);
+              var L = JSON.parse(V_v);
               var W = new Date(L.ts ? parseInt(L.ts) : L.date).getTime();
               var g = Date.now();
               var q = W - g;
@@ -1110,16 +1132,18 @@ function startSession() {
   P.onreadystatechange = () => {
     if (P.readyState === 4) {
       if (P.status === 200) {
-        var response = P.responseText;
-        if (response.indexOf("LOGIN_ERROR") !== -1) {
+        var P_responseText = P.responseText;
+        if (P_responseText.indexOf("LOGIN_ERROR") !== -1) {
           dl(
             "The session has expired, please reload the page and try again",
             "",
-            () => document.location.reload(),
+            () => {
+              return document.location.reload();
+            },
           );
           return;
         }
-        if (response.indexOf("ERROR") !== -1) {
+        if (P_responseText.indexOf("ERROR") !== -1) {
           if (z) {
             alert(
               "Can't connect to the specified server, it's probably not open right now",
@@ -1138,13 +1162,13 @@ function startSession() {
             xD(
               new Date().toLocaleTimeString() +
                 " - Error selecting server: " +
-                response,
+                P_responseText,
               "error",
             );
           }
           return;
         }
-        if (response.indexOf("RESERVED_NICKNAME") !== -1) {
+        if (P_responseText.indexOf("RESERVED_NICKNAME") !== -1) {
           document.getElementById("play-button").style.display = "block";
           document.getElementById("play-spinner").style.display = "none";
           N = false;
@@ -1157,7 +1181,7 @@ function startSession() {
           );
           return;
         }
-        var parts = response.split(" ");
+        var parts = P_responseText.split(" ");
         // FIX
         if (currentServer === "LOCAL" || currentServer === "TR") {
           serverUri = regions[currentServer].uri;
@@ -1187,7 +1211,11 @@ function startSession() {
     Rl = setTimeout(Xl, 3000);
   };
   console.log(currentServer);
-  var url = `${deflyServer}?r=${currentServer || ""}&m=${hz}&u=${encodeURIComponent("Player")}&fu=${encodeURIComponent(ol("Player"))}&s=${opcode || ""}`;
+  var url = `${deflyServer}?r=${
+    currentServer || ""
+  }&m=${hz}&u=${encodeURIComponent("Player")}&fu=${encodeURIComponent(
+    ol("Player"),
+  )}&s=${opcode || ""}`;
   if (googleLoggedIn) {
     url += "&a=1";
   }
@@ -1258,7 +1286,9 @@ function pingServer() {
   q.addEventListener("error", (e) => {
     console.error(e);
     xD(
-      `${new Date().toLocaleTimeString()} - WebSocket error ${e.type} ${e.code}`,
+      `${new Date().toLocaleTimeString()} - WebSocket error ${e.type} ${
+        e.code
+      }`,
       "error",
     );
   });
@@ -1452,7 +1482,7 @@ function Ol(z) {
   var view = new DataView(z.data);
   opcode = view.getUint8(0);
   switch (opcode) {
-    case 1:
+    case 1: {
       console.error("received map unavailable");
       Al++;
       if ((hz != 0 && hz != 1 && hz != 3) || e != 1) {
@@ -1472,7 +1502,8 @@ function Ol(z) {
         document.getElementById("spawn-warning").style.display = "block";
       }
       break;
-    case 2:
+    }
+    case 2: {
       ((z) => {
         try {
           var V = document.getElementById("cp-iframe");
@@ -1607,10 +1638,10 @@ function Ol(z) {
         }
         cachedSkins[HV] = selectedSkin;
         gD(HV);
-        var J = cl[HV];
+        var cl_HV = cl[HV];
         var x = {};
         for (var R in cl) {
-          if (R != HV && cl[R] == J) {
+          if (R != HV && cl[R] == cl_HV) {
             x[R] = true;
           }
         }
@@ -1805,7 +1836,9 @@ function Ol(z) {
         CD();
         oD = new Date().getTime();
         if (mc) {
-          XV[HV].visible = playerLine.visible = wz.visible = false;
+          XV[HV].visible = false;
+          playerLine.visible = false;
+          wz.visible = false;
           n = XV[HV].position;
           clearTimeout(Sv);
         }
@@ -1867,10 +1900,12 @@ function Ol(z) {
         }
       })(view);
       break;
-    case 3:
+    }
+    case 3: {
       el(new Date().getTime() - Lz.shift());
       break;
-    case 4:
+    }
+    case 4: {
       ((z) => {
         oD = new Date().getTime();
         var V = z.getInt32(1);
@@ -1906,7 +1941,8 @@ function Ol(z) {
         }
       })(view);
       break;
-    case 5:
+    }
+    case 5: {
       ((z) => {
         var V = z.getUint8(1);
         if (V == 3) {
@@ -1942,10 +1978,12 @@ function Ol(z) {
         }, 1000);
       })(view);
       break;
-    case 6:
+    }
+    case 6: {
       Pv(view);
       break;
-    case 49:
+    }
+    case 49: {
       ((z) => {
         var V = Iz;
         for (var l = z.getInt16(1), D = 3, v = 0; v < l; v++) {
@@ -2014,10 +2052,12 @@ function Ol(z) {
         }
       })(view);
       break;
-    case 7:
+    }
+    case 7: {
       gv(view);
       break;
-    case 50:
+    }
+    case 50: {
       ((z) => {
         for (var V = z.getInt16(1), l = 3, D = 0; D < V; D++) {
           var v = z.getInt32(l);
@@ -2070,13 +2110,16 @@ function Ol(z) {
         }
       })(view);
       break;
-    case 8:
+    }
+    case 8: {
       updateZones(view, true);
       break;
-    case 20:
+    }
+    case 20: {
       updateZones(view, false);
       break;
-    case 51:
+    }
+    case 51: {
       ((z) => {
         for (var V = z.getInt16(1), l = 3, D = 0; D < V; D++) {
           l = Uv(z, l, false, false);
@@ -2094,18 +2137,22 @@ function Ol(z) {
         }
       })(view);
       break;
-    case 9:
+    }
+    case 9: {
       Tv(view);
       break;
-    case 10:
+    }
+    case 10: {
       xv(view);
       break;
-    case 52:
+    }
+    case 52: {
       ((z) => {
         sv(z.getInt32(1));
       })(view);
       break;
-    case 11:
+    }
+    case 11: {
       ((z) => {
         var V = z.getInt16(1);
         var l = z.getInt16(3);
@@ -2130,7 +2177,15 @@ function Ol(z) {
               hz == 1 || hz == 2
                 ? generateColorWithTeams(uV[P[g].id])
                 : generateColor(P[g].id);
-            W += `<div class="lb-item${q ? " is-self" : ""}"><span class="color" style="background-color: ${HP(m)}"></span><span class="rank">${g + 1}.</span><span class="player-name${g + 1 >= 10 ? " l" : ""}">${Cl(nz[P[g].id])}</span><span class="points">${P[g].points}</span></div>`;
+            W += `<div class="lb-item${
+              q ? " is-self" : ""
+            }"><span class="color" style="background-color: ${HP(
+              m,
+            )}"></span><span class="rank">${
+              g + 1
+            }.</span><span class="player-name${g + 1 >= 10 ? " l" : ""}">${Cl(
+              nz[P[g].id],
+            )}</span><span class="points">${P[g].points}</span></div>`;
           }
         }
         document.getElementById("lb-top").innerHTML = W;
@@ -2159,19 +2214,21 @@ function Ol(z) {
         }
       })(view);
       break;
-    case 12:
+    }
+    case 12: {
       ((z) => {
         var V = z.getInt32(1);
         if (V == 0) {
           ownPlayer = null;
           playerLine.visible = false;
         } else {
-          var l = RV[V];
-          ownPlayer = l;
+          var RV_V = RV[V];
+          ownPlayer = RV_V;
         }
       })(view);
       break;
-    case 13:
+    }
+    case 13: {
       ((z) => {
         var V = z.getInt32(1);
         var l = z.getInt32(5);
@@ -2183,7 +2240,7 @@ function Ol(z) {
         var W = z.getFloat32(29);
         var g = z.getInt32(33);
         if (Uz[l]) {
-          var q = Uz[l];
+          var Uz_l = Uz[l];
         } else {
           if (!aV || (hz != 1 && hz != 2) || D == MV) {
             if (aV && hz == 0 && D != HV) {
@@ -2224,35 +2281,43 @@ function Ol(z) {
         0;
       })(view);
       break;
-    case 14:
+    }
+    case 14: {
       ((z) => {
         var V = z.getInt32(1);
         if (Uz[V]) {
-          var l = Uz[V];
+          var Uz_V = Uz[V];
           delete Uz[V];
-          o.removeChild(l);
+          o.removeChild(Uz_V);
         }
       })(view);
       break;
-    case 15:
+    }
+    case 15: {
       _v(view);
       break;
-    case 32:
+    }
+    case 32: {
       _v(view, true);
       break;
-    case 16:
+    }
+    case 16: {
       iv(view, true, false);
       break;
-    case 17:
+    }
+    case 17: {
       iv(view, true, true);
       break;
-    case 18:
+    }
+    case 18: {
       iv(view, false, false);
       break;
-    case 19:
+    }
+    case 19: {
       iv(view, false, true);
       break;
-    case 21:
+    }
+    case 21: {
       ((z) => {
         var V = T;
         T = z.getUint8(1);
@@ -2311,7 +2376,7 @@ function Ol(z) {
                 V < az.length &&
                 (!(z[az[V]] < Mz[az[V]]) || !(z[az[V]]++, ++l >= jz));
                 V++
-              );
+              ) {}
               for (var V = 0; V < Bz.length; V++) {
                 document.getElementById("skill-bar-" + V).innerHTML =
                   wv('<span class="full"></span>', z[V]) +
@@ -2355,62 +2420,67 @@ function Ol(z) {
         BP = l > 0;
       })(view);
       break;
-    case 22:
+    }
+    case 22: {
       ((z) => {
         var V = z.getInt32(1);
         var l = z.getInt32(5);
         0;
         if (Uz[l]) {
-          var D = Uz[l];
+          var Uz_l = Uz[l];
           delete Uz[l];
-          o.removeChild(D);
+          o.removeChild(Uz_l);
         }
         if (RV[V]) {
-          var v = RV[V];
-          if (!v.healthBar && hz != 3) {
-            v.healthBar = Zv(v);
-            p.addChild(v.healthBar);
+          var RV_V = RV[V];
+          if (!RV_V.healthBar && hz != 3) {
+            RV_V.healthBar = Zv(RV_V);
+            p.addChild(RV_V.healthBar);
           }
-          v.hp -= 1;
+          RV_V.hp -= 1;
           if (hz == 3) {
-            v.texture = F["dot" + v.hp + "-" + v.maxHP];
+            RV_V.texture = F["dot" + RV_V.hp + "-" + RV_V.maxHP];
           } else {
-            v.healthBar.outer.width = (v.healthBar.width * v.hp) / v.maxHP;
+            RV_V.healthBar.outer.width =
+              (RV_V.healthBar.width * RV_V.hp) / RV_V.maxHP;
           }
         }
       })(view);
       break;
-    case 30:
+    }
+    case 30: {
       ((z) => {
         var V = z.getInt32(1);
         0;
         if (RV[V]) {
-          var l = RV[V];
+          var RV_V = RV[V];
           if (z.byteLength >= 10) {
-            l.maxHP = z.getUint8(5);
+            RV_V.maxHP = z.getUint8(5);
             var D = z.getFloat32(6);
-            if (!l.shield) {
-              Lv(l, D);
+            if (!RV_V.shield) {
+              Lv(RV_V, D);
             }
-            l.shield.appearPercent = D;
-            l.shield.lastAppearTurn = -1000;
-            l.shield.state = 0;
-            l.shield.alpha = 0;
+            RV_V.shield.appearPercent = D;
+            RV_V.shield.lastAppearTurn = -1000;
+            RV_V.shield.state = 0;
+            RV_V.shield.alpha = 0;
           }
-          l.hp = l.maxHP;
+          RV_V.hp = RV_V.maxHP;
           if (hz == 3) {
-            l.texture = F["dot" + l.hp + "-" + l.maxHP];
-          } else if (l.healthBar) {
-            p.removeChild(l.healthBar);
-            delete l.healthBar;
+            RV_V.texture = F["dot" + RV_V.hp + "-" + RV_V.maxHP];
+          } else if (RV_V.healthBar) {
+            p.removeChild(RV_V.healthBar);
+            delete RV_V.healthBar;
           }
         }
       })(view);
       break;
-    case 23:
+    }
+    case 23: {
       document.getElementById("choose-superpower").style.display = "block";
       break;
-    case 24:
+    }
+    case 24: {
       ((z) => {
         Zz = z.getFloat32(1);
         var V = Fz;
@@ -2426,6 +2496,7 @@ function Ol(z) {
         }
       })(view);
       break;
+    }
     case 25: {
       var D = view.getInt32(1);
       var v = view.getInt32(5);
@@ -2438,7 +2509,7 @@ function Ol(z) {
       }
       break;
     }
-    case 26:
+    case 26: {
       ((z) => {
         var V = z.getInt32(1);
         var l = z.getFloat32(5);
@@ -2466,19 +2537,22 @@ function Ol(z) {
           y: c,
           rotation: Math.PI * 2,
           easing: "easeOutCubic",
-          complete: ((z) => () => {
-            o.removeChild(z);
-            anime({
-              targets: U,
-              alpha: [L, 1],
-              easing: "easeInQuint",
-              duration: 5000,
-            });
+          complete: ((z) => {
+            return () => {
+              o.removeChild(z);
+              anime({
+                targets: U,
+                alpha: [L, 1],
+                easing: "easeInQuint",
+                duration: 5000,
+              });
+            };
           })(P),
         });
       })(view);
       break;
-    case 43:
+    }
+    case 43: {
       ((z) => {
         z.getInt32(1);
         var V = z.getFloat32(5);
@@ -2498,16 +2572,19 @@ function Ol(z) {
           y: v,
           rotation: Math.PI * 2,
           easing: "easeOutCubic",
-          complete: ((z) => () => {
-            setTimeout(() => {
-              o.removeChild(z);
-              $v(z.x, z.y, 6);
-            }, 1400);
+          complete: ((z) => {
+            return () => {
+              setTimeout(() => {
+                o.removeChild(z);
+                $v(z.x, z.y, 6);
+              }, 1400);
+            };
           })(c),
         });
       })(view);
       break;
-    case 53:
+    }
+    case 53: {
       ((z) => {
         var V = z.getInt32(1);
         var l = z.getFloat32(5);
@@ -2528,16 +2605,19 @@ function Ol(z) {
           y: c,
           rotation: Math.PI * 2,
           easing: "easeOutCubic",
-          complete: ((z) => () => {
-            setTimeout(() => {
-              o.removeChild(z);
-              $v(z.x, z.y, 6);
-            }, 1400);
+          complete: ((z) => {
+            return () => {
+              setTimeout(() => {
+                o.removeChild(z);
+                $v(z.x, z.y, 6);
+              }, 1400);
+            };
           })(P),
         });
       })(view);
       break;
-    case 27:
+    }
+    case 27: {
       ((z) => {
         var V = z.getInt32(1);
         var l = z.getFloat32(5);
@@ -2571,38 +2651,43 @@ function Ol(z) {
           y: 0,
           easing: "easeInCubic",
           duration: Dl[5] * 500,
-          complete: ((z, v) => () => {
-            Z.removeChild(z);
-            if (XV[V]) {
+          complete: ((z, v) => {
+            return () => {
+              Z.removeChild(z);
               if (XV[V]) {
-                XV[V].position.set(l, D);
+                if (XV[V]) {
+                  XV[V].position.set(l, D);
+                }
+                anime({
+                  targets: XV[V]
+                    ? XV[V].scale
+                    : {
+                        x: 0,
+                        y: 0,
+                      },
+                  x: P,
+                  y: L,
+                  easing: "easeOutCubic",
+                  duration: Dl[5] * 500,
+                  complete: ((z) => {
+                    return () => {
+                      Z.removeChild(z);
+                      if (XV[V]) {
+                        XV[V].scale.set(1, 1);
+                      }
+                    };
+                  })(v),
+                });
+              } else {
+                Z.removeChild(v);
               }
-              anime({
-                targets: XV[V]
-                  ? XV[V].scale
-                  : {
-                      x: 0,
-                      y: 0,
-                    },
-                x: P,
-                y: L,
-                easing: "easeOutCubic",
-                duration: Dl[5] * 500,
-                complete: ((z) => () => {
-                  Z.removeChild(z);
-                  if (XV[V]) {
-                    XV[V].scale.set(1, 1);
-                  }
-                })(v),
-              });
-            } else {
-              Z.removeChild(v);
-            }
+            };
           })(v, c),
         });
       })(view);
       break;
-    case 28:
+    }
+    case 28: {
       ((z) => {
         Kz = z.getInt32(1);
         if (hz != 2 || n) {
@@ -2647,7 +2732,8 @@ function Ol(z) {
         }
       })(view);
       break;
-    case 29:
+    }
+    case 29: {
       ((z) => {
         var V = z.getInt32(1);
         var l = Nl(z, 5);
@@ -2690,7 +2776,8 @@ function Ol(z) {
         }
       })(view);
       break;
-    case 31:
+    }
+    case 31: {
       ((z) => {
         var V = z.getInt32(1);
         if (V != 0) {
@@ -2762,7 +2849,8 @@ function Ol(z) {
         }, 100);
       })(view);
       break;
-    case 34:
+    }
+    case 34: {
       ((z) => {
         z.getUint8(1);
         var V = z.getFloat32(2);
@@ -2810,7 +2898,8 @@ function Ol(z) {
         }
       })(view);
       break;
-    case 35:
+    }
+    case 35: {
       ((z) => {
         var V = mc && e == 1;
         if (hz == 2) {
@@ -2863,8 +2952,8 @@ function Ol(z) {
         if (hz == 1) {
           U += '</tr><tr class="map-percent">';
           for (var t in v) {
-            var a = v[t];
-            U += "<td>" + rv(a.mapPercent ? a.mapPercent : 0) + "%</td>";
+            var v_t = v[t];
+            U += "<td>" + rv(v_t.mapPercent ? v_t.mapPercent : 0) + "%</td>";
           }
         }
         if (!V) {
@@ -2878,32 +2967,32 @@ function Ol(z) {
         }
         U += '</tr><tr class="player-names">';
         for (var t in v) {
-          var a = v[t];
+          var v_t = v[t];
           U += "<td>";
-          if (isTourneyOrganizer && V && a.members.length > 6) {
+          if (isTourneyOrganizer && V && v_t.members.length > 6) {
             var B = [];
             for (var c = 0; c < 7; c++) {
               var C;
               do {
-                C = Math.floor(Math.random() * a.members.length);
+                C = Math.floor(Math.random() * v_t.members.length);
               } while (B.indexOf(C) !== -1);
               B.push(C);
             }
             var p = [];
             for (var c = 0; c < B.length; c++) {
-              p.push(a.members[B[c]]);
+              p.push(v_t.members[B[c]]);
             }
-            a.members = p;
+            v_t.members = p;
           }
-          for (var c = 0; c < Math.min(a.members.length, 6); c++) {
-            var Y = a.members[c];
+          for (var c = 0; c < Math.min(v_t.members.length, 6); c++) {
+            var Y = v_t.members[c];
             var o = nz[Y] ? nz[Y] : "Unknown";
             if (c > 0) {
               U += "<br />";
             }
             U += Cl(o);
           }
-          if (a.members.length > 6) {
+          if (v_t.members.length > 6) {
             U += "<br />...";
           }
           U += "</td>";
@@ -2955,13 +3044,16 @@ function Ol(z) {
         }
       })(view);
       break;
-    case 36:
+    }
+    case 36: {
       fv(view);
       break;
-    case 37:
+    }
+    case 37: {
       fv(view, true);
       break;
-    case 38:
+    }
+    case 38: {
       ((z) => {
         var V = 1;
         var l = Pz >= 1 ? 2 : 1;
@@ -2985,7 +3077,8 @@ function Ol(z) {
         }
       })(view);
       break;
-    case 39:
+    }
+    case 39: {
       ((z) => {
         if (WV) {
           return;
@@ -3000,7 +3093,8 @@ function Ol(z) {
         XD(V, PV ? "info-dark" : "info");
       })(view);
       break;
-    case 40:
+    }
+    case 40: {
       ((z) => {
         if (hz == 4) {
           var V = z.getInt32(1);
@@ -3168,7 +3262,8 @@ function Ol(z) {
         }
       })(view);
       break;
-    case 54:
+    }
+    case 54: {
       ((z) => {
         var V = z.getInt32(1);
         if (V == HV) {
@@ -3187,7 +3282,8 @@ function Ol(z) {
         cv = V;
       })(view);
       break;
-    case 41:
+    }
+    case 41: {
       ((z) => {
         var V = z.getInt32(1);
         var l = Nl(z, 5);
@@ -3248,7 +3344,8 @@ function Ol(z) {
         }
       })(view);
       break;
-    case 42:
+    }
+    case 42: {
       ((z) => {
         var V = z.getInt32(1);
         var l = z.getFloat32(5);
@@ -3292,7 +3389,8 @@ function Ol(z) {
         }
       })(view);
       break;
-    case 44:
+    }
+    case 44: {
       ((z) => {
         var V = JV;
         JV = z.getUint8(1);
@@ -3367,59 +3465,67 @@ function Ol(z) {
         }
       })(view);
       break;
-    case 45:
+    }
+    case 45: {
       ((z) => {
         var V = z.getUint8(1);
         var l = rD[z.getUint8(2)];
         var D = z.getInt32(3);
-        var v = l.progress;
+        var l_progress = l.progress;
         if (V == 0) {
-          v.clear();
-          v.visible = true;
-          if (v.animInterval) {
-            clearInterval(v.animInterval);
+          l_progress.clear();
+          l_progress.visible = true;
+          if (l_progress.animInterval) {
+            clearInterval(l_progress.animInterval);
           }
-          v.startTime = new Date().getTime();
-          v.animInterval = setInterval(() => {
-            var z = new Date().getTime() - v.startTime;
-            v.clear();
+          l_progress.startTime = new Date().getTime();
+          l_progress.animInterval = setInterval(() => {
+            var z = new Date().getTime() - l_progress.startTime;
+            l_progress.clear();
             var V = Math.min(z, D) / D;
             if (JV == 4) {
               V = 1 - V;
             }
             if (V > 0) {
-              v.beginFill(AV[2]);
-              v.arc(
+              l_progress.beginFill(AV[2]);
+              l_progress.arc(
                 0,
                 0,
                 l.radius,
                 -Math.PI / 2,
                 -Math.PI / 2 + Math.PI * 2 * V,
               );
-              v.lineTo(0, 0);
-              v.endFill();
+              l_progress.lineTo(0, 0);
+              l_progress.endFill();
             }
             if (z > D) {
-              clearInterval(v.animInterval);
-              delete v.animInterval;
-              delete v.startTime;
+              clearInterval(l_progress.animInterval);
+              delete l_progress.animInterval;
+              delete l_progress.startTime;
             }
           }, 20);
         } else if (V == 1) {
           l.progress.visible = false;
         } else if (V == 2) {
-          if (v.animInterval) {
-            clearInterval(v.animInterval);
+          if (l_progress.animInterval) {
+            clearInterval(l_progress.animInterval);
           }
-          v.clear();
-          v.beginFill(AV[2]);
-          v.arc(0, 0, l.radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2);
-          v.lineTo(0, 0);
-          v.endFill();
+          l_progress.clear();
+          l_progress.beginFill(AV[2]);
+          l_progress.arc(
+            0,
+            0,
+            l.radius,
+            -Math.PI / 2,
+            -Math.PI / 2 + Math.PI * 2,
+          );
+          l_progress.lineTo(0, 0);
+          l_progress.endFill();
         }
       })(view);
       break;
-    case 46:
+    }
+    case 46: {
       ((z) => {
         var V = z.getFloat32(1);
         document.getElementById("money-left-gm2").innerHTML = V;
@@ -3440,14 +3546,16 @@ function Ol(z) {
         dD();
       })(view);
       break;
-    case 47:
+    }
+    case 47: {
       ((z) => {
         var V = z.getInt32(1);
         document.getElementById("respawn-button").innerHTML =
           V > 0 ? "Respawn<div>at level " + V + "</div>" : "Respawn";
       })(view);
       break;
-    case 48:
+    }
+    case 48: {
       ((z) => {
         var V = z.getUint8(1);
         uD = [];
@@ -3468,11 +3576,13 @@ function Ol(z) {
         document.getElementById("map-vote").style.display = "block";
       })(view);
       break;
-    case 55:
+    }
+    case 55: {
       document.getElementById("spawn-lose").style.display = "block";
       document.getElementById("respawn-button").style.display = "none";
       break;
-    case 56:
+    }
+    case 56: {
       ((z) => {
         kothCoordinates = {
           x1: z.getFloat32(1),
@@ -3484,7 +3594,8 @@ function Ol(z) {
         F["tower-kh"] = PIXI.Texture.fromImage("img/tower-kh.png");
       })(view);
       break;
-    case 57:
+    }
+    case 57: {
       ((z) => {
         if (Rv) {
           return;
@@ -3504,7 +3615,8 @@ function Ol(z) {
         }
       })(view);
       break;
-    case 58:
+    }
+    case 58: {
       ((z) => {
         var V = z.getInt32(1);
         var l = z.getFloat32(5);
@@ -3553,7 +3665,8 @@ function Ol(z) {
         }
       })(view);
       break;
-    case 59:
+    }
+    case 59: {
       ((z) => {
         if (Rv) {
           return;
@@ -3564,7 +3677,8 @@ function Ol(z) {
         zl = true;
       })(view);
       break;
-    case 60:
+    }
+    case 60: {
       ((z) => {
         var V = false;
         if (!wD) {
@@ -3632,12 +3746,12 @@ function Ol(z) {
           var L = z.getInt32(D + 8);
           var W = z.getUint8(D + 12);
           D += 13;
-          var g = nz[c];
+          var nz_c = nz[c];
           if (!V && !EV[c]) {
-            XD(Cl(g) + " entered the lobby", PV ? "info-dark" : "info");
+            XD(Cl(nz_c) + " entered the lobby", PV ? "info-dark" : "info");
           }
           EV[c] = {
-            name: g,
+            name: nz_c,
             kills: P,
             deaths: L,
             status: W,
@@ -3650,7 +3764,8 @@ function Ol(z) {
         OD();
       })(view);
       break;
-    case 61:
+    }
+    case 61: {
       ((z) => {
         var V = z.getInt32(1);
         XD(Cl(EV[V].name) + " left the lobby", PV ? "info-dark" : "info");
@@ -3664,7 +3779,8 @@ function Ol(z) {
         }
       })(view);
       break;
-    case 62:
+    }
+    case 62: {
       ((z) => {
         var V = z.getInt32(1);
         if (V) {
@@ -3686,7 +3802,8 @@ function Ol(z) {
         document.getElementById("gm-1v1-duel-list").innerHTML = D;
       })(view);
       break;
-    case 63:
+    }
+    case 63: {
       ((z) => {
         var V = z.getInt32(1);
         var l = z.getUint8(5);
@@ -3708,7 +3825,8 @@ function Ol(z) {
         }
       })(view);
       break;
-    case 64:
+    }
+    case 64: {
       ((z) => {
         var V = Nl(z, 1)
           .replace(/[ ,-]+/g, " ")
@@ -3724,7 +3842,8 @@ function Ol(z) {
         }
       })(view);
       break;
-    case 98:
+    }
+    case 98: {
       xz = true;
       console.log("Received: kicked for inactivity");
       try {
@@ -3734,6 +3853,7 @@ function Ol(z) {
         document.location.reload();
       }
       break;
+    }
     case 99: {
       var c = new Date().getTime() - P;
       el(c);
@@ -3741,8 +3861,9 @@ function Ol(z) {
       0;
       break;
     }
-    default:
+    default: {
       console.log("unhandled message code", opcode);
+    }
   }
 }
 function el(z) {
@@ -3756,7 +3877,8 @@ function el(z) {
       g = z;
     }
   } else {
-    W = L = z;
+    W = z;
+    L = z;
     g = L;
   }
 }
@@ -4273,7 +4395,8 @@ var DD = {
 };
 function vD(z, V) {
   if (!lD || lD.width != z || lD.height != V) {
-    (lD = document.createElement("canvas")).width = z;
+    lD = document.createElement("canvas");
+    lD.width = z;
     lD.height = V;
   }
   return lD;
@@ -4335,9 +4458,9 @@ function htmlSkinPreview(z, size, showName) {
     willReadFrequently: true,
   });
   const skinId = parseInt(cachedSkins[z]) || 1;
-  let skinData = DD[skinId];
-  if (!skinData && window.location.search === "?skin-editor") {
-    skinData = DD[1];
+  let DD_skinId = DD[skinId];
+  if (!DD_skinId && window.location.search === "?skin-editor") {
+    DD_skinId = DD[1];
   }
   const container = document.createElement("div");
   container.skinId = skinId;
@@ -4346,7 +4469,7 @@ function htmlSkinPreview(z, size, showName) {
   container.style.width = `${size}px`;
   container.style.height = `${size + (showName ? 10 : 0)}px`; // leave space for name
   container.style.fontFamily = "Arial";
-  if (!skinData) {
+  if (!DD_skinId) {
     container.className = "loading";
     return container;
   }
@@ -4363,8 +4486,8 @@ function htmlSkinPreview(z, size, showName) {
   baseImage.addEventListener("click", () => {
     defly.chooseSkin();
   });
-  if (F[skinData.base]) {
-    const base = F[skinData.base];
+  if (F[DD_skinId.base]) {
+    const base = F[DD_skinId.base];
     ctx.drawImage(
       base.baseTexture.source,
       base.orig.x,
@@ -4378,8 +4501,8 @@ function htmlSkinPreview(z, size, showName) {
     );
     LD(ctx, generateColor(z));
   }
-  if (F[skinData.notint]) {
-    const overlay = F[skinData.notint];
+  if (F[DD_skinId.notint]) {
+    const overlay = F[DD_skinId.notint];
     ctx.drawImage(
       overlay.baseTexture.source,
       overlay.orig.x,
@@ -4402,7 +4525,7 @@ function htmlSkinPreview(z, size, showName) {
   ];
   const visibility = visibilityGroup.includes(skinId) ? 1 : 2;
   container.rotors = [];
-  for (const rotor of skinData.rotors) {
+  for (const rotor of DD_skinId.rotors) {
     if (!F[rotor.img] || parseInt(rotor.visibility) === visibility) {
       continue;
     }
@@ -4457,9 +4580,13 @@ function htmlSkinPreview(z, size, showName) {
     }
     rotorImg.src = rotorSrc;
     if (rotor.speed > 0) {
-      rotorImg.style.animation = `spinInverse ${(Math.PI * 2) / rotor.speed}s linear infinite`;
+      rotorImg.style.animation = `spinInverse ${
+        (Math.PI * 2) / rotor.speed
+      }s linear infinite`;
     } else if (rotor.speed < 0) {
-      rotorImg.style.animation = `spin ${(Math.PI * 2) / -rotor.speed}s linear infinite`;
+      rotorImg.style.animation = `spin ${
+        (Math.PI * 2) / -rotor.speed
+      }s linear infinite`;
     }
     if (rotor.layer !== undefined) {
       container.insertBefore(rotorImg, container.childNodes[rotor.layer]);
@@ -4544,17 +4671,17 @@ function htmlSkinPreview(z, size, showName) {
   container.appendChild(nameWrapper);
   if (badgeNumber && badgeNumber > 0 && badgeElement.tagName === "IMG") {
     if (F[badgeKey]) {
-      const texture = F[badgeKey];
+      const F_badgeKey = F[badgeKey];
       const badgeCanvas = document.createElement("canvas");
-      badgeCanvas.width = texture.width;
-      badgeCanvas.height = texture.height;
+      badgeCanvas.width = F_badgeKey.width;
+      badgeCanvas.height = F_badgeKey.height;
       const badgeCtx = badgeCanvas.getContext("2d");
       badgeCtx.drawImage(
-        texture.baseTexture.source,
-        texture.orig.x,
-        texture.orig.y,
-        texture.orig.width,
-        texture.orig.height,
+        F_badgeKey.baseTexture.source,
+        F_badgeKey.orig.x,
+        F_badgeKey.orig.y,
+        F_badgeKey.orig.width,
+        F_badgeKey.orig.height,
         0,
         0,
         badgeCanvas.width,
@@ -4887,15 +5014,15 @@ function YD(z) {
   }
   for (var c in XV) {
     if (c != "ghost" && !D[c]) {
-      var h = XV[c];
+      var XV_c = XV[c];
       delete XV[c];
-      Z.removeChild(h);
-      Y.removeChild(h.usernameText);
-      if (h.shield) {
-        Z.removeChild(h.shield);
+      Z.removeChild(XV_c);
+      Y.removeChild(XV_c.usernameText);
+      if (XV_c.shield) {
+        Z.removeChild(XV_c.shield);
       }
-      if (h.badge) {
-        Y.removeChild(h.badge);
+      if (XV_c.badge) {
+        Y.removeChild(XV_c.badge);
       }
     }
   }
@@ -5188,20 +5315,20 @@ function OD() {
   const z = [];
   for (var V in EV) {
     z.push(V);
-    var l = EV[V];
-    EV[V].statusText = l.challenged
+    var EV_V = EV[V];
+    EV[V].statusText = EV_V.challenged
       ? "Asked"
-      : l.status == 0
+      : EV_V.status == 0
         ? "Lobby"
         : "Arena";
   }
   if (kD != 0) {
     ((z, V, l) => {
-      z.sort((z, D) =>
-        typeof EV[z][V] == "string"
+      z.sort((z, D) => {
+        return typeof EV[z][V] == "string"
           ? EV[z][V].localeCompare(EV[D][V]) * (l ? 1 : -1)
-          : (EV[z][V] - EV[D][V]) * (l ? 1 : -1),
-      );
+          : (EV[z][V] - EV[D][V]) * (l ? 1 : -1);
+      });
     })(z, ID[GD], kD == 1);
   }
   const D = document
@@ -5212,13 +5339,13 @@ function OD() {
   }
   var v = "";
   for (var c = 0; c < z.length; c++) {
-    const V = z[c];
-    l = EV[V];
+    const z_c = z[c];
+    l = EV[z_c];
     v +=
       '<tr id="gm1-player-"+id ' +
-      (V == HV ? 'class="is-local-player" ' : "") +
+      (z_c == HV ? 'class="is-local-player" ' : "") +
       'onclick="defly.select1v1Player(' +
-      V +
+      z_c +
       ');"><td>' +
       Cl(l.name) +
       "</td><td>" +
@@ -5446,33 +5573,33 @@ function updateZones(data, isUpdate) {
       if (!yV[U]) {
         console.error("new zone: line not found: " + U);
       }
-      var j = yV[U];
-      m.push(j);
+      var yV_U = yV[U];
+      m.push(yV_U);
       if (t) {
-        j.leftZoneId = l;
+        yV_U.leftZoneId = l;
       } else {
-        j.rightZoneId = l;
+        yV_U.rightZoneId = l;
       }
       if (W == 1) {
         var a;
-        if (j.dot1 == g.dot1 || j.dot1 == g.dot2) {
-          a = j.dot1;
-        } else if (j.dot2 == g.dot1 || j.dot2 == g.dot2) {
-          a = j.dot2;
+        if (yV_U.dot1 == g.dot1 || yV_U.dot1 == g.dot2) {
+          a = yV_U.dot1;
+        } else if (yV_U.dot2 == g.dot1 || yV_U.dot2 == g.dot2) {
+          a = yV_U.dot2;
         }
         var B = g.dot1 == a ? g.dot2 : g.dot1;
         if (!P) {
           h.push(B.x, B.y);
           h.push(a.x, a.y);
         }
-        q = j.dot1 == a ? j.dot2 : j.dot1;
+        q = yV_U.dot1 == a ? yV_U.dot2 : yV_U.dot1;
       } else if (W > 1) {
         if (!P) {
           h.push(q.x, q.y);
         }
-        q = j.dot1 != q ? j.dot1 : j.dot2;
+        q = yV_U.dot1 != q ? yV_U.dot1 : yV_U.dot2;
       }
-      g = j;
+      g = yV_U;
     }
     if (P) {
       var p = 15 + c * 5;
@@ -5500,8 +5627,7 @@ function updateZones(data, isUpdate) {
         var Q = [];
         var d = h[h.length - 2];
         var s = h[h.length - 1];
-        var J = h[0];
-        var x = h[1];
+        var [J, x] = h;
         for (W = 0; W < h.length / 2; W++) {
           F = J;
           K = x;
@@ -5535,7 +5661,8 @@ function updateZones(data, isUpdate) {
         h = Q;
       }
     }
-    (L = new PIXI.Graphics()).simplified = P;
+    L = new PIXI.Graphics();
+    L.simplified = P;
     if (P) {
       L.simplifiedDotPath = o;
     }
@@ -5622,33 +5749,33 @@ function Uv(z, V, l, D) {
       if (!yV[t]) {
         console.error("new zone: line not found: " + t);
       }
-      var a = yV[t];
-      h.push(a);
+      var yV_t = yV[t];
+      h.push(yV_t);
       if (j) {
-        a.leftZoneId = v;
+        yV_t.leftZoneId = v;
       } else {
-        a.rightZoneId = v;
+        yV_t.rightZoneId = v;
       }
       if (g == 1) {
         var B;
-        if (a.dot1 == q.dot1 || a.dot1 == q.dot2) {
-          B = a.dot1;
-        } else if (a.dot2 == q.dot1 || a.dot2 == q.dot2) {
-          B = a.dot2;
+        if (yV_t.dot1 == q.dot1 || yV_t.dot1 == q.dot2) {
+          B = yV_t.dot1;
+        } else if (yV_t.dot2 == q.dot1 || yV_t.dot2 == q.dot2) {
+          B = yV_t.dot2;
         }
         var p = q.dot1 == B ? q.dot2 : q.dot1;
         if (!l) {
           U.push(p.x, p.y);
           U.push(B.x, B.y);
         }
-        m = a.dot1 == B ? a.dot2 : a.dot1;
+        m = yV_t.dot1 == B ? yV_t.dot2 : yV_t.dot1;
       } else if (g > 1) {
         if (!l) {
           U.push(m.x, m.y);
         }
-        m = a.dot1 != m ? a.dot1 : a.dot2;
+        m = yV_t.dot1 != m ? yV_t.dot1 : yV_t.dot2;
       }
-      q = a;
+      q = yV_t;
     }
     if (l) {
       var Y = z.getInt16(V);
@@ -5673,8 +5800,7 @@ function Uv(z, V, l, D) {
       var Q = [];
       var d = U[U.length - 2];
       var s = U[U.length - 1];
-      var J = U[0];
-      var x = U[1];
+      var [J, x] = U;
       for (g = 0; g < U.length / 2; g++) {
         F = J;
         K = x;
@@ -5707,7 +5833,8 @@ function Uv(z, V, l, D) {
       }
       U = Q;
     }
-    (W = new PIXI.Graphics()).simplified = l;
+    W = new PIXI.Graphics();
+    W.simplified = l;
     if (l) {
       W.simplifiedDotPath = o;
     }
@@ -5790,9 +5917,9 @@ function Uv(z, V, l, D) {
             l < V.length;
             l++
           ) {
-            var D = V[l];
-            if (D.owner != z.owner && Cv(z.polygon, D.position)) {
-              tv(D);
+            var V_l = V[l];
+            if (V_l.owner != z.owner && Cv(z.polygon, V_l.position)) {
+              tv(V_l);
             }
           }
         })(W);
@@ -5817,8 +5944,8 @@ function jv(z) {
 }
 function av(z) {
   for (var V = i.getAllInRange(z.position, 0, 0), l = 0; l < V.length; l++) {
-    var D = V[l];
-    if (z.owner != D.owner && Cv(D.polygon, z.position)) {
+    var V_l = V[l];
+    if (z.owner != V_l.owner && Cv(V_l.polygon, z.position)) {
       tv(z);
     }
   }
@@ -5835,9 +5962,9 @@ function Bv(z) {
     l < V.length;
     l++
   ) {
-    var D = V[l];
-    if (D.owner != z.owner && Cv(z.polygon, D.position)) {
-      jv(D);
+    var V_l = V[l];
+    if (V_l.owner != z.owner && Cv(z.polygon, V_l.position)) {
+      jv(V_l);
     }
   }
 }
@@ -5846,15 +5973,15 @@ function Cv(z, V) {
   var D = z[z.length - 1];
   var v = false;
   for (var c = 0; c < z.length; c += 2) {
-    var P = z[c];
+    var z_c = z[c];
     var L = z[c + 1];
     if (
       ((L < V.y && D >= V.y) || (D < V.y && L >= V.y)) &&
-      P + ((V.y - L) / (D - L)) * (l - P) < V.x
+      z_c + ((V.y - L) / (D - L)) * (l - z_c) < V.x
     ) {
       v = !v;
     }
-    l = P;
+    l = z_c;
     D = L;
   }
   return v;
@@ -5916,8 +6043,10 @@ function ov(z, V, l) {
       alpha: 0,
       duration: 250,
       easing: "linear",
-      complete: ((z) => () => {
-        C.removeChild(z);
+      complete: ((z) => {
+        return () => {
+          C.removeChild(z);
+        };
       })(z),
     });
   } else {
@@ -5964,9 +6093,9 @@ function ov(z, V, l) {
     }
   }
   for (var P in D) {
-    var L = RV[P];
-    if (L) {
-      Yv(L);
+    var RV_P = RV[P];
+    if (RV_P) {
+      Yv(RV_P);
     }
   }
 }
@@ -6087,42 +6216,42 @@ function fv(z, V) {
 function Tv(z) {
   var V = z.getInt32(1);
   var l = z.getInt32(5);
-  var D = Uz[l];
+  var Uz_l = Uz[l];
   if (RV[V]) {
-    var v = RV[V];
+    var RV_V = RV[V];
     delete RV[V];
     if (E) {
-      E.remove(v, v.position);
+      E.remove(RV_V, RV_V.position);
     }
-    a.removeChild(v);
+    a.removeChild(RV_V);
     Hv(
       hz == 1 || hz == 2
-        ? generateColorWithTeams(v.owner)
-        : generateColor(v.owner),
-      v.x,
-      v.y,
+        ? generateColorWithTeams(RV_V.owner)
+        : generateColor(RV_V.owner),
+      RV_V.x,
+      RV_V.y,
       6,
       Iz,
       2,
-      D
+      Uz_l
         ? {
-            x: D.sx * 0.25,
-            y: D.sy * 0.25,
+            x: Uz_l.sx * 0.25,
+            y: Uz_l.sy * 0.25,
           }
         : undefined,
-      hz == 3 && v.isCaptured ? 0.6 : 1,
+      hz == 3 && RV_V.isCaptured ? 0.6 : 1,
     );
-    if (v.healthBar) {
-      p.removeChild(v.healthBar);
+    if (RV_V.healthBar) {
+      p.removeChild(RV_V.healthBar);
     }
-    if (v.shield) {
-      a.removeChild(v.shield);
+    if (RV_V.shield) {
+      a.removeChild(RV_V.shield);
     }
-    if (v.text) {
-      a.removeChild(v.text);
+    if (RV_V.text) {
+      a.removeChild(RV_V.text);
     }
-    for (var c = 0; c < v.lines.length; c++) {
-      var P = v.lines[c];
+    for (var c = 0; c < RV_V.lines.length; c++) {
+      var P = RV_V.lines[c];
       delete yV[P.lineId];
       if (_) {
         _.removeLine(P, P.dot1.position, P.dot2.position);
@@ -6132,8 +6261,10 @@ function Tv(z) {
         alpha: 0,
         duration: 250,
         easing: "linear",
-        complete: ((z) => () => {
-          B.removeChild(z);
+        complete: ((z) => {
+          return () => {
+            B.removeChild(z);
+          };
         })(P),
       });
       if (P.leftZoneId && bV[P.leftZoneId]) {
@@ -6142,7 +6273,7 @@ function Tv(z) {
       if (P.rightZoneId && bV[P.rightZoneId]) {
         ov(bV[P.rightZoneId], true);
       }
-      var L = P.dot1 == v ? P.dot2 : P.dot1;
+      var L = P.dot1 == RV_V ? P.dot2 : P.dot1;
       L.lines.splice(L.lines.indexOf(P), 1);
       Fv(L);
     }
@@ -6157,19 +6288,19 @@ function Tv(z) {
       6,
       Iz,
       2,
-      D
+      Uz_l
         ? {
-            x: D.sx * 0.25,
-            y: D.sy * 0.25,
+            x: Uz_l.sx * 0.25,
+            y: Uz_l.sy * 0.25,
           }
         : undefined,
       1,
     );
   }
-  if (D) {
+  if (Uz_l) {
     delete Uz[l];
-    o.removeChild(D);
-    if (D.creator == HV && qz < 3 && v && ++Yz <= 10) {
+    o.removeChild(Uz_l);
+    if (Uz_l.creator == HV && qz < 3 && v && ++Yz <= 10) {
       Ic(v.x, v.y, "+10");
     }
   }
@@ -6190,8 +6321,10 @@ function $v(z, V, l) {
     height: [0, l * 2 * 1.2],
     duration: 500,
     easing: "linear",
-    complete: ((z) => () => {
-      p.removeChild(z);
+    complete: ((z) => {
+      return () => {
+        p.removeChild(z);
+      };
     })(D),
   });
 }
@@ -6252,39 +6385,43 @@ function sv(z) {
       alpha: 0,
       duration: 250,
       easing: "linear",
-      complete: ((z) => () => {
-        C.removeChild(z);
+      complete: ((z) => {
+        return () => {
+          C.removeChild(z);
+        };
       })(bV[v]),
     });
-    var c = bV[v];
+    var bV_v = bV[v];
     delete bV[v];
     if (i) {
       i.removeZone(
-        c,
-        c.zoneBounds.minX,
-        c.zoneBounds.maxX,
-        c.zoneBounds.minY,
-        c.zoneBounds.maxY,
+        bV_v,
+        bV_v.zoneBounds.minX,
+        bV_v.zoneBounds.maxX,
+        bV_v.zoneBounds.minY,
+        bV_v.zoneBounds.maxY,
       );
       if (hz == 3) {
-        Bv(c);
+        Bv(bV_v);
       }
     }
   }
   for (var v in l) {
-    var P = yV[v];
+    var yV_v = yV[v];
     anime({
-      targets: P,
+      targets: yV_v,
       alpha: 0,
       duration: 250,
       easing: "linear",
-      complete: ((z) => () => {
-        B.removeChild(z);
-      })(P),
+      complete: ((z) => {
+        return () => {
+          B.removeChild(z);
+        };
+      })(yV_v),
     });
     delete yV[v];
     if (_) {
-      _.removeLine(P, P.dot1.position, P.dot2.position);
+      _.removeLine(yV_v, yV_v.dot1.position, yV_v.dot2.position);
     }
   }
   for (var v in D) {
@@ -6302,14 +6439,16 @@ function sv(z) {
       alpha: 0,
       duration: 250,
       easing: "linear",
-      complete: ((z) => () => {
-        a.removeChild(z);
+      complete: ((z) => {
+        return () => {
+          a.removeChild(z);
+        };
       })(RV[v]),
     });
-    var L = RV[v];
+    var RV_v = RV[v];
     delete RV[v];
     if (E) {
-      E.remove(L, L.position);
+      E.remove(RV_v, RV_v.position);
     }
   }
 }
@@ -6497,9 +6636,10 @@ function xv(z) {
         var P = "The connection with the server has been lost";
         break;
       }
-      case 1:
+      case 1: {
         P = "You were killed by " + (nz[D] ? Cl(nz[D]) : " an unknown player");
         break;
+      }
       case 2: {
         var L = nz[D] ? Cl(nz[D]) : "somebody";
         if (hz == 1 || hz == 2) {
@@ -6508,12 +6648,14 @@ function xv(z) {
         P = "You crashed into " + L + "'s wall";
         break;
       }
-      case 3:
+      case 3: {
         P = "You collided with " + (nz[D] ? Cl(nz[D]) : " an unknown player");
         break;
-      case 5:
+      }
+      case 5: {
         P =
           "You were exploded by " + (nz[D] ? Cl(nz[D]) : " an unknown player");
+      }
     }
     if (hz == 4) {
       Wz = [];
@@ -6711,8 +6853,10 @@ function Hv(z, V, l, D, v, c, P, L = 1) {
       alpha: 0,
       duration: 2000,
       easing: "easeOutQuart",
-      complete: ((z) => () => {
-        Z.removeChild(z);
+      complete: ((z) => {
+        return () => {
+          Z.removeChild(z);
+        };
       })(q),
     });
   }
@@ -6744,7 +6888,21 @@ function _v(z, V) {
 }
 function iv(z, V, l) {
   var D = z.getFloat32(1);
-  var v = (z) => (V ? (l ? z.x >= D : z.x < D) : l ? z.y >= D : z.y < D);
+  var v = (z) => {
+    if (V) {
+      if (l) {
+        return z.x >= D;
+      }
+
+      return z.x < D;
+    }
+
+    if (l) {
+      return z.y >= D;
+    }
+
+    return z.y < D;
+  };
   var c = {};
   var P = {};
   var L = {};
@@ -6770,24 +6928,24 @@ function iv(z, V, l) {
     }
   }
   for (var W in c) {
-    var m = bV[W];
+    var bV_W = bV[W];
     0;
     delete bV[W];
     if (i) {
       i.removeZone(
-        m,
-        m.zoneBounds.minX,
-        m.zoneBounds.maxX,
-        m.zoneBounds.minY,
-        m.zoneBounds.maxY,
+        bV_W,
+        bV_W.zoneBounds.minX,
+        bV_W.zoneBounds.maxX,
+        bV_W.zoneBounds.minY,
+        bV_W.zoneBounds.maxY,
       );
     }
-    C.removeChild(m);
-    for (q = 0; q < m.linePath.length; q++) {
-      if ((h = m.linePath[q]).leftZoneId == m.zoneId) {
+    C.removeChild(bV_W);
+    for (q = 0; q < bV_W.linePath.length; q++) {
+      if ((h = bV_W.linePath[q]).leftZoneId == bV_W.zoneId) {
         h.leftZoneId = 0;
       }
-      if (h.rightZoneId == m.zoneId) {
+      if (h.rightZoneId == bV_W.zoneId) {
         h.rightZoneId = 0;
       }
       if (!h.leftZoneId && !h.rightZoneId) {
@@ -6803,10 +6961,10 @@ function iv(z, V, l) {
     }
   }
   for (var W in yV) {
-    var h = yV[W];
-    if (!bV[h.leftZoneId] && !bV[h.rightZoneId]) {
-      if (v(h.dot1) && v(h.dot2)) {
-        P[h.lineId] = true;
+    var yV_W = yV[W];
+    if (!bV[yV_W.leftZoneId] && !bV[yV_W.rightZoneId]) {
+      if (v(yV_W.dot1) && v(yV_W.dot2)) {
+        P[yV_W.lineId] = true;
       }
     }
   }
@@ -6837,20 +6995,20 @@ function iv(z, V, l) {
     }
   }
   for (var W in L) {
-    var t = RV[W];
+    var RV_W = RV[W];
     delete RV[W];
     if (E) {
-      E.remove(t, t.position);
+      E.remove(RV_W, RV_W.position);
     }
-    a.removeChild(t);
-    if (t.healthBar) {
-      p.removeChild(t.healthBar);
+    a.removeChild(RV_W);
+    if (RV_W.healthBar) {
+      p.removeChild(RV_W.healthBar);
     }
-    if (t.shield) {
-      a.removeChild(t.shield);
+    if (RV_W.shield) {
+      a.removeChild(RV_W.shield);
     }
-    if (t.text) {
-      a.removeChild(t.text);
+    if (RV_W.text) {
+      a.removeChild(RV_W.text);
     }
   }
 }
@@ -6918,16 +7076,17 @@ function zc(z) {
   if (XV[z].badge) {
     XV[z].badge.parent.removeChild(XV[z].badge);
   }
-  var V = XV[z];
+  var XV_z = XV[z];
   delete XV[z];
   gD(z);
-  XV[z].position.set(V.x, V.y);
-  XV[z].rotation = V.rotation;
+  XV[z].position.set(XV_z.x, XV_z.y);
+  XV[z].rotation = XV_z.rotation;
 }
-anime.easings.flashbangCurve = (z) =>
-  z < 0.5
+anime.easings.flashbangCurve = (z) => {
+  return z < 0.5
     ? anime.easings.easeInQuad(z * 2) / 2
     : anime.easings.easeInQuad((0.5 - (z - 0.5)) * 2) + 0.5;
+};
 var Vc = [];
 var lc = false;
 function Dc() {
@@ -6996,23 +7155,24 @@ function Pc() {
     var z = getLocationWithBuildDistance();
     if (isMapEditor) {
       for (var V in RV) {
-        var l = RV[V];
-        if (l.owner == MV) {
-          (z = getLocationWithBuildDistance()).x = snapToGrid(z.x);
+        var RV_V = RV[V];
+        if (RV_V.owner == MV) {
+          z = getLocationWithBuildDistance();
+          z.x = snapToGrid(z.x);
           z.y = snapToGrid(z.y);
-          if (l.position.dst(z) < Iz) {
-            if (ownPlayer && ownPlayer != l) {
-              if (!EL(l, ownPlayer)) {
+          if (RV_V.position.dst(z) < Iz) {
+            if (ownPlayer && ownPlayer != RV_V) {
+              if (!EL(RV_V, ownPlayer)) {
                 (D = new DataView(new ArrayBuffer(25))).setInt32(1, RL++);
-                D.setInt32(5, l.owner);
+                D.setInt32(5, RV_V.owner);
                 D.setInt32(9, ownPlayer.dotId);
-                D.setInt32(13, l.dotId);
+                D.setInt32(13, RV_V.dotId);
                 D.setInt32(17, 0);
                 D.setInt32(21, 0);
                 gv(D);
               }
             }
-            ownPlayer = l;
+            ownPlayer = RV_V;
             playerLine.visible = true;
             return;
           }
@@ -7249,8 +7409,8 @@ function fc(z) {
                     )) <
                     jl * 0.2
                   ) {
-                    var c = K.aimDirection;
-                    var P = K.aimDistance;
+                    var { aimDirection, aimDistance } = K;
+
                     K.aimDirection = Math.atan2(
                       v.clientY - window.innerHeight / 2,
                       v.clientX - window.innerWidth / 2,
@@ -7261,26 +7421,34 @@ function fc(z) {
                           (window.innerHeight / 2 - v.clientY) ** 2,
                       ) / U.scale.x;
                     useSuperpower();
-                    c = K.aimDirection = c;
-                    P = K.aimDistance = P;
+                    aimDirection = aimDirection;
+                    K.aimDirection = aimDirection;
+                    aimDistance = aimDistance;
+                    K.aimDistance = aimDistance;
                   }
                 }
-                (oc = {
+
+                oc = {
                   clientX: v.clientX,
                   clientY: v.clientY,
                   identifier: v.identifier,
-                }).time = V;
+                };
+
+                oc.time = V;
               }
             }
           }
         } else if (z.type === "touchstart") {
           for (D = 0; D < z.changedTouches.length; D++) {
             v = z.changedTouches[D];
-            (Yc = {
+
+            Yc = {
               clientX: v.clientX,
               clientY: v.clientY,
               identifier: v.identifier,
-            }).time = V;
+            };
+
+            Yc.time = V;
             if (nc(v) && !K.shooting) {
               if ((V = new Date().getTime()) - dc > 200) {
                 Pc();
@@ -7503,34 +7671,41 @@ function Xc() {
 var Hc = false;
 function rc(z) {
   switch (z) {
-    case "MUP":
+    case "MUP": {
       Sc[0] = true;
       Xc();
       break;
-    case "MDOWN":
+    }
+    case "MDOWN": {
       Sc[1] = true;
       Xc();
       break;
-    case "MLEFT":
+    }
+    case "MLEFT": {
       Sc[2] = true;
       Xc();
       break;
-    case "MRIGHT":
+    }
+    case "MRIGHT": {
       Sc[3] = true;
       Xc();
       break;
-    case "TLEFT":
+    }
+    case "TLEFT": {
       yc = true;
       break;
-    case "TRIGHT":
+    }
+    case "TRIGHT": {
       bc = true;
       break;
-    case "SHOOT":
+    }
+    case "SHOOT": {
       K.shooting = true;
       tc();
       playerLine.visible = false;
       break;
-    case "BUILD":
+    }
+    case "BUILD": {
       if (!Hc && !K.shooting) {
         Hc = true;
         const now = Date.now();
@@ -7545,37 +7720,45 @@ function rc(z) {
         }
       }
       break;
-    case "SUPERPOWER":
+    }
+    case "SUPERPOWER": {
       if (!Fz) {
         useSuperpower();
       }
+    }
   }
 }
 function Mc(z) {
   switch (z) {
-    case "MUP":
+    case "MUP": {
       Sc[0] = false;
       Xc();
       break;
-    case "MDOWN":
+    }
+    case "MDOWN": {
       Sc[1] = false;
       Xc();
       break;
-    case "MLEFT":
+    }
+    case "MLEFT": {
       Sc[2] = false;
       Xc();
       break;
-    case "MRIGHT":
+    }
+    case "MRIGHT": {
       Sc[3] = false;
       Xc();
       break;
-    case "TLEFT":
+    }
+    case "TLEFT": {
       yc = false;
       break;
-    case "TRIGHT":
+    }
+    case "TRIGHT": {
       bc = false;
       break;
-    case "SHOOT":
+    }
+    case "SHOOT": {
       K.shooting = false;
       tc();
       playerLine.visible = !!ownPlayer;
@@ -7583,13 +7766,13 @@ function Mc(z) {
         ownPlayer = null;
         playerLine.visible = false;
         for (var V in RV) {
-          var l = RV[V];
+          var RV_V = RV[V];
           var D = getLocationWithBuildDistance();
           D.x = snapToGrid(D.x);
           D.y = snapToGrid(D.y);
-          if (l.position.dst(D) < Iz) {
+          if (RV_V.position.dst(D) < Iz) {
             var v = new DataView(new ArrayBuffer(9));
-            v.setInt32(1, l.dotId);
+            v.setInt32(1, RV_V.dotId);
             v.setInt32(5, 0);
             Tv(v);
             return;
@@ -7597,13 +7780,15 @@ function Mc(z) {
         }
       }
       break;
-    case "BUILD":
+    }
+    case "BUILD": {
       Hc = false;
       if (hz == 3) {
         sc = false;
       }
       break;
-    case "MOVEWMOUSE":
+    }
+    case "MOVEWMOUSE": {
       if (vV) {
         Ec++;
         cV = !cV;
@@ -7626,7 +7811,8 @@ function Mc(z) {
         }
       }
       break;
-    case "TEAMMATES":
+    }
+    case "TEAMMATES": {
       if (hz == 1 || hz == 2) {
         if (lc) {
           Dc();
@@ -7635,6 +7821,7 @@ function Mc(z) {
           lc = true;
         }
       }
+    }
   }
 }
 function uc(z) {
@@ -7792,8 +7979,9 @@ function _c(z) {
       } else if (mc && ((v && z.keyCode == 70) || (!v && z.keyCode == 70))) {
         var m = Math.min(window.innerWidth, window.innerHeight) - 32;
         document.getElementById("minimap").style.width = m + "px";
-        document.getElementById("minimap").style.height =
-          `${(m / minimapCanvas.width) * minimapCanvas.height}px`;
+        document.getElementById("minimap").style.height = `${
+          (m / minimapCanvas.width) * minimapCanvas.height
+        }px`;
         minimapCanvas.style.transform = `scale(${m / 256})`;
       } else if (mc && ((v && z.code == "KeyH") || (!v && z.keyCode == 72))) {
         var adminList = document.getElementById("admin-player-list");
@@ -7891,7 +8079,8 @@ function kc() {
       var g = Math.floor(window.innerHeight / L / c) + 2;
       if (Gc == 0) {
         for (var q = 0; q <= W; q++) {
-          (m = new PIXI.Sprite(F.gridpixel)).width = 1 / v;
+          m = new PIXI.Sprite(F.gridpixel);
+          m.width = 1 / v;
           m.height = Math.min(ez, g * L);
           m.x = q * L;
           m.y = 0;
@@ -7906,7 +8095,8 @@ function kc() {
         }
         for (q = 0; q <= g; q++) {
           var m;
-          (m = new PIXI.Sprite(F.gridpixel)).width = Math.min(Oz, W * L);
+          m = new PIXI.Sprite(F.gridpixel);
+          m.width = Math.min(Oz, W * L);
           m.height = 1 / c;
           m.x = 0;
           m.y = q * L;
@@ -7973,7 +8163,8 @@ function kc() {
       R.removeChild(u);
     }
     if (cV) {
-      (u = new PIXI.Sprite(F.shoot)).width = kz * 4 * 2 * U.scale.x;
+      u = new PIXI.Sprite(F.shoot);
+      u.width = kz * 4 * 2 * U.scale.x;
       u.height = kz * 4 * 2 * U.scale.y;
       u.tint = PV ? 16777215 : 0;
       u.alpha = 0.1;
@@ -8005,8 +8196,10 @@ function Ic(z, V, l) {
     },
     easing: "linear",
     duration: 1000,
-    complete: ((z) => () => {
-      a.removeChild(z);
+    complete: ((z) => {
+      return () => {
+        a.removeChild(z);
+      };
     })(D),
   });
 }
@@ -8453,16 +8646,20 @@ function WP(z, V) {
   if (z) {
     for (var D in XV) {
       if (D != HV) {
-        var v = XV[D];
-        v.lastX = v.x;
-        v.lastY = v.y;
-        v.x += (v.sx * 1) / 60;
-        v.y += (v.sy * 1) / 60;
-        aD(v.position);
-        if ((hz == 2 || hz == 4) && (v.sx != 0 || v.sy != 0) && uV[D] != 1) {
+        var XV_D = XV[D];
+        XV_D.lastX = XV_D.x;
+        XV_D.lastY = XV_D.y;
+        XV_D.x += (XV_D.sx * 1) / 60;
+        XV_D.y += (XV_D.sy * 1) / 60;
+        aD(XV_D.position);
+        if (
+          (hz == 2 || hz == 4) &&
+          (XV_D.sx != 0 || XV_D.sy != 0) &&
+          uV[D] != 1
+        ) {
           if (_) {
             for (
-              var c = _.getAllInRange(v.position, 1, 1), P = 0;
+              var c = _.getAllInRange(XV_D.position, 1, 1), P = 0;
               P < c.length;
               P++
             ) {
@@ -8470,13 +8667,13 @@ function WP(z, V) {
                 var L = lP(
                   h.dot1.position,
                   h.dot2.position,
-                  v.position,
+                  XV_D.position,
                   (kz / GV) * QV,
                   l,
                 );
                 if (isFinite(L)) {
-                  v.x = v.lastX + l.x * dV * -0.25;
-                  v.y = v.lastY + l.y * dV * -0.25;
+                  XV_D.x = XV_D.lastX + l.x * dV * -0.25;
+                  XV_D.y = XV_D.lastY + l.y * dV * -0.25;
                   break;
                 }
               }
@@ -8487,13 +8684,13 @@ function WP(z, V) {
                 L = lP(
                   h.dot1.position,
                   h.dot2.position,
-                  v.position,
+                  XV_D.position,
                   (kz / GV) * QV,
                   l,
                 );
                 if (isFinite(L)) {
-                  v.x = v.lastX + l.x * dV * -0.25;
-                  v.y = v.lastY + l.y * dV * -0.25;
+                  XV_D.x = XV_D.lastX + l.x * dV * -0.25;
+                  XV_D.y = XV_D.lastY + l.y * dV * -0.25;
                   break;
                 }
               }
@@ -8550,19 +8747,19 @@ function WP(z, V) {
       }
     }
     z: for (var q in Uz) {
-      var m = Uz[q];
+      var Uz_q = Uz[q];
       if (_) {
-        c = _.getAllInRange(m.position, 0, 0);
+        c = _.getAllInRange(Uz_q.position, 0, 0);
         P = 0;
         for (; P < c.length; P++) {
-          if ((h = c[P]).owner != m.owner && LP(m, h)) {
+          if ((h = c[P]).owner != Uz_q.owner && LP(Uz_q, h)) {
             continue z;
           }
         }
       } else {
         for (var P in yV) {
           var h;
-          if ((h = yV[P]).owner != m.owner && LP(m, h)) {
+          if ((h = yV[P]).owner != Uz_q.owner && LP(Uz_q, h)) {
             continue z;
           }
         }
@@ -8587,11 +8784,13 @@ function qP(z) {
   if (e > 0 || isMapEditor) {
     lz++;
     var l = false;
-    for (; Dz.length > 0 && Dz[0].turn <= lz; ) {
+
+    while (Dz.length > 0 && Dz[0].turn <= lz) {
       YD(Dz[0].dv);
       l = true;
       Dz.splice(0, 1);
     }
+
     WP(!l && (hz != 2 || JV != 1), true);
     if (n) {
       if (!l) {
@@ -8622,64 +8821,71 @@ function qP(z) {
   }
   var D = hz == 3 && XV[HV];
   for (var v in RV) {
-    var c = RV[v];
-    if (c.shield) {
-      var P = c.shield;
+    var RV_v = RV[v];
+    if (RV_v.shield) {
+      var RV_v_shield = RV_v.shield;
       var L =
         D &&
-        c.owner != HV &&
-        c.owner != Kz &&
-        c.position.dst2(XV[HV].position) <= 6.25;
-      if (P.state == 0 && P.lastAppearTurn <= lz - 300 && gP(c) && !L) {
-        P.width = Iz * 2 * 1.709089011247097;
-        P.height = Iz * 2 * 1.709089011247097;
-        if (c.dotBlastAnim) {
+        RV_v.owner != HV &&
+        RV_v.owner != Kz &&
+        RV_v.position.dst2(XV[HV].position) <= 6.25;
+      if (
+        RV_v_shield.state == 0 &&
+        RV_v_shield.lastAppearTurn <= lz - 300 &&
+        gP(RV_v) &&
+        !L
+      ) {
+        RV_v_shield.width = Iz * 2 * 1.709089011247097;
+        RV_v_shield.height = Iz * 2 * 1.709089011247097;
+        if (RV_v.dotBlastAnim) {
           try {
-            c.dotBlastAnim.pause();
+            RV_v.dotBlastAnim.pause();
           } catch (z) {}
-          c.dotBlastAnim = null;
+          RV_v.dotBlastAnim = null;
         }
         if (TP) {
-          P.alpha = 1;
+          RV_v_shield.alpha = 1;
         } else {
-          c.shieldAppearAnim = anime({
-            targets: P,
+          RV_v.shieldAppearAnim = anime({
+            targets: RV_v_shield,
             alpha: 1,
             duration: 250,
             easing: "linear",
-            complete: ((z) => () => {
-              if (z.state == 0 && !c.dotBlastAnim) {
-                z.alpha = 0;
-              }
-              c.shieldAppearAnim = null;
-            })(P),
+            complete: ((z) => {
+              return () => {
+                if (z.state == 0 && !RV_v.dotBlastAnim) {
+                  z.alpha = 0;
+                }
+                RV_v.shieldAppearAnim = null;
+              };
+            })(RV_v_shield),
           });
         }
-        P.state = 1;
-        P.lastAppearTurn =
-          c.creationTurn + Math.floor((lz - c.creationTurn) / 300) * 300;
+        RV_v_shield.state = 1;
+        RV_v_shield.lastAppearTurn =
+          RV_v.creationTurn + Math.floor((lz - RV_v.creationTurn) / 300) * 300;
       }
       if (
-        P.state == 1 &&
-        lz >= P.lastAppearTurn + P.appearPercent * 300 &&
-        P.appearPercent < 1
+        RV_v_shield.state == 1 &&
+        lz >= RV_v_shield.lastAppearTurn + RV_v_shield.appearPercent * 300 &&
+        RV_v_shield.appearPercent < 1
       ) {
         if (TP) {
-          P.alpha = 0;
+          RV_v_shield.alpha = 0;
         } else {
           anime({
-            targets: P,
+            targets: RV_v_shield,
             alpha: 0,
             duration: 250,
             easing: "linear",
           });
         }
-        P.state = 0;
-      } else if (P.state == 1 && L) {
-        P.alpha = 0;
-        P.state = 0;
-        P.lastAppearTurn = 0;
-        Yv(c);
+        RV_v_shield.state = 0;
+      } else if (RV_v_shield.state == 1 && L) {
+        RV_v_shield.alpha = 0;
+        RV_v_shield.state = 0;
+        RV_v_shield.lastAppearTurn = 0;
+        Yv(RV_v);
       }
     }
   }
@@ -8830,10 +9036,10 @@ function YP(z) {
     if (playerLine && ownPlayer) {
       v = ownPlayer;
       c = location;
-      (D = playerLine).rotation = Math.atan2(
-        snapToGrid(c.y) - v.y,
-        snapToGrid(c.x) - v.x,
-      );
+      D = playerLine;
+
+      D.rotation = Math.atan2(snapToGrid(c.y) - v.y, snapToGrid(c.x) - v.x);
+
       D.x =
         (v.x +
           Math.cos(D.rotation) * (v.size * 0.9) +
@@ -8861,7 +9067,8 @@ function YP(z) {
   }
   if (CP) {
     for (var d in XV) {
-      (s = XV[d]).realX = s.x;
+      s = XV[d];
+      s.realX = s.x;
       s.realY = s.y;
       if (s.lastVisualX) {
         s.x = s.x * z + s.lastVisualX * (1 - z);
@@ -8871,7 +9078,8 @@ function YP(z) {
       s.lastVisualY = s.realY;
     }
     for (var d in Uz) {
-      (b = Uz[d]).realX = b.x;
+      b = Uz[d];
+      b.realX = b.x;
       b.realY = b.y;
       if (b.lastVisualX) {
         b.x = b.x * z + b.lastVisualX * (1 - z);
@@ -8966,8 +9174,8 @@ function YP(z) {
           }
         }
         for (l = 0; l < Vc.length; l++) {
-          var c = Vc[l];
-          var P = XV[c.playerId];
+          var Vc_l = Vc[l];
+          var P = XV[Vc_l.playerId];
           if (P) {
             var L = U.localTransform.apply(P.position, new PIXI.Point());
             if (
@@ -8978,41 +9186,49 @@ function YP(z) {
             ) {
               var W = vc(L);
               if (W) {
-                c.visible = true;
-                c.playerText.visible = true;
+                Vc_l.visible = true;
+                Vc_l.playerText.visible = true;
                 U.localTransform.applyInverse(
                   new PIXI.Point(W.x, W.y),
-                  c.position,
+                  Vc_l.position,
                 );
-                c.rotation = Math.atan2(
+                Vc_l.rotation = Math.atan2(
                   L.y - window.innerHeight / 2,
                   L.x - window.innerWidth / 2,
                 );
                 if (W.s == 0) {
-                  c.x -= c.width / 2;
-                  c.playerText.x = c.x - c.width / 2 - c.playerText.width / 2;
-                  c.playerText.y =
-                    c.y + Math.sin(c.rotation + Math.PI) * c.width * 1.2;
+                  Vc_l.x -= Vc_l.width / 2;
+                  Vc_l.playerText.x =
+                    Vc_l.x - Vc_l.width / 2 - Vc_l.playerText.width / 2;
+                  Vc_l.playerText.y =
+                    Vc_l.y +
+                    Math.sin(Vc_l.rotation + Math.PI) * Vc_l.width * 1.2;
                 } else if (W.s == 1) {
-                  c.y += c.height / 2;
-                  c.playerText.x =
-                    c.x + Math.cos(c.rotation + Math.PI) * c.height * 1.2;
-                  c.playerText.y = c.y + c.height + c.playerText.height / 2;
+                  Vc_l.y += Vc_l.height / 2;
+                  Vc_l.playerText.x =
+                    Vc_l.x +
+                    Math.cos(Vc_l.rotation + Math.PI) * Vc_l.height * 1.2;
+                  Vc_l.playerText.y =
+                    Vc_l.y + Vc_l.height + Vc_l.playerText.height / 2;
                 } else if (W.s == 2) {
-                  c.x += c.width / 2;
-                  c.playerText.x = c.x + c.width / 2 + c.playerText.width / 2;
-                  c.playerText.y =
-                    c.y + Math.sin(c.rotation + Math.PI) * c.width * 1.2;
+                  Vc_l.x += Vc_l.width / 2;
+                  Vc_l.playerText.x =
+                    Vc_l.x + Vc_l.width / 2 + Vc_l.playerText.width / 2;
+                  Vc_l.playerText.y =
+                    Vc_l.y +
+                    Math.sin(Vc_l.rotation + Math.PI) * Vc_l.width * 1.2;
                 } else {
-                  c.y -= c.height / 2;
-                  c.playerText.x =
-                    c.x + Math.cos(c.rotation + Math.PI) * c.height * 1.2;
-                  c.playerText.y = c.y - c.height - c.playerText.height / 2;
+                  Vc_l.y -= Vc_l.height / 2;
+                  Vc_l.playerText.x =
+                    Vc_l.x +
+                    Math.cos(Vc_l.rotation + Math.PI) * Vc_l.height * 1.2;
+                  Vc_l.playerText.y =
+                    Vc_l.y - Vc_l.height - Vc_l.playerText.height / 2;
                 }
               }
             } else {
-              c.visible = false;
-              c.playerText.visible = false;
+              Vc_l.visible = false;
+              Vc_l.playerText.visible = false;
             }
           } else {
             p.removeChild(Vc[l].playerText);
@@ -9028,12 +9244,14 @@ function YP(z) {
   h.render(S, undefined, false);
   if (CP) {
     for (var d in XV) {
-      (s = XV[d]).x = s.realX;
+      s = XV[d];
+      s.x = s.realX;
       s.y = s.realY;
     }
     for (var d in Uz) {
       var b;
-      (b = Uz[d]).x = b.realX;
+      b = Uz[d];
+      b.x = b.realX;
       b.y = b.realY;
     }
   }
@@ -9086,7 +9304,9 @@ function QP(z) {
     window
       .atob(V)
       .split("")
-      .map((z) => "%" + ("00" + z.charCodeAt(0).toString(16)).slice(-2))
+      .map((z) => {
+        return "%" + ("00" + z.charCodeAt(0).toString(16)).slice(-2);
+      })
       .join(""),
   );
   return JSON.parse(l);
@@ -9131,7 +9351,7 @@ function RP() {
       } else {
         var V = z.responseText.split("\n");
         opcode = V[0];
-        var v = V[1];
+        var [, v] = V;
         uP = V[2].split(" ").map(Number);
         V[3];
         EP = new Number(V[4]);
@@ -9278,8 +9498,8 @@ var _P = false;
 var iP = 0;
 var IP = -1;
 function AP(z) {
-  for (var V = 0; V < skinCategories.length; V++) {
-    if (skinCategories[V].list.indexOf(z) !== -1) {
+  for (var V = 0; V < skinCategoriesImport_categories.length; V++) {
+    if (skinCategoriesImport_categories[V].list.indexOf(z) !== -1) {
       return V;
     }
   }
@@ -9319,8 +9539,8 @@ function showSkins(z) {
     D.removeChild(D.firstChild);
   }
   D.appendChild(zL(-1, "All", IP == -1));
-  for (let v = 0; v < skinCategories.length; v++) {
-    D.appendChild(zL(v, skinCategories[v].name, IP == v));
+  for (let v = 0; v < skinCategoriesImport_categories.length; v++) {
+    D.appendChild(zL(v, skinCategoriesImport_categories[v].name, IP == v));
   }
   var allSkins = [
     // skinCategories.find((i) => i.name === "Helicopter").list,
@@ -9337,17 +9557,19 @@ function showSkins(z) {
     // skinCategories.find((i) => i.name === "Astrorace.io").list,
     // skinCategories.find((i) => i.name === "Crystals").list,
     skinCategoriesImport.single,
-    skinCategories.find((i) => i.name === "Harp").list,
+    skinCategoriesImport_categories.find((i) => {
+      return i.name === "Harp";
+    }).list,
   ].flat();
   if (IP != -1) {
-    allSkins = skinCategories[IP].list;
+    allSkins = skinCategoriesImport_categories[IP].list;
   }
   for (let v = 0; v < allSkins.length; v++) {
-    const U = allSkins[v];
+    const allSkins_v = allSkins[v];
     let t;
-    if (DD[U]) {
+    if (DD[allSkins_v]) {
       cl[-1] = colors1[selectedColor >= 0 ? selectedColor : 0];
-      cachedSkins[-1] = U;
+      cachedSkins[-1] = allSkins_v;
       t = htmlSkinPreview(-1, 64);
     } else {
       t = document.createElement("div");
@@ -9367,9 +9589,11 @@ function showSkins(z) {
     skinPreviews.push(t);
     j.addEventListener(
       "click",
-      ((z) => () => {
-        changeSkin(z);
-      })(U),
+      ((z) => {
+        return () => {
+          changeSkin(z);
+        };
+      })(allSkins_v),
     );
   }
   if (!z) {
@@ -9383,10 +9607,11 @@ function showSkins(z) {
       Y.style.marginLeft = "2px";
       Y.addEventListener(
         "click",
-        (
-          (z) => () =>
-            changeColor(z)
-        )(v),
+        ((z) => {
+          return () => {
+            return changeColor(z);
+          };
+        })(v),
       );
       document.getElementById("color-list").appendChild(Y);
     }
@@ -9396,14 +9621,14 @@ function changeSkin(z) {
   selectedSkin = z;
   for (var l = 0; l < 2; l++) {
     cachedSkins[-1] = z;
-    var D = skinPreviews[l];
+    var skinPreviews_l = skinPreviews[l];
     var v = htmlSkinPreview(
       -1,
-      D.offsetWidth,
-      Boolean(D.querySelector("input")),
+      skinPreviews_l.offsetWidth,
+      Boolean(skinPreviews_l.querySelector("input")),
     );
-    if (D.parentNode !== null) {
-      D.parentNode.replaceChild(v, D);
+    if (skinPreviews_l.parentNode !== null) {
+      skinPreviews_l.parentNode.replaceChild(v, skinPreviews_l);
       skinPreviews[l] = v;
     }
   }
@@ -9415,13 +9640,13 @@ function changeColor(z) {
     if (skinPreviews[l].skinId) {
       cl[-1] = colors1[selectedColor >= 0 ? selectedColor : 0];
       cachedSkins[-1] = skinPreviews[l].skinId;
-      var D = skinPreviews[l];
+      var skinPreviews_l = skinPreviews[l];
       var v = htmlSkinPreview(
         -1,
-        D.offsetWidth,
-        Boolean(D.querySelector("input")),
+        skinPreviews_l.offsetWidth,
+        Boolean(skinPreviews_l.querySelector("input")),
       );
-      D.parentNode.replaceChild(v, D);
+      skinPreviews_l.parentNode.replaceChild(v, skinPreviews_l);
       skinPreviews[l] = v;
     }
   }
@@ -9827,12 +10052,15 @@ function CL(z, V, l, D) {
   switch (z) {
     case 0:
     case 3:
-    case 2:
+    case 2: {
       return Math.floor(V / 100);
-    case 1:
+    }
+    case 1: {
       return Math.floor(V / 200);
-    case 4:
+    }
+    case 4: {
       return D * 10;
+    }
   }
 }
 var keys = {
@@ -10194,23 +10422,23 @@ function EL(z, V) {
 function _L(z, V, l = []) {
   var D = [];
   for (var v = 0; v < z.length; v++) {
-    var c = z[v];
+    var z_v = z[v];
     var P = z[(v + 1) % z.length];
     if (V !== undefined) {
-      var L = V[v];
+      var V_v = V[v];
     } else {
       for (var W in yV) {
         if (
-          (yV[W].dot1 == c && yV[W].dot2 == P) ||
-          (yV[W].dot1 == P && yV[W].dot2 == c)
+          (yV[W].dot1 == z_v && yV[W].dot2 == P) ||
+          (yV[W].dot1 == P && yV[W].dot2 == z_v)
         ) {
           L = yV[W];
           break;
         }
       }
     }
-    D[v] = ML(L, c);
-    l[v] = L.dot1 == c;
+    D[v] = ML(L, z_v);
+    l[v] = L.dot1 == z_v;
   }
   var g = 0;
   var q = 0;
@@ -10224,19 +10452,19 @@ function iL(z) {
   var V = [];
   var l = null;
   for (var D = 0; D < z.length; D++) {
-    var v = z[D];
+    var z_D = z[D];
     if (l) {
       for (var c in yV) {
         if (
-          (yV[c].dot1 == v && yV[c].dot2 == l) ||
-          (yV[c].dot2 == v && yV[c].dot1 == l)
+          (yV[c].dot1 == z_D && yV[c].dot2 == l) ||
+          (yV[c].dot2 == z_D && yV[c].dot1 == l)
         ) {
           V.push(yV[c]);
           break;
         }
       }
     }
-    l = v;
+    l = z_D;
   }
   for (var c in yV) {
     if (
@@ -10255,8 +10483,8 @@ function iL(z) {
   W.setFloat32(9, 0);
   W.setInt16(13, z.length);
   for (D = 0; D < V.length; D++) {
-    var g = V[D];
-    W.setInt32(15 + D * 5, g.lineId);
+    var V_D = V[D];
+    W.setInt32(15 + D * 5, V_D.lineId);
     W.setUint8(15 + D * 5 + 4, (L && P[D]) || (!L && !P[D]) ? 0 : 1);
   }
   updateZones(W, false);
@@ -10313,9 +10541,11 @@ function getMap() {
     var D = bV[l].linePath;
     var v = D[D.length - 1];
     for (V = 0; V < D.length; V++) {
-      var c = D[V];
-      z += " " + (c.dot1 == v.dot1 || c.dot1 == v.dot2 ? c.dot1 : c.dot2).dotId;
-      v = c;
+      var D_V = D[V];
+      z +=
+        " " +
+        (D_V.dot1 == v.dot1 || D_V.dot1 == v.dot2 ? D_V.dot1 : D_V.dot2).dotId;
+      v = D_V;
     }
     z += "\n";
   }
@@ -10451,7 +10681,7 @@ function wL() {
         o.addEventListener("change", () => {
           var z = new FileReader();
           z.onload = () => {
-            var D = z.result;
+            var z_result = z.result;
             var v = new Image();
             v.onload = () => {
               var z = new PIXI.Texture(new PIXI.BaseTexture(v));
@@ -10467,7 +10697,7 @@ function wL() {
               l.removeChildren();
               l.addChild(V);
             };
-            v.src = D;
+            v.src = z_result;
           };
           z.readAsDataURL(o.files[0]);
         });
@@ -10501,11 +10731,11 @@ function wL() {
       } else if (z.key == "f") {
         var v = getLocationWithBuildDistance();
         var c = null;
-        var P = Number.MAX_VALUE;
+        var Number_MAX_VALUE = Number.MAX_VALUE;
         for (var L in yV) {
           var W = rL((m = yV[L]).dot1.position, m.dot2.position, v).dst2(v);
-          if (W < P) {
-            P = W;
+          if (W < Number_MAX_VALUE) {
+            Number_MAX_VALUE = W;
             c = m;
           }
         }
@@ -10602,10 +10832,11 @@ function wL() {
           for (var D = 0; D < l.length; D++) {
             var v = l[D].split(" ");
             switch (v[0]) {
-              case "MAP_WIDTH":
+              case "MAP_WIDTH": {
                 Oz = parseFloat(v[1]);
                 break;
-              case "MAP_HEIGHT":
+              }
+              case "MAP_HEIGHT": {
                 ez = parseFloat(v[1]);
                 if (iV === 1) {
                   if (ez > (Math.sqrt(3) * Oz) / 2) {
@@ -10622,7 +10853,8 @@ function wL() {
                 }
                 jD();
                 break;
-              case "KOTH":
+              }
+              case "KOTH": {
                 kothCoordinates = {
                   x1: parseFloat(v[1]),
                   y1: parseFloat(v[2]),
@@ -10631,7 +10863,8 @@ function wL() {
                 };
                 tV = true;
                 break;
-              case "t":
+              }
+              case "t": {
                 XL(
                   parseInt(v[1]),
                   parseFloat(v[2]),
@@ -10639,7 +10872,8 @@ function wL() {
                   v.length >= 5 && parseInt(v[4]),
                 );
                 break;
-              case "s":
+              }
+              case "s": {
                 HL(
                   parseInt(v[1]),
                   parseFloat(v[2]),
@@ -10647,6 +10881,7 @@ function wL() {
                   v.length >= 5 ? parseInt(v[4]) : 0,
                 );
                 break;
+              }
               case "d": {
                 // Create a DataView for dot info
                 var c = new DataView(new ArrayBuffer(27));
@@ -10775,24 +11010,24 @@ function wL() {
         tV = false;
       }
       for (var v in RV) {
-        var c = RV[v];
-        var P = c.tint == 15642415;
+        var RV_v = RV[v];
+        var P = RV_v.tint == 15642415;
         if (
           tV &&
-          c.x >= kothCoordinates.x1 &&
-          c.x <= kothCoordinates.x2 &&
-          c.y >= kothCoordinates.y1 &&
-          c.y <= kothCoordinates.y2
+          RV_v.x >= kothCoordinates.x1 &&
+          RV_v.x <= kothCoordinates.x2 &&
+          RV_v.y >= kothCoordinates.y1 &&
+          RV_v.y <= kothCoordinates.y2
         ) {
-          c.texture = F["tower-kh"];
-          c.tint = 15642415;
+          RV_v.texture = F["tower-kh"];
+          RV_v.tint = 15642415;
         } else {
-          c.texture = F.dot1;
-          c.tint = generateColorWithTeams(c.owner);
+          RV_v.texture = F.dot1;
+          RV_v.tint = generateColorWithTeams(RV_v.owner);
         }
-        if (P ^ (c.tint == 15642415)) {
-          for (var L = 0; L < c.lines.length; L++) {
-            c.lines[L].tint = c.tint;
+        if (P ^ (RV_v.tint == 15642415)) {
+          for (var L = 0; L < RV_v.lines.length; L++) {
+            RV_v.lines[L].tint = RV_v.tint;
           }
         }
       }
@@ -10831,7 +11066,8 @@ function kL() {
       var V = z.responseText.split("\n");
       var D = document.createElement("div");
       D.className = "tourney-mgr";
-      (v = document.createElement("div")).className = "title";
+      v = document.createElement("div");
+      v.className = "title";
       v.innerHTML = "My Team";
       D.appendChild(v);
       var v;
@@ -10852,41 +11088,46 @@ function kL() {
           L.appendChild(W);
           W.addEventListener(
             "click",
-            ((z) => () => {
-              if (window.confirm("Really remove this player from the team?")) {
-                var V = new XMLHttpRequest();
-                V.onreadystatechange = () => {
-                  if (V.readyState == 4 && V.status == 200) {
-                    kL();
-                  } else if (V.readyState == 4 && V.status != 200) {
-                    V.onerror(V.status);
-                  }
-                };
-                V.onerror = (z) => {
-                  xD(
-                    new Date().toLocaleTimeString() +
-                      " - Error removing member",
-                    "error",
+            ((z) => {
+              return () => {
+                if (
+                  window.confirm("Really remove this player from the team?")
+                ) {
+                  var V = new XMLHttpRequest();
+                  V.onreadystatechange = () => {
+                    if (V.readyState == 4 && V.status == 200) {
+                      kL();
+                    } else if (V.readyState == 4 && V.status != 200) {
+                      V.onerror(V.status);
+                    }
+                  };
+                  V.onerror = (z) => {
+                    xD(
+                      new Date().toLocaleTimeString() +
+                        " - Error removing member",
+                      "error",
+                    );
+                  };
+                  V.open(
+                    "GET",
+                    deflyServer +
+                      "/tourney/remove?s=" +
+                      (opcode || "") +
+                      "&u=" +
+                      z,
+                    true,
                   );
-                };
-                V.open(
-                  "GET",
-                  deflyServer +
-                    "/tourney/remove?s=" +
-                    (opcode || "") +
-                    "&u=" +
-                    z,
-                  true,
-                );
-                V.send(null);
-              }
+                  V.send(null);
+                }
+              };
             })(V[P]),
           );
         }
         D.appendChild(L);
       }
       if (c) {
-        (v = document.createElement("div")).className = "bottom button";
+        v = document.createElement("div");
+        v.className = "bottom button";
         v.innerHTML = "Generate invite link";
         D.appendChild(v);
         v.addEventListener("click", () => {
@@ -11141,26 +11382,34 @@ function onLoad() {
         var n = document.createElement("div");
         K.appendChild(n);
         P.appendChild(W);
-        var f = customKeyboardCommands[L];
+        var customKeyboardCommands_L = customKeyboardCommands[L];
         m.innerHTML =
-          f.length >= 1 && f[0] && Object.keys(f[0]).length > 0
-            ? oL(f[0])
+          customKeyboardCommands_L.length >= 1 &&
+          customKeyboardCommands_L[0] &&
+          Object.keys(customKeyboardCommands_L[0]).length > 0
+            ? oL(customKeyboardCommands_L[0])
             : "&nbsp;";
         n.innerHTML =
-          f.length >= 2 && f[1] && Object.keys(f[1]).length > 0
-            ? oL(f[1])
+          customKeyboardCommands_L.length >= 2 &&
+          customKeyboardCommands_L[1] &&
+          Object.keys(customKeyboardCommands_L[1]).length > 0
+            ? oL(customKeyboardCommands_L[1])
             : "&nbsp;";
         m.addEventListener(
           "click",
-          ((z, V, l) => () => {
-            promptKeyboardCommand(z, V, 0);
+          ((z, V, l) => {
+            return () => {
+              promptKeyboardCommand(z, V, 0);
+            };
           })(m, L),
           false,
         );
         n.addEventListener(
           "click",
-          ((z, V, l) => () => {
-            promptKeyboardCommand(z, V, 1);
+          ((z, V, l) => {
+            return () => {
+              promptKeyboardCommand(z, V, 1);
+            };
           })(n, L),
           false,
         );
@@ -11303,36 +11552,45 @@ function onLoad() {
       if (document.getElementById("chat-guidelines-popup")) {
         document
           .getElementById("chat-guidelines-accept")
-          .addEventListener("click", () => $c(true));
+          .addEventListener("click", () => {
+            return $c(true);
+          });
         document
           .getElementById("chat-guidelines-deny")
-          .addEventListener("click", () => $c(false));
+          .addEventListener("click", () => {
+            return $c(false);
+          });
       }
       document.getElementById("homepage-loading").style.display = "none";
       document.getElementById("homepage-loaded").style.display = "block";
       GL();
       showSkins();
-      (b = new PIXI.Sprite(F.shoot)).visible = false;
+      b = new PIXI.Sprite(F.shoot);
+      b.visible = false;
       b.tint = 0;
       b.alpha = 0.1;
       b.anchor.set(0.5);
-      (X = new PIXI.Sprite(F.shoot)).visible = false;
+      X = new PIXI.Sprite(F.shoot);
+      X.visible = false;
       X.tint = 0;
       X.alpha = 0.3;
       X.anchor.set(0.5);
       R.addChild(b);
       R.addChild(X);
-      (H = new PIXI.Sprite(F.shoot)).visible = false;
+      H = new PIXI.Sprite(F.shoot);
+      H.visible = false;
       H.tint = 0;
       H.alpha = 0.1;
       H.anchor.set(0.5);
-      (r = new PIXI.Sprite(F.shoot)).visible = false;
+      r = new PIXI.Sprite(F.shoot);
+      r.visible = false;
       r.tint = 0;
       r.alpha = 0.3;
       r.anchor.set(0.5);
       R.addChild(H);
       R.addChild(r);
-      (M = new PIXI.Sprite(F.build)).visible = false;
+      M = new PIXI.Sprite(F.build);
+      M.visible = false;
       M.anchor.set(0.5);
       M.alpha = 0.5;
       R.addChild(M);
@@ -11353,7 +11611,9 @@ function onLoad() {
         const addSkinsWithoutPreloaded = {
           images: addSkins.images,
           specs: Object.keys(addSkins.specs)
-            .filter((key) => parseInt(key) >= 26)
+            .filter((key) => {
+              return parseInt(key) >= 26;
+            })
             .reduce((obj, key) => {
               obj[key] = addSkins.specs[key];
               return obj;
@@ -11370,20 +11630,20 @@ function onLoad() {
           showSkins(true);
           for (var z in cachedSkins) {
             if (XV[z] && D.indexOf(cachedSkins[z]) !== -1) {
-              var V = XV[z];
-              Z.removeChild(V);
-              Y.removeChild(V.usernameText);
-              if (V.shield) {
-                Z.removeChild(V.shield);
+              var XV_z = XV[z];
+              Z.removeChild(XV_z);
+              Y.removeChild(XV_z.usernameText);
+              if (XV_z.shield) {
+                Z.removeChild(XV_z.shield);
               }
-              if (V.badge) {
-                Y.removeChild(V.badge);
+              if (XV_z.badge) {
+                Y.removeChild(XV_z.badge);
               }
               gD(z);
-              XV[z].x = V.x;
-              XV[z].y = V.y;
-              XV[z].sx = V.sx;
-              XV[z].sy = V.sy;
+              XV[z].x = XV_z.x;
+              XV[z].y = XV_z.y;
+              XV[z].sx = XV_z.sx;
+              XV[z].sy = XV_z.sy;
             }
           }
         }, LOAD_COOLDOWN);
@@ -11752,21 +12012,23 @@ window.defly = (() => {
     select1v1Player: (z) => {
       if (z && z != HV) {
         zv = z;
-        var V = EV[z];
-        if (V.challenged) {
+        var EV_z = EV[z];
+        if (EV_z.challenged) {
           return false;
         }
-        switch (V.status) {
+        switch (EV_z.status) {
           case 0:
-          case 2:
+          case 2: {
             document.getElementById("gm-1v1-confirm-duel-text").innerHTML =
-              `Challenge ${Cl(V.name)} ?`;
+              `Challenge ${Cl(EV_z.name)} ?`;
             Vv = true;
             break;
-          case 1:
+          }
+          case 1: {
             document.getElementById("gm-1v1-confirm-duel-text").innerHTML =
-              `Spectate ${Cl(V.name)} ?`;
+              `Spectate ${Cl(EV_z.name)} ?`;
             Vv = false;
+          }
         }
         document.getElementById("gm-1v1-confirm-duel").style.visibility =
           "visible";
