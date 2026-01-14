@@ -363,7 +363,7 @@ export function createGameInitPacket(
   view.setFloat32(49, 48);
 
   // Bytes 53–56: Length of line
-  view.setFloat32(53, 30);
+  view.setFloat32(53, 70);
 
   // Bytes 57–60: Unused float #8
   view.setFloat32(57, 120);
