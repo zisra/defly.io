@@ -10,7 +10,7 @@ export const MAP_HEIGHT = mapFile.height || 100;
 export const ALLOW_SUPERPOWER = true;
 export const SAFE_MARGIN_X = 0;
 export const SAFE_MARGIN_Y = 0;
-export const MAP_SHAPE: MapShape = MapShape.Square;
+export const MAP_SHAPE: MapShape = MapShape.Circle;
 export const DOT_MIN_DIST = 2;
 export const DOT_OVERLAP_EPS = 1;
 
