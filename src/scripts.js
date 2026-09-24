@@ -18,7 +18,11 @@ const DAMPING = -0.05;
 const BADGE_COUNT = 61;
 const LOAD_COOLDOWN = 10;
 var skinCategories = skinCategoriesImport.categories;
-const SERVER_URL = "http://localhost:8000";
+const SERVER_URL =
+  window.DEFLY_API_URL ||
+  (window.location.port === "5173"
+    ? "http://localhost:8000"
+    : window.location.origin);
 
 function loadBadges() {
   const badgeSelect = document.getElementById("badge-select");
@@ -867,20 +871,41 @@ function sl(z, V, l) {
 }
 
 function getWebsocketUri(z) {
-  if (
-    window.location.protocol.toLowerCase() === "https:" ||
-    z.includes("localhost") ||
-    z.includes("192.") ||
-    z.includes("172.")
-  ) {
-    return `ws://${z}`;
-  } else {
-    return `wss://${z.replace(":", "/")}`;
+  let clean = (z || "").replace(/^wss?:\/\//, "");
+  const isHttps = window.location.protocol.toLowerCase() === "https:";
+  const isLocal =
+    clean.includes("localhost") ||
+    clean.includes("127.0.0.1") ||
+    clean.includes("192.168.") ||
+    clean.includes("10.") ||
+    clean.includes("172.16.");
+
+  // Over HTTPS, browsers strictly require WSS (Mixed Content policy)
+  if (isHttps) {
+    return `wss://${clean}`;
   }
+
+  // Local development over HTTP
+  if (isLocal) {
+    return `ws://${clean}`;
+  }
+
+  // Remote server: use ws if explicit port specified, otherwise wss
+  return clean.includes(":") ? `ws://${clean}` : `wss://${clean}`;
 }
 function checkServerPing(server) {
+  var regionUri = regions[server]?.uri;
+  if (
+    server === "LOCAL" &&
+    window.location.hostname !== "localhost" &&
+    window.location.hostname !== "127.0.0.1" &&
+    regionUri &&
+    (regionUri.includes("localhost") || regionUri.includes("127.0.0.1"))
+  ) {
+    regionUri = window.location.host;
+  }
   websocketConnections[server] = new WebSocket(
-    getWebsocketUri(regions[server].uri),
+    getWebsocketUri(regionUri),
   );
   websocketConnections[server].binaryType = "arraybuffer";
   websocketConnections[server].pings = [];
@@ -1086,7 +1111,15 @@ function startSession() {
 
   // ✅ If LOCAL, bypass request and simulate a success response
   if (currentServer === "LOCAL") {
-    serverUri = regions[currentServer].uri; // still assign server URI
+    var targetUri = regions[currentServer]?.uri || "localhost:8000";
+    if (
+      window.location.hostname !== "localhost" &&
+      window.location.hostname !== "127.0.0.1" &&
+      (targetUri.includes("localhost") || targetUri.includes("127.0.0.1"))
+    ) {
+      targetUri = window.location.host;
+    }
+    serverUri = targetUri; // still assign server URI
     opcode = "local-session"; // dummy session ID
     gameMode = gameMode || 0; // keep hz valid
 
@@ -1323,6 +1356,13 @@ var Ml;
 var ul = false;
 function El() {
   N = true;
+  const urlParams = new URLSearchParams(window.location.search);
+  const paramServer = urlParams.get("server");
+  if (paramServer) {
+    serverUri = paramServer;
+    pingServer();
+    return;
+  }
   if (window.DEFLY_SERVER_URL) {
     serverUri = window.DEFLY_SERVER_URL;
     pingServer();

@@ -4,16 +4,21 @@
   "scripts": {
     "dev": "vite",
     "build-skins": "tsx ./scripts/buildSkins.ts",
-    "build": "vite build && vite build-skins",
+    "build": "tsx ./scripts/buildSkins.ts && vite build",
     "preview": "vite preview",
-    "socket": "tsx --env-file=.env ./server ",
+    "socket": "tsx --env-file-if-exists=.env ./server",
+    "start": "tsx --env-file-if-exists=.env ./server/index.ts",
     "serve": "(vite build && vite preview --host=0.0.0.0) & pnpm socket"
+  },
+  "engines": {
+    "node": ">=22.5.0"
   },
   "author": "Isra",
   "license": "ISC",
   "type": "module",
   "dependencies": {
     "@fastify/cors": "^11.1.0",
+    "@fastify/static": "^10.1.4",
     "animejs": "2.2.0",
     "fastify": "^5.4.0",
     "import-jquery": "^1.0.1",
@@ -26,6 +31,8 @@
     "@babel/generator": "^7.28.6",
     "@babel/parser": "^7.28.6",
     "@babel/traverse": "^7.28.6",
+    "@types/animejs": "^4.0.0",
+    "@types/jquery": "^4.0.1",
     "@types/node": "^24.1.0",
     "@types/pixi.js": "4.8.6",
     "@types/ws": "^8.18.1",

@@ -1,47 +1,80 @@
 import { MapShape, SuperpowerType } from "./types";
-import { mapFile } from "../mapFiles";
 
-export const PORT = 8000;
+export const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 8000;
 export const TICK_RATE = 60;
 export const TICK_INTERVAL_MS = 1_000 / TICK_RATE;
 
-export const MAP_WIDTH = mapFile.width || 100;
-export const MAP_HEIGHT = mapFile.height || 100;
-export const ALLOW_SUPERPOWER = true;
-export const SAFE_MARGIN_X = 0;
-export const SAFE_MARGIN_Y = 0;
-export const MAP_SHAPE: MapShape = MapShape.Circle;
-export const DOT_MIN_DIST = 2;
-export const DOT_OVERLAP_EPS = 1;
+// Map Dimensions & Geometry (FFA Mode defaults)
+export const MAP_INDEX = -1; // -1 = default empty; >= 0 = database map index
+export const MAP_WIDTH = 50;
+export const MAP_HEIGHT = 30;
+export const MAP_SHAPE: MapShape = MapShape.Square;
+export const SAFE_MARGIN_X = 0.5;
+export const SAFE_MARGIN_Y = 0.5;
 
-export const PLAYER_SIZE = 1;
-export const COLLISION_RADIUS = 0.6;
-export const MOVE_SPEED = 12;
-export const COLLISION_THRESHOLD = COLLISION_RADIUS;
+// Entity Physical Radii
+export const PLAYER_SIZE = 1.0;          // kz
+export const DOT_RADIUS = 0.5;           // Iz (smaller dots)
+export const BULLET_RADIUS = 0.3;        // Az
+export const WALL_THICKNESS = 0.5;       // dV (thicker lines)
 
-export const DOT_HP = 0;
+// Kinematics & Physics Parameters (from Opcode 2 and DP())
+export const BASE_PLAYER_SPEED = 0.6763066483560869; // QV
+export const MAX_SPEED = 9.0;            // fV
+export const ACCELERATION = 1000.0;      // TV (snappy instant acceleration, minimal lag)
+export const FRICTION = 1000.0;          // $V (instant stopping/turning, minimal drift)
 
-export const BULLET_SPEED = 10;
-export const BULLET_LIFETIME = 240; // ticks (4 seconds at 60 FPS)
-export const BULLET_RADIUS = 0.3;
-export const BULLET_COOLDOWN = 10;
+// Building & Camera Parameters
+export const LENGTH_OF_LINE = 30.0;      // Max line linking length
+export const MAX_LINE_BASE = 70.0;       // Nz (Camera viewport width)
+export const CAMERA_HEIGHT = 70.0;       // zV (Camera viewport height, keeps view normal/unzoomed)
+export const BULLET_SPEED_BASE = 20.0;   // Slower bullet projectile speed (units/s)
+export const BULLET_LIFETIME = 60;       // Projectile lifetime in ticks (~1.0s)
+export const BULLET_RELOAD_TICKS = 24;   // Reload delay (ticks)
+export const DOT_MIN_DIST = 2.0;
 
-// Superpower constants
-export const SPEED_BOOST_MULTIPLIER = 2;
-export const SUPERPOWER_DURATION = {
-  [SuperpowerType.DualFire]: 2, // Dual Fire: 2 seconds
-  [SuperpowerType.SpeedBoost]: 5, // Speed Boost: 5 seconds
-  [SuperpowerType.Clone]: 10, // Clone: 10 seconds
-  [SuperpowerType.Shield]: 8, // Shield: 8 seconds
-  [SuperpowerType.Flashbang]: 3, // Flashbang: 3 seconds
-  [SuperpowerType.Teleport]: 0.5, // Teleport: 0.5 seconds (instant)
+// Superpower Durations (seconds) - verified from Dl in src/scripts.js
+export const SUPERPOWER_DURATION: Record<SuperpowerType, number> = {
+  [SuperpowerType.DualFire]: 10.0,
+  [SuperpowerType.SpeedBoost]: 10.0,
+  [SuperpowerType.Clone]: 10.0,
+  [SuperpowerType.Shield]: 10.0,
+  [SuperpowerType.Flashbang]: 10.0,
+  [SuperpowerType.Teleport]: 1.0,
+  [SuperpowerType.Grenade]: 10.0,
 };
 
-export const SUPERPOWER_COOLDOWN = {
-  [SuperpowerType.DualFire]: 12, // Dual Fire: 12 seconds
-  [SuperpowerType.SpeedBoost]: 15, // Speed Boost: 15 seconds
-  [SuperpowerType.Clone]: 20, // Clone: 20 seconds
-  [SuperpowerType.Shield]: 18, // Shield: 18 seconds
-  [SuperpowerType.Flashbang]: 20, // Flashbang: 20 seconds
-  [SuperpowerType.Teleport]: 15, // Teleport: 15 seconds
+// Superpower Cooldowns (seconds) - verified from vl in src/scripts.js
+export const SUPERPOWER_COOLDOWN: Record<SuperpowerType, number> = {
+  [SuperpowerType.DualFire]: 30.0,
+  [SuperpowerType.SpeedBoost]: 30.0,
+  [SuperpowerType.Clone]: 30.0,
+  [SuperpowerType.Shield]: 30.0,
+  [SuperpowerType.Flashbang]: 30.0,
+  [SuperpowerType.Teleport]: 30.0,
+  [SuperpowerType.Grenade]: 30.0,
 };
+
+// Skill Upgrade Max Levels (7 skills)
+export const POSSIBLE_UPGRADES = [8, 8, 8, 8, 8, 8, 8];
+
+// Superpower Configuration (Item 1: Ability to turn off / don't offer certain superpowers)
+export const ENABLED_SUPERPOWERS: SuperpowerType[] = [
+  SuperpowerType.DualFire,
+  SuperpowerType.SpeedBoost,
+  SuperpowerType.Clone,
+  SuperpowerType.Shield,
+  SuperpowerType.Flashbang,
+  SuperpowerType.Teleport,
+  // SuperpowerType.Grenade,
+];
+
+// Player Spawn Configuration (Item 2: Ability to change starting level at spawn)
+export const STARTING_LEVEL = 20;
+
+// Superpower Modifiers (Item 7: Speed boost multiplier)
+export const SPEED_BOOST_MULTIPLIER = 1.5;
+
+// Game Victory Configuration (Items 9 & 10: Allow/disallow winning & win threshold %)
+export const ALLOW_WINNING = true;
+export const WIN_THRESHOLD_PERCENT = 80.0;
