@@ -107,7 +107,11 @@ export class BuildingManager {
           .filter(Boolean)
           .map((d) => ({ x: d!.x, y: d!.y }));
         rawMapSpans.push(
-          ...rasterizePolygonToMinimapSpans(vertices, this.mapWidth, this.mapHeight),
+          ...rasterizePolygonToMinimapSpans(
+            vertices,
+            this.mapWidth,
+            this.mapHeight,
+          ),
         );
       }
     }
@@ -118,7 +122,9 @@ export class BuildingManager {
     );
   }
 
-  public getMinimapSpansForOwner(ownerId: number): { y: number; x1: number; x2: number }[] {
+  public getMinimapSpansForOwner(
+    ownerId: number,
+  ): { y: number; x1: number; x2: number }[] {
     if (ownerId === 1 && this.mapMinimapSpans.length > 0) {
       return this.mapMinimapSpans;
     }
@@ -130,19 +136,39 @@ export class BuildingManager {
           .filter(Boolean)
           .map((d) => ({ x: d!.x, y: d!.y }));
         allSpans.push(
-          ...rasterizePolygonToMinimapSpans(vertices, this.mapWidth, this.mapHeight),
+          ...rasterizePolygonToMinimapSpans(
+            vertices,
+            this.mapWidth,
+            this.mapHeight,
+          ),
         );
       }
     }
     return consolidateMinimapSpans(allSpans);
   }
 
-  private addMapWallSegment(lineId: number, x1: number, y1: number, x2: number, y2: number): void {
+  private addMapWallSegment(
+    lineId: number,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+  ): void {
     const minX = Math.min(x1, x2);
     const maxX = Math.max(x1, x2);
     const minY = Math.min(y1, y2);
     const maxY = Math.max(y1, y2);
-    const seg: MapWallSegment = { lineId, x1, y1, x2, y2, minX, maxX, minY, maxY };
+    const seg: MapWallSegment = {
+      lineId,
+      x1,
+      y1,
+      x2,
+      y2,
+      minX,
+      maxX,
+      minY,
+      maxY,
+    };
 
     const startX = Math.floor((minX - 1) / this.wallCellSize);
     const endX = Math.floor((maxX + 1) / this.wallCellSize);
@@ -219,7 +245,14 @@ export class BuildingManager {
 
       for (const w of candidateWalls) {
         // 1. Swept collision check: did player cross wall segment?
-        if (linesIntersect(pOld, { x: player.x, y: player.y }, { x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 })) {
+        if (
+          linesIntersect(
+            pOld,
+            { x: player.x, y: player.y },
+            { x: w.x1, y: w.y1 },
+            { x: w.x2, y: w.y2 },
+          )
+        ) {
           player.x = oldX;
           player.y = oldY;
         }
@@ -404,7 +437,8 @@ export class BuildingManager {
       if (isSurroundedNow && !d.isSurrounded) {
         d.isSurrounded = true;
         if (d.baseMaxHP === undefined) d.baseMaxHP = d.maxHP;
-        if (d.baseShieldAppear === undefined) d.baseShieldAppear = d.shieldAppear;
+        if (d.baseShieldAppear === undefined)
+          d.baseShieldAppear = d.shieldAppear;
 
         d.maxHP = 1;
         d.hp = Math.min(d.hp, 1);
@@ -413,12 +447,17 @@ export class BuildingManager {
       } else if (!isSurroundedNow && d.isSurrounded) {
         d.isSurrounded = false;
         const restoredMaxHP = d.baseMaxHP !== undefined ? d.baseMaxHP : d.maxHP;
-        const restoredShield = d.baseShieldAppear !== undefined ? d.baseShieldAppear : d.shieldAppear;
+        const restoredShield =
+          d.baseShieldAppear !== undefined
+            ? d.baseShieldAppear
+            : d.shieldAppear;
 
         d.maxHP = restoredMaxHP;
         d.hp = restoredMaxHP;
         d.shieldAppear = restoredShield;
-        broadcast(createDotRepairedPacket(d.dotId, restoredMaxHP, restoredShield));
+        broadcast(
+          createDotRepairedPacket(d.dotId, restoredMaxHP, restoredShield),
+        );
       }
     }
   }
@@ -430,7 +469,9 @@ export class BuildingManager {
     const candidateRevivals: Zone[] = [];
     for (const [subZoneId, subZone] of this.submergedZones) {
       const allDotsExist = subZone.dotIds?.every((id) => this.dots.has(id));
-      const allLinesExist = subZone.lines.every((l) => this.lines.has(l.lineId));
+      const allLinesExist = subZone.lines.every((l) =>
+        this.lines.has(l.lineId),
+      );
       if (!allDotsExist || !allLinesExist) {
         this.submergedZones.delete(subZoneId);
         continue;
@@ -450,8 +491,8 @@ export class BuildingManager {
         this.zones.set(cand.zoneId, cand);
         broadcast(createZonePacket(cand, true));
 
-        const candVertices = cand.dotIds!
-          .map((id) => this.dots.get(id))
+        const candVertices = cand
+          .dotIds!.map((id) => this.dots.get(id))
           .filter(Boolean)
           .map((d) => ({ x: d!.x, y: d!.y }));
 
@@ -496,7 +537,9 @@ export class BuildingManager {
     const removedZoneIds: number[] = [];
     for (const [zoneId, zone] of this.zones) {
       const usesDot = zone.dotIds?.includes(dotId);
-      const usesLine = zone.lines.some((l) => removedLineIds.includes(l.lineId));
+      const usesLine = zone.lines.some((l) =>
+        removedLineIds.includes(l.lineId),
+      );
       if (usesDot || usesLine) {
         removedZoneIds.push(zoneId);
         affectedPlayerIds.add(zone.ownerId);
@@ -508,7 +551,9 @@ export class BuildingManager {
     // Clean up submerged zones that depended on the removed lines or dot
     for (const [subZoneId, subZone] of this.submergedZones) {
       const usesDot = subZone.dotIds?.includes(dotId);
-      const usesLine = subZone.lines.some((l) => removedLineIds.includes(l.lineId));
+      const usesLine = subZone.lines.some((l) =>
+        removedLineIds.includes(l.lineId),
+      );
       if (usesDot || usesLine) {
         this.submergedZones.delete(subZoneId);
       }
@@ -553,12 +598,22 @@ export class BuildingManager {
         if (player.activeAnchorDotId !== null) {
           const oldAnchor = this.dots.get(player.activeAnchorDotId);
           if (oldAnchor && oldAnchor.ownerId === player.playerId) {
-            const distBetween = Math.hypot(oldAnchor.x - d.x, oldAnchor.y - d.y);
-            const distPlayer = Math.hypot(player.x - oldAnchor.x, player.y - oldAnchor.y);
+            const distBetween = Math.hypot(
+              oldAnchor.x - d.x,
+              oldAnchor.y - d.y,
+            );
+            const distPlayer = Math.hypot(
+              player.x - oldAnchor.x,
+              player.y - oldAnchor.y,
+            );
 
             // Only attempt line if not past LENGTH_OF_LINE
             if (distBetween <= LENGTH_OF_LINE && distPlayer <= LENGTH_OF_LINE) {
-              const routing = this.computeWallPlacement(oldAnchor, d, player.playerId);
+              const routing = this.computeWallPlacement(
+                oldAnchor,
+                d,
+                player.playerId,
+              );
               if (routing.success && routing.subWalls.length > 0) {
                 for (const sw of routing.subWalls) {
                   const newLine: Line = {
@@ -627,21 +682,47 @@ export class BuildingManager {
     const targetPos: Point = { x: targetX, y: targetY };
 
     // Check if player clicked near their currently active anchor to repair / upgrade it
-    const currentAnchor = player.activeAnchorDotId !== null ? this.dots.get(player.activeAnchorDotId) : null;
+    const currentAnchor =
+      player.activeAnchorDotId !== null
+        ? this.dots.get(player.activeAnchorDotId)
+        : null;
     if (currentAnchor && currentAnchor.ownerId === player.playerId) {
-      const distTarget = Math.hypot(currentAnchor.x - targetPos.x, currentAnchor.y - targetPos.y);
-      const distCopter = Math.hypot(currentAnchor.x - player.x, currentAnchor.y - player.y);
-      if (distTarget <= DOT_RADIUS + 0.5 || distCopter <= PLAYER_SIZE + DOT_RADIUS + 0.2) {
-        const calcMaxHP = 1 + Math.min(4, Math.floor((player.skills[6] * 4) / 8));
-        const calcShield = player.skills[5] > 0 ? 0.10 + (player.skills[5] - 1) * (0.40 / 7) : 0.0;
-        currentAnchor.baseMaxHP = Math.max(currentAnchor.baseMaxHP || 1, calcMaxHP);
-        currentAnchor.baseShieldAppear = Math.max(currentAnchor.baseShieldAppear || 0, calcShield);
+      const distTarget = Math.hypot(
+        currentAnchor.x - targetPos.x,
+        currentAnchor.y - targetPos.y,
+      );
+      const distCopter = Math.hypot(
+        currentAnchor.x - player.x,
+        currentAnchor.y - player.y,
+      );
+      if (
+        distTarget <= DOT_RADIUS + 0.5 ||
+        distCopter <= PLAYER_SIZE + DOT_RADIUS + 0.2
+      ) {
+        const calcMaxHP =
+          1 + Math.min(4, Math.floor((player.skills[6] * 4) / 8));
+        const calcShield =
+          player.skills[5] > 0 ? 0.1 + (player.skills[5] - 1) * (0.4 / 7) : 0.0;
+        currentAnchor.baseMaxHP = Math.max(
+          currentAnchor.baseMaxHP || 1,
+          calcMaxHP,
+        );
+        currentAnchor.baseShieldAppear = Math.max(
+          currentAnchor.baseShieldAppear || 0,
+          calcShield,
+        );
 
         if (!currentAnchor.isSurrounded) {
           currentAnchor.maxHP = currentAnchor.baseMaxHP;
           currentAnchor.hp = currentAnchor.maxHP;
           currentAnchor.shieldAppear = currentAnchor.baseShieldAppear;
-          broadcast(createDotRepairedPacket(currentAnchor.dotId, currentAnchor.maxHP, currentAnchor.shieldAppear));
+          broadcast(
+            createDotRepairedPacket(
+              currentAnchor.dotId,
+              currentAnchor.maxHP,
+              currentAnchor.shieldAppear,
+            ),
+          );
         }
         return;
       }
@@ -650,10 +731,16 @@ export class BuildingManager {
     // Check if player clicked near an existing dot of theirs (via reticle or copter) to snap/connect/repair
     let snappedExistingDot: Dot | null = null;
     for (const d of this.dots.values()) {
-      if (d.ownerId === player.playerId && d.dotId !== player.activeAnchorDotId) {
+      if (
+        d.ownerId === player.playerId &&
+        d.dotId !== player.activeAnchorDotId
+      ) {
         const distTarget = Math.hypot(d.x - targetPos.x, d.y - targetPos.y);
         const distCopter = Math.hypot(d.x - player.x, d.y - player.y);
-        if (distTarget <= DOT_RADIUS + 0.5 || distCopter <= PLAYER_SIZE + DOT_RADIUS + 0.2) {
+        if (
+          distTarget <= DOT_RADIUS + 0.5 ||
+          distCopter <= PLAYER_SIZE + DOT_RADIUS + 0.2
+        ) {
           snappedExistingDot = d;
           break;
         }
@@ -662,15 +749,28 @@ export class BuildingManager {
 
     if (snappedExistingDot) {
       const calcMaxHP = 1 + Math.min(4, Math.floor((player.skills[6] * 4) / 8));
-      const calcShield = player.skills[5] > 0 ? 0.10 + (player.skills[5] - 1) * (0.40 / 7) : 0.0;
-      snappedExistingDot.baseMaxHP = Math.max(snappedExistingDot.baseMaxHP || 1, calcMaxHP);
-      snappedExistingDot.baseShieldAppear = Math.max(snappedExistingDot.baseShieldAppear || 0, calcShield);
+      const calcShield =
+        player.skills[5] > 0 ? 0.1 + (player.skills[5] - 1) * (0.4 / 7) : 0.0;
+      snappedExistingDot.baseMaxHP = Math.max(
+        snappedExistingDot.baseMaxHP || 1,
+        calcMaxHP,
+      );
+      snappedExistingDot.baseShieldAppear = Math.max(
+        snappedExistingDot.baseShieldAppear || 0,
+        calcShield,
+      );
 
       if (!snappedExistingDot.isSurrounded) {
         snappedExistingDot.maxHP = snappedExistingDot.baseMaxHP;
         snappedExistingDot.hp = snappedExistingDot.maxHP;
         snappedExistingDot.shieldAppear = snappedExistingDot.baseShieldAppear;
-        broadcast(createDotRepairedPacket(snappedExistingDot.dotId, snappedExistingDot.maxHP, snappedExistingDot.shieldAppear));
+        broadcast(
+          createDotRepairedPacket(
+            snappedExistingDot.dotId,
+            snappedExistingDot.maxHP,
+            snappedExistingDot.shieldAppear,
+          ),
+        );
       }
     }
 
@@ -697,7 +797,14 @@ export class BuildingManager {
         const d2 = this.dots.get(l.dot2Id);
         if (!d1 || !d2) continue;
 
-        const dist = distPointToSegment(targetPos.x, targetPos.y, d1.x, d1.y, d2.x, d2.y);
+        const dist = distPointToSegment(
+          targetPos.x,
+          targetPos.y,
+          d1.x,
+          d1.y,
+          d2.x,
+          d2.y,
+        );
         if (dist <= WALL_THICKNESS + DOT_RADIUS * 0.4) {
           sendToPlayer(createBuildingErrorPacket(5));
           return;
@@ -729,7 +836,6 @@ export class BuildingManager {
       return;
     }
 
-
     // If not snapping, check overlap constraints with ANY dot in world
     if (!snappedExistingDot) {
       for (const d of this.dots.values()) {
@@ -745,7 +851,14 @@ export class BuildingManager {
         const d2 = this.dots.get(l.dot2Id);
         if (!d1 || !d2) continue;
 
-        const dist = distPointToSegment(targetPos.x, targetPos.y, d1.x, d1.y, d2.x, d2.y);
+        const dist = distPointToSegment(
+          targetPos.x,
+          targetPos.y,
+          d1.x,
+          d1.y,
+          d2.x,
+          d2.y,
+        );
         if (dist <= WALL_THICKNESS + DOT_RADIUS * 0.4) {
           sendToPlayer(createBuildingErrorPacket(5));
           return;
@@ -758,11 +871,19 @@ export class BuildingManager {
       : targetPos;
 
     // Check distances: distance from player to anchor, and distance from target to anchor
-    const distPlayerToAnchor = Math.hypot(player.x - anchor.x, player.y - anchor.y);
-    const distTargetToAnchor = Math.hypot(destinationPos.x - anchor.x, destinationPos.y - anchor.y);
+    const distPlayerToAnchor = Math.hypot(
+      player.x - anchor.x,
+      player.y - anchor.y,
+    );
+    const distTargetToAnchor = Math.hypot(
+      destinationPos.x - anchor.x,
+      destinationPos.y - anchor.y,
+    );
 
     // Rule 5: Line creation should ONLY occur if the player is NOT past the longest possible distance (LENGTH_OF_LINE).
-    const canAttemptLine = distPlayerToAnchor <= LENGTH_OF_LINE && distTargetToAnchor <= LENGTH_OF_LINE;
+    const canAttemptLine =
+      distPlayerToAnchor <= LENGTH_OF_LINE &&
+      distTargetToAnchor <= LENGTH_OF_LINE;
 
     // Destination is valid!
     let destinationDot: Dot;
@@ -783,7 +904,11 @@ export class BuildingManager {
 
     if (canAttemptLine) {
       // Compute wall placement and routing through intermediate towers/walls
-      const routingResult = this.computeWallPlacement(anchor, destinationDot, player.playerId);
+      const routingResult = this.computeWallPlacement(
+        anchor,
+        destinationDot,
+        player.playerId,
+      );
 
       if (routingResult.success) {
         // Commit destination dot if newly created
@@ -818,7 +943,9 @@ export class BuildingManager {
 
         // Update player anchor to destination dot
         player.activeAnchorDotId = routingResult.finalAnchor.dotId;
-        sendToPlayer(createActiveAnchorDotPacket(routingResult.finalAnchor.dotId));
+        sendToPlayer(
+          createActiveAnchorDotPacket(routingResult.finalAnchor.dotId),
+        );
         return;
       }
     }
@@ -844,7 +971,12 @@ export class BuildingManager {
     alphaStart: Dot,
     gammaTarget: Dot,
     playerId: number,
-  ): { success: boolean; subWalls: { from: Dot; to: Dot }[]; finalAnchor: Dot; errorCode?: number } {
+  ): {
+    success: boolean;
+    subWalls: { from: Dot; to: Dot }[];
+    finalAnchor: Dot;
+    errorCode?: number;
+  } {
     let alpha = alphaStart;
     const gamma = gammaTarget;
     const subWalls: { from: Dot; to: Dot }[] = [];
@@ -870,7 +1002,13 @@ export class BuildingManager {
 
         type Interference =
           | { type: "tower"; dot: Dot; t: number; isOwn: boolean }
-          | { type: "wall"; line: Line; t: number; isOwn: boolean; closestDot: Dot };
+          | {
+              type: "wall";
+              line: Line;
+              t: number;
+              isOwn: boolean;
+              closestDot: Dot;
+            };
 
         const interferences: Interference[] = [];
 
@@ -879,9 +1017,18 @@ export class BuildingManager {
           if (d.dotId === alpha.dotId || d.dotId === beta.dotId) continue;
           if (d.ownerId === 1) continue; // ignoring grey towers
 
-          const dist = distPointToSegment(d.x, d.y, alphaPos.x, alphaPos.y, betaPos.x, betaPos.y);
+          const dist = distPointToSegment(
+            d.x,
+            d.y,
+            alphaPos.x,
+            alphaPos.y,
+            betaPos.x,
+            betaPos.y,
+          );
           if (dist <= DOT_RADIUS + WALL_THICKNESS * 0.4) {
-            const t = ((d.x - alphaPos.x) * segVec.x + (d.y - alphaPos.y) * segVec.y) / segLenSq;
+            const t =
+              ((d.x - alphaPos.x) * segVec.x + (d.y - alphaPos.y) * segVec.y) /
+              segLenSq;
             if (t > 1e-4 && t < 1 - 1e-4) {
               interferences.push({
                 type: "tower",
@@ -906,7 +1053,14 @@ export class BuildingManager {
           const d2 = this.dots.get(l.dot2Id);
           if (!d1 || !d2) continue;
 
-          if (linesIntersect(alphaPos, betaPos, { x: d1.x, y: d1.y }, { x: d2.x, y: d2.y })) {
+          if (
+            linesIntersect(
+              alphaPos,
+              betaPos,
+              { x: d1.x, y: d1.y },
+              { x: d2.x, y: d2.y },
+            )
+          ) {
             const d1x = betaPos.x - alphaPos.x;
             const d1y = betaPos.y - alphaPos.y;
             const d2x = d2.x - d1.x;
@@ -940,7 +1094,12 @@ export class BuildingManager {
         if (interferences.length === 0) {
           const dist = Math.hypot(beta.x - alpha.x, beta.y - alpha.y);
           if (dist > LENGTH_OF_LINE) {
-            return { success: false, subWalls, finalAnchor: alpha, errorCode: 3 };
+            return {
+              success: false,
+              subWalls,
+              finalAnchor: alpha,
+              errorCode: 3,
+            };
           }
 
           let alreadyExists = false;
@@ -977,7 +1136,12 @@ export class BuildingManager {
           beta = first.dot;
           const dist = Math.hypot(beta.x - alpha.x, beta.y - alpha.y);
           if (dist > LENGTH_OF_LINE) {
-            return { success: false, subWalls, finalAnchor: alpha, errorCode: 3 };
+            return {
+              success: false,
+              subWalls,
+              finalAnchor: alpha,
+              errorCode: 3,
+            };
           }
 
           let alreadyExists = false;
@@ -1002,7 +1166,12 @@ export class BuildingManager {
         // 6. If it is a wall, snap to closest tower of that wall and re-check (go to 2)
         if (first.type === "wall") {
           if (first.closestDot.dotId === alpha.dotId) {
-            return { success: false, subWalls, finalAnchor: alpha, errorCode: 1 };
+            return {
+              success: false,
+              subWalls,
+              finalAnchor: alpha,
+              errorCode: 1,
+            };
           }
           beta = first.closestDot;
         }
@@ -1023,7 +1192,7 @@ export class BuildingManager {
     const maxHP = 1 + Math.min(4, Math.floor((healthSkill * 4) / 8));
     // At level 1: 0.10 (10% of cycle = 0.5s shielded), at level 8: 0.50 (50% of cycle = 2.5s shielded)
     const shieldAppear =
-      shieldSkill > 0 ? 0.10 + (shieldSkill - 1) * (0.40 / 7) : 0.0;
+      shieldSkill > 0 ? 0.1 + (shieldSkill - 1) * (0.4 / 7) : 0.0;
 
     return {
       dotId: this.nextDotId++,

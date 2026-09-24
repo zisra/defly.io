@@ -13,24 +13,24 @@ export const SAFE_MARGIN_X = 0.5;
 export const SAFE_MARGIN_Y = 0.5;
 
 // Entity Physical Radii
-export const PLAYER_SIZE = 1.0;          // kz
-export const DOT_RADIUS = 0.5;           // Iz (smaller dots)
-export const BULLET_RADIUS = 0.3;        // Az
-export const WALL_THICKNESS = 0.5;       // dV (thicker lines)
+export const PLAYER_SIZE = 1.0; // kz
+export const DOT_RADIUS = 0.5; // Iz (smaller dots)
+export const BULLET_RADIUS = 0.3; // Az
+export const WALL_THICKNESS = 0.5; // dV (thicker lines)
 
 // Kinematics & Physics Parameters (from Opcode 2 and DP())
 export const BASE_PLAYER_SPEED = 0.6763066483560869; // QV
-export const MAX_SPEED = 9.0;            // fV
-export const ACCELERATION = 1000.0;      // TV (snappy instant acceleration, minimal lag)
-export const FRICTION = 1000.0;          // $V (instant stopping/turning, minimal drift)
+export const MAX_SPEED = 9.0; // fV
+export const ACCELERATION = 1000.0; // TV (snappy instant acceleration, minimal lag)
+export const FRICTION = 1000.0; // $V (instant stopping/turning, minimal drift)
 
 // Building & Camera Parameters
-export const LENGTH_OF_LINE = 30.0;      // Max line linking length
-export const MAX_LINE_BASE = 70.0;       // Nz (Camera viewport width)
-export const CAMERA_HEIGHT = 70.0;       // zV (Camera viewport height, keeps view normal/unzoomed)
-export const BULLET_SPEED_BASE = 20.0;   // Slower bullet projectile speed (units/s)
-export const BULLET_LIFETIME = 60;       // Projectile lifetime in ticks (~1.0s)
-export const BULLET_RELOAD_TICKS = 24;   // Reload delay (ticks)
+export const LENGTH_OF_LINE = 30.0; // Max line linking length
+export const MAX_LINE_BASE = 70.0; // Nz (Camera viewport width)
+export const CAMERA_HEIGHT = 70.0; // zV (Camera viewport height, keeps view normal/unzoomed)
+export const BULLET_SPEED_BASE = 20.0; // Slower bullet projectile speed (units/s)
+export const BULLET_LIFETIME = 60; // Projectile lifetime in ticks (~1.0s)
+export const BULLET_RELOAD_TICKS = 24; // Reload delay (ticks)
 export const DOT_MIN_DIST = 2.0;
 
 // Superpower Durations (seconds) - verified from Dl in src/scripts.js

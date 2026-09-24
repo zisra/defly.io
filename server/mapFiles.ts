@@ -23,7 +23,10 @@ export interface ParsedMap {
  */
 export function parseMapFile(mapText: string): ParsedMap {
   const textLines = mapText.split(/\r?\n/);
-  const rawDots = new Map<number, { id: number; x: number; y: number; owner: number }>();
+  const rawDots = new Map<
+    number,
+    { id: number; x: number; y: number; owner: number }
+  >();
   const rawLines: { from: number; to: number; owner?: number }[] = [];
   const rawZones: number[][] = [];
 
@@ -56,7 +59,9 @@ export function parseMapFile(mapText: string): ParsedMap {
         const x = parseFloat(tokens[2]);
         const y = parseFloat(tokens[3]);
         const owner =
-          tokens[4] !== undefined && tokens[4] !== "" && !isNaN(parseInt(tokens[4], 10))
+          tokens[4] !== undefined &&
+          tokens[4] !== "" &&
+          !isNaN(parseInt(tokens[4], 10))
             ? parseInt(tokens[4], 10)
             : 1;
         rawDots.set(id, { id, x, y, owner });
@@ -66,7 +71,9 @@ export function parseMapFile(mapText: string): ParsedMap {
         const from = parseInt(tokens[1], 10);
         const to = parseInt(tokens[2], 10);
         const owner =
-          tokens[3] !== undefined && tokens[3] !== "" && !isNaN(parseInt(tokens[3], 10))
+          tokens[3] !== undefined &&
+          tokens[3] !== "" &&
+          !isNaN(parseInt(tokens[3], 10))
             ? parseInt(tokens[3], 10)
             : undefined;
         rawLines.push({ from, to, owner });
@@ -99,11 +106,11 @@ export function parseMapFile(mapText: string): ParsedMap {
     const ownerId =
       l.owner !== undefined
         ? l.owner
-        : (dot1?.owner !== undefined && dot1.owner !== 1
-            ? dot1.owner
-            : (dot2?.owner !== undefined && dot2.owner !== 1
-                ? dot2.owner
-                : (dot1?.owner ?? dot2?.owner ?? 1)));
+        : dot1?.owner !== undefined && dot1.owner !== 1
+          ? dot1.owner
+          : dot2?.owner !== undefined && dot2.owner !== 1
+            ? dot2.owner
+            : (dot1?.owner ?? dot2?.owner ?? 1);
     const lineObj: Line = {
       lineId: idx,
       ownerId,
@@ -168,7 +175,11 @@ export function parseMapFile(mapText: string): ParsedMap {
     const ownerId =
       zoneOwner !== undefined && zoneOwner !== 1
         ? zoneOwner
-        : (zoneLines.map((zl) => lines[zl.lineId]?.ownerId).find((o) => o !== undefined && o !== 1) ?? zoneOwner ?? 1);
+        : (zoneLines
+            .map((zl) => lines[zl.lineId]?.ownerId)
+            .find((o) => o !== undefined && o !== 1) ??
+          zoneOwner ??
+          1);
 
     return {
       zoneId: idx,
@@ -197,14 +208,20 @@ export function parseMapFile(mapText: string): ParsedMap {
 export function loadMapByIndex(index: number): ParsedMap | null {
   if (index < 0) return null;
   try {
-    const allMaps = maps.getAll.all() as { id: number; name: string; data: string }[];
+    const allMaps = maps.getAll.all() as {
+      id: number;
+      name: string;
+      data: string;
+    }[];
     if (!allMaps || index >= allMaps.length || !allMaps[index]) {
       console.warn(
         `[MapLoader] Map at index ${index} not found (total in database: ${allMaps?.length || 0})`,
       );
       return null;
     }
-    console.log(`[MapLoader] Loading map index ${index}: "${allMaps[index].name}"`);
+    console.log(
+      `[MapLoader] Loading map index ${index}: "${allMaps[index].name}"`,
+    );
     return parseMapFile(allMaps[index].data);
   } catch (err) {
     console.error(`[MapLoader] Error loading map at index ${index}:`, err);

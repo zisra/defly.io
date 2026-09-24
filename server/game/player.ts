@@ -16,10 +16,7 @@ import {
   SUPERPOWER_COOLDOWN,
   SUPERPOWER_DURATION,
 } from "../constants/game";
-import {
-  type Player,
-  SuperpowerType,
-} from "../constants/types";
+import { type Player, SuperpowerType } from "../constants/types";
 import {
   createPlayerDisguisePacket,
   createPlayerLevelSyncPacket,
@@ -119,7 +116,11 @@ export class PlayerManager {
   /**
    * Respawns a dead player at a new safe location.
    */
-  public respawnPlayer(player: Player, skinId: number, building?: BuildingManager): void {
+  public respawnPlayer(
+    player: Player,
+    skinId: number,
+    building?: BuildingManager,
+  ): void {
     let pos = randomSpawn(this.mapWidth, this.mapHeight);
     if (building) {
       for (let attempt = 0; attempt < 20; attempt++) {
@@ -160,7 +161,10 @@ export class PlayerManager {
   /**
    * Advances player kinematics by 1 tick using exact formulas from src/scripts.js (DP).
    */
-  public stepPlayerKinematics(player: Player, building?: BuildingManager): void {
+  public stepPlayerKinematics(
+    player: Player,
+    building?: BuildingManager,
+  ): void {
     if (!player.alive) {
       player.sx = 0;
       player.sy = 0;
@@ -176,14 +180,17 @@ export class PlayerManager {
       player.selectedSuperpower === SuperpowerType.SpeedBoost;
 
     const D =
-      (1 + (player.skills[0] * 0.3) / 8) * (isSpeedBoostActive ? SPEED_BOOST_MULTIPLIER : 1.0);
+      (1 + (player.skills[0] * 0.3) / 8) *
+      (isSpeedBoostActive ? SPEED_BOOST_MULTIPLIER : 1.0);
 
     if (player.moving) {
       player.sx += (Math.cos(player.moveDirection) * ACCELERATION * D) / 60;
       player.sy += (Math.sin(player.moveDirection) * ACCELERATION * D) / 60;
     } else {
       // Deceleration / friction towards 0
-      const currentSpeed = Math.sqrt(player.sx * player.sx + player.sy * player.sy);
+      const currentSpeed = Math.sqrt(
+        player.sx * player.sx + player.sy * player.sy,
+      );
       if (currentSpeed > 0.001) {
         const brakeAngle = Math.atan2(player.sy, player.sx) + Math.PI;
         const decel = Math.min(currentSpeed, (FRICTION * D) / 60);
@@ -279,7 +286,8 @@ export class PlayerManager {
   ): boolean {
     if (player.upgradePoints <= 0) return false;
     if (skillIndex < 0 || skillIndex >= 7) return false;
-    if (player.skills[skillIndex] >= POSSIBLE_UPGRADES[skillIndex]) return false;
+    if (player.skills[skillIndex] >= POSSIBLE_UPGRADES[skillIndex])
+      return false;
 
     player.skills[skillIndex]++;
     player.upgradePoints--;
@@ -343,8 +351,12 @@ export class PlayerManager {
 
     const spType = player.selectedSuperpower;
     player.superpowerActive = true;
-    player.superpowerDurationTicks = Math.round(SUPERPOWER_DURATION[spType] * 60);
-    player.superpowerCooldownTicks = Math.round(SUPERPOWER_COOLDOWN[spType] * 60);
+    player.superpowerDurationTicks = Math.round(
+      SUPERPOWER_DURATION[spType] * 60,
+    );
+    player.superpowerCooldownTicks = Math.round(
+      SUPERPOWER_COOLDOWN[spType] * 60,
+    );
     player.superpowerCharge = 100.0;
 
     if (spType === SuperpowerType.Teleport) {
@@ -360,7 +372,13 @@ export class PlayerManager {
         );
       }
     } else if (spType === SuperpowerType.Grenade && combat && broadcast) {
-      combat.throwGrenade(player, aimDirection, aimDistance, serverTick, broadcast);
+      combat.throwGrenade(
+        player,
+        aimDirection,
+        aimDistance,
+        serverTick,
+        broadcast,
+      );
     } else if (spType === SuperpowerType.Flashbang && combat && broadcast) {
       combat.throwFlashbang(player, aimDirection, aimDistance, broadcast);
     } else if (spType === SuperpowerType.Clone && players && broadcast) {
@@ -437,8 +455,14 @@ export class PlayerManager {
 
     if (player.superpowerActive) {
       player.superpowerDurationTicks--;
-      const totalDuration = Math.max(1, Math.round(SUPERPOWER_DURATION[spType] * 60));
-      const activePercent = Math.max(0.0, (player.superpowerDurationTicks / totalDuration) * 100.0);
+      const totalDuration = Math.max(
+        1,
+        Math.round(SUPERPOWER_DURATION[spType] * 60),
+      );
+      const activePercent = Math.max(
+        0.0,
+        (player.superpowerDurationTicks / totalDuration) * 100.0,
+      );
 
       // Periodically update fuel bar during active phase (every 6 ticks = 100ms)
       if (serverTick % 6 === 0) {
@@ -464,11 +488,16 @@ export class PlayerManager {
       // Recharge over cooldown seconds (matching client 100 / (vl[sp] * 60) per frame)
       const cooldownSec = SUPERPOWER_COOLDOWN[spType] || 30.0;
       const rechargeStep = 100.0 / (cooldownSec * 60);
-      player.superpowerCharge = Math.min(100.0, player.superpowerCharge + rechargeStep);
+      player.superpowerCharge = Math.min(
+        100.0,
+        player.superpowerCharge + rechargeStep,
+      );
 
       // Periodically update fuel bar during recharge (every 6 ticks = 100ms) or when fully charged
       if (serverTick % 6 === 0 || player.superpowerCharge >= 100.0) {
-        sendToPlayer(createSuperpowerUpdatePacket(player.superpowerCharge, false));
+        sendToPlayer(
+          createSuperpowerUpdatePacket(player.superpowerCharge, false),
+        );
       }
     }
   }

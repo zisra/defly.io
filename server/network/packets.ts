@@ -106,27 +106,39 @@ export function parseInputPacket(buffer: ArrayBuffer): InputData | null {
   };
 }
 
-export function parseRespawnPacket(buffer: ArrayBuffer): { skinId: number } | null {
+export function parseRespawnPacket(
+  buffer: ArrayBuffer,
+): { skinId: number } | null {
   const view = new DataView(buffer);
-  if (view.byteLength < 5 || view.getUint8(0) !== ClientOpcode.Respawn) return null;
+  if (view.byteLength < 5 || view.getUint8(0) !== ClientOpcode.Respawn)
+    return null;
   return { skinId: view.getInt32(1, false) };
 }
 
-export function parseUpgradePacket(buffer: ArrayBuffer): { skillIndex: number } | null {
+export function parseUpgradePacket(
+  buffer: ArrayBuffer,
+): { skillIndex: number } | null {
   const view = new DataView(buffer);
-  if (view.byteLength < 2 || view.getUint8(0) !== ClientOpcode.UpgradeSkill) return null;
+  if (view.byteLength < 2 || view.getUint8(0) !== ClientOpcode.UpgradeSkill)
+    return null;
   return { skillIndex: view.getUint8(1) };
 }
 
-export function parseSuperpowerSelect(buffer: ArrayBuffer): { superpowerId: number } | null {
+export function parseSuperpowerSelect(
+  buffer: ArrayBuffer,
+): { superpowerId: number } | null {
   const view = new DataView(buffer);
-  if (view.byteLength < 2 || view.getUint8(0) !== ClientOpcode.SelectSuperpower) return null;
+  if (view.byteLength < 2 || view.getUint8(0) !== ClientOpcode.SelectSuperpower)
+    return null;
   return { superpowerId: view.getUint8(1) };
 }
 
-export function parseSuperpowerUse(buffer: ArrayBuffer): { aimDirection: number; aimDistance: number } | null {
+export function parseSuperpowerUse(
+  buffer: ArrayBuffer,
+): { aimDirection: number; aimDistance: number } | null {
   const view = new DataView(buffer);
-  if (view.byteLength < 9 || view.getUint8(0) !== ClientOpcode.UseSuperpower) return null;
+  if (view.byteLength < 9 || view.getUint8(0) !== ClientOpcode.UseSuperpower)
+    return null;
   return {
     aimDirection: view.getFloat32(1, false),
     aimDistance: view.getFloat32(5, false),
@@ -135,7 +147,8 @@ export function parseSuperpowerUse(buffer: ArrayBuffer): { aimDirection: number;
 
 export function parseChatPacket(buffer: ArrayBuffer): { text: string } | null {
   const view = new DataView(buffer);
-  if (view.byteLength < 2 || view.getUint8(0) !== ClientOpcode.ChatMessage) return null;
+  if (view.byteLength < 2 || view.getUint8(0) !== ClientOpcode.ChatMessage)
+    return null;
   const res = parseString(view, 1);
   return { text: res.value };
 }
@@ -166,20 +179,20 @@ export function createGameInitPacket(
   view.setFloat32(21, DOT_RADIUS, false);
   view.setFloat32(25, BULLET_RADIUS, false);
   view.setFloat32(29, BASE_PLAYER_SPEED, false); // QV
-  view.setFloat32(33, WALL_THICKNESS, false);    // dV
-  view.setFloat32(37, MAX_SPEED, false);         // fV
-  view.setFloat32(41, ACCELERATION, false);      // TV
-  view.setFloat32(45, FRICTION, false);          // $V
+  view.setFloat32(33, WALL_THICKNESS, false); // dV
+  view.setFloat32(37, MAX_SPEED, false); // fV
+  view.setFloat32(41, ACCELERATION, false); // TV
+  view.setFloat32(45, FRICTION, false); // $V
   view.setFloat32(49, 0.0, false);
   view.setFloat32(53, LENGTH_OF_LINE, false);
-  view.setFloat32(57, MAX_LINE_BASE, false);     // Nz (camera width = 70.0)
-  view.setFloat32(61, CAMERA_HEIGHT, false);     // zV (camera height = 40.0)
+  view.setFloat32(57, MAX_LINE_BASE, false); // Nz (camera width = 70.0)
+  view.setFloat32(61, CAMERA_HEIGHT, false); // zV (camera height = 40.0)
   view.setFloat32(65, spawnX, false);
   view.setFloat32(69, spawnY, false);
-  view.setInt32(73, 0, false);                   // teamId (0 for FFA = no team, enables player color persistence)
-  view.setInt32(77, MAP_SHAPE, false);           // 0 = Square
-  view.setUint8(81, 1);                          // mapWallsFlag = 1 (Pz >= 1 locks owner 1 to gray 5066061 and enables wall sliding)
-  view.setUint8(82, 0);                          // flags
+  view.setInt32(73, 0, false); // teamId (0 for FFA = no team, enables player color persistence)
+  view.setInt32(77, MAP_SHAPE, false); // 0 = Square
+  view.setUint8(81, 1); // mapWallsFlag = 1 (Pz >= 1 locks owner 1 to gray 5066061 and enables wall sliding)
+  view.setUint8(82, 0); // flags
 
   // Possible upgrades (7 skills)
   for (let i = 0; i < 7; i++) {
@@ -206,7 +219,10 @@ export function createGameInitPacket(
   return buf;
 }
 
-export function createTickPacket(serverTick: number, players: Player[]): ArrayBuffer {
+export function createTickPacket(
+  serverTick: number,
+  players: Player[],
+): ArrayBuffer {
   const alivePlayers = players.filter((p) => p.alive);
   const count = alivePlayers.length;
   const buf = new ArrayBuffer(7 + count * 25);
@@ -232,7 +248,9 @@ export function createTickPacket(serverTick: number, players: Player[]): ArrayBu
     offset += 4;
     // Superpower: 255 = none, 3 = shield active sprite
     const spValue =
-      p.superpowerActive && p.selectedSuperpower === SuperpowerType.Shield ? 3 : 255;
+      p.superpowerActive && p.selectedSuperpower === SuperpowerType.Shield
+        ? 3
+        : 255;
     view.setUint8(offset++, spValue);
   }
 
@@ -364,7 +382,9 @@ export function createZonePacket(zone: Zone, isAnimated = true): ArrayBuffer {
 
   view.setUint8(
     0,
-    isAnimated ? ServerOpcode.ZoneCreatedAnimated : ServerOpcode.ZoneCreatedStatic,
+    isAnimated
+      ? ServerOpcode.ZoneCreatedAnimated
+      : ServerOpcode.ZoneCreatedStatic,
   );
   view.setInt32(1, zone.zoneId, false);
   view.setInt32(5, zone.ownerId, false);
@@ -519,7 +539,10 @@ export function createBulletRemovePacket(bulletId: number): ArrayBuffer {
   return buf;
 }
 
-export function createZoneRemovePacket(zoneId: number, isFast = false): ArrayBuffer {
+export function createZoneRemovePacket(
+  zoneId: number,
+  isFast = false,
+): ArrayBuffer {
   const buf = new ArrayBuffer(5);
   const view = new DataView(buf);
 
@@ -553,7 +576,10 @@ export function createPlayerLevelSyncPacket(
   return buf;
 }
 
-export function createDotDamagedPacket(dotId: number, bulletId = 0): ArrayBuffer {
+export function createDotDamagedPacket(
+  dotId: number,
+  bulletId = 0,
+): ArrayBuffer {
   const buf = new ArrayBuffer(9);
   const view = new DataView(buf);
 
@@ -633,7 +659,10 @@ export function createGameWonPacket(restartTicks = 600): ArrayBuffer {
   return buf;
 }
 
-export function createChatMessagePacket(senderId: number, message: string): ArrayBuffer {
+export function createChatMessagePacket(
+  senderId: number,
+  message: string,
+): ArrayBuffer {
   const strLen = Math.min(message.length, 255);
   const buf = new ArrayBuffer(5 + 1 + strLen * 2);
   const view = new DataView(buf);
@@ -759,7 +788,9 @@ export function createPlayerDisguisePacket(
   return buf;
 }
 
-export function createSpectateTargetPacket(targetPlayerId: number): ArrayBuffer {
+export function createSpectateTargetPacket(
+  targetPlayerId: number,
+): ArrayBuffer {
   const buf = new ArrayBuffer(5);
   const view = new DataView(buf);
   view.setUint8(0, ServerOpcode.SpectateTarget); // 28

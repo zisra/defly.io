@@ -30,11 +30,9 @@ export class LeaderboardManager {
 
   private computeTotalMapArea(): void {
     if (MAP_SHAPE === MapShape.Hexagon) {
-      this.totalMapArea =
-        ((Math.sqrt(3) * 3) / 2) * (this.mapWidth / 2) ** 2;
+      this.totalMapArea = ((Math.sqrt(3) * 3) / 2) * (this.mapWidth / 2) ** 2;
     } else if (MAP_SHAPE === MapShape.Circle) {
-      this.totalMapArea =
-        Math.PI * (this.mapWidth / 2) * (this.mapHeight / 2);
+      this.totalMapArea = Math.PI * (this.mapWidth / 2) * (this.mapHeight / 2);
     } else {
       this.totalMapArea = this.mapWidth * this.mapHeight;
     }
@@ -73,7 +71,11 @@ export class LeaderboardManager {
     let newDominantId = 0;
     const thresholdFraction = WIN_THRESHOLD_PERCENT / 100.0;
     for (const [pId, area] of playerAreas) {
-      if (pId >= 2 && this.totalMapArea > 0 && area / this.totalMapArea >= thresholdFraction) {
+      if (
+        pId >= 2 &&
+        this.totalMapArea > 0 &&
+        area / this.totalMapArea >= thresholdFraction
+      ) {
         newDominantId = pId;
         break;
       }
@@ -103,13 +105,7 @@ export class LeaderboardManager {
       const area = playerAreas.get(p.playerId) || 0.0;
       sendToPlayer(
         p,
-        createLeaderboardPacket(
-          playerCount,
-          rank,
-          p.score,
-          area,
-          topEntries,
-        ),
+        createLeaderboardPacket(playerCount, rank, p.score, area, topEntries),
       );
     }
   }

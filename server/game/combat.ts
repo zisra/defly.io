@@ -23,6 +23,7 @@ import {
   createDotDamagedPacket,
   createDotDestroyedPacket,
   createDotRepairedPacket,
+  createPlayerDeathPacket,
   createEmpEffectPacket,
   createFlashbangEffectPacket,
   createGrenadeEffectPacket,
@@ -50,7 +51,7 @@ export interface PendingTeleport {
 export function isDotShieldActive(dot: Dot, serverTick: number): boolean {
   if (dot.shieldAppear <= 0 || dot.isSurrounded) return false;
   // Cycle length is 300 ticks (5 seconds at 60 FPS)
-  const cycleTick = ((serverTick - dot.creationTick) % 300 + 300) % 300;
+  const cycleTick = (((serverTick - dot.creationTick) % 300) + 300) % 300;
   return cycleTick < dot.shieldAppear * 300;
 }
 
@@ -190,7 +191,12 @@ export class CombatManager {
     players: Map<number, Player>,
     building: BuildingManager,
     broadcast: (buf: ArrayBuffer) => void,
-    onKillPlayer: (victim: Player, cause: DeathCause, killerId: number, wallOwnerId: number) => void,
+    onKillPlayer: (
+      victim: Player,
+      cause: DeathCause,
+      killerId: number,
+      wallOwnerId: number,
+    ) => void,
     onScoreEarned: (playerId: number, points: number, xp: number) => void,
     serverTick = 0,
     sendToPlayer?: (player: Player, buf: ArrayBuffer) => void,
@@ -223,7 +229,14 @@ export class CombatManager {
         if (d.ownerId === b.ownerId) continue; // Friendly fire disabled in FFA
         if (b.lastBouncedDotId === d.dotId) continue;
 
-        const dist = distPointToSegment(d.x, d.y, pOld.x, pOld.y, pNew.x, pNew.y);
+        const dist = distPointToSegment(
+          d.x,
+          d.y,
+          pOld.x,
+          pOld.y,
+          pNew.x,
+          pNew.y,
+        );
         if (dist <= DOT_RADIUS + BULLET_RADIUS) {
           // If dot has an active rotating shield, it is completely invincible: bullets bounce off!
           if (isDotShieldActive(d, serverTick)) {
@@ -266,7 +279,15 @@ export class CombatManager {
 
           if (d.hp <= 0) {
             // Tower destroyed!
-            broadcast(createDotDestroyedPacket(d.dotId, b.bulletId, d.ownerId, d.x, d.y));
+            broadcast(
+              createDotDestroyedPacket(
+                d.dotId,
+                b.bulletId,
+                d.ownerId,
+                d.x,
+                d.y,
+              ),
+            );
             building.destroyDot(d.dotId, broadcast);
             onScoreEarned(b.ownerId, 10, 10); // +10 points & +10 XP
 
@@ -289,7 +310,10 @@ export class CombatManager {
       // Clear lastBouncedDotId once bullet has moved far enough from the dot
       if (b.lastBouncedDotId !== undefined) {
         const bd = building.dots.get(b.lastBouncedDotId);
-        if (!bd || Math.hypot(b.x - bd.x, b.y - bd.y) > DOT_RADIUS + BULLET_RADIUS + 0.2) {
+        if (
+          !bd ||
+          Math.hypot(b.x - bd.x, b.y - bd.y) > DOT_RADIUS + BULLET_RADIUS + 0.2
+        ) {
           b.lastBouncedDotId = undefined;
         }
       }
@@ -301,7 +325,14 @@ export class CombatManager {
           const bd1 = building.dots.get(bouncedLine.dot1Id);
           const bd2 = building.dots.get(bouncedLine.dot2Id);
           if (bd1 && bd2) {
-            const dist = distPointToSegment(b.x, b.y, bd1.x, bd1.y, bd2.x, bd2.y);
+            const dist = distPointToSegment(
+              b.x,
+              b.y,
+              bd1.x,
+              bd1.y,
+              bd2.x,
+              bd2.y,
+            );
             if (dist > WALL_THICKNESS + BULLET_RADIUS + 0.2) {
               b.lastBouncedLineId = undefined;
             }
@@ -381,9 +412,21 @@ export class CombatManager {
 
       // 3. Collision against enemy players
       for (const p of players.values()) {
-        if (!p.alive || p.playerId === b.ownerId || (p.isClone && p.cloneOwnerId === b.ownerId)) continue;
+        if (
+          !p.alive ||
+          p.playerId === b.ownerId ||
+          (p.isClone && p.cloneOwnerId === b.ownerId)
+        )
+          continue;
 
-        const dist = distPointToSegment(p.x, p.y, pOld.x, pOld.y, pNew.x, pNew.y);
+        const dist = distPointToSegment(
+          p.x,
+          p.y,
+          pOld.x,
+          pOld.y,
+          pNew.x,
+          pNew.y,
+        );
         if (dist <= PLAYER_SIZE + BULLET_RADIUS) {
           bulletHit = true;
           bulletsToRemove.push(bulletId);
@@ -399,7 +442,13 @@ export class CombatManager {
               }
             }
             broadcast(
-              createPlayerDeathPacket(p.playerId, DeathCause.BulletKill, b.ownerId, 50.0, 0),
+              createPlayerDeathPacket(
+                p.playerId,
+                DeathCause.BulletKill,
+                b.ownerId,
+                50.0,
+                0,
+              ),
             );
             onScoreEarned(b.ownerId, 500, 500);
             break;
@@ -427,7 +476,13 @@ export class CombatManager {
                 clone.alive = false;
                 players.delete(p.cloneEntityId);
                 broadcast(
-                  createPlayerDeathPacket(clone.playerId, DeathCause.BulletKill, b.ownerId, 50.0, 0),
+                  createPlayerDeathPacket(
+                    clone.playerId,
+                    DeathCause.BulletKill,
+                    b.ownerId,
+                    50.0,
+                    0,
+                  ),
                 );
               }
               p.cloneEntityId = undefined;
@@ -451,7 +506,12 @@ export class CombatManager {
   public checkPlayerCollisions(
     players: Map<number, Player>,
     building: BuildingManager,
-    onKillPlayer: (victim: Player, cause: DeathCause, killerId: number, wallOwnerId: number) => void,
+    onKillPlayer: (
+      victim: Player,
+      cause: DeathCause,
+      killerId: number,
+      wallOwnerId: number,
+    ) => void,
     onScoreEarned: (playerId: number, points: number, xp: number) => void,
   ): void {
     const alivePlayers = [...players.values()].filter((p) => p.alive);
@@ -552,7 +612,13 @@ export class CombatManager {
     });
 
     broadcast(
-      createGrenadeEffectPacket(player.playerId, player.x, player.y, targetX, targetY),
+      createGrenadeEffectPacket(
+        player.playerId,
+        player.x,
+        player.y,
+        targetX,
+        targetY,
+      ),
     );
   }
 
@@ -567,7 +633,13 @@ export class CombatManager {
     const targetY = player.y + Math.sin(aimDirection) * dist;
 
     broadcast(
-      createFlashbangEffectPacket(player.playerId, player.x, player.y, targetX, targetY),
+      createFlashbangEffectPacket(
+        player.playerId,
+        player.x,
+        player.y,
+        targetX,
+        targetY,
+      ),
     );
   }
 
@@ -591,7 +663,13 @@ export class CombatManager {
     });
 
     broadcast(
-      createEmpEffectPacket(player.playerId, player.x, player.y, targetX, targetY),
+      createEmpEffectPacket(
+        player.playerId,
+        player.x,
+        player.y,
+        targetX,
+        targetY,
+      ),
     );
   }
 
@@ -611,7 +689,10 @@ export class CombatManager {
     );
     const targetY = Math.max(
       DOT_RADIUS,
-      Math.min(mapHeight - DOT_RADIUS, player.y + Math.sin(aimDirection) * dist),
+      Math.min(
+        mapHeight - DOT_RADIUS,
+        player.y + Math.sin(aimDirection) * dist,
+      ),
     );
 
     // Broadcast Opcode 27 so client starts portal shrink/grow animation (Dl[5] * 500 = 500ms)
@@ -652,7 +733,12 @@ export class CombatManager {
     players: Map<number, Player>,
     building: BuildingManager,
     broadcast: (buf: ArrayBuffer) => void,
-    onKillPlayer: (victim: Player, cause: DeathCause, killerId: number, wallOwnerId: number) => void,
+    onKillPlayer: (
+      victim: Player,
+      cause: DeathCause,
+      killerId: number,
+      wallOwnerId: number,
+    ) => void,
     onScoreEarned: (playerId: number, points: number, xp: number) => void,
     sendToPlayer?: (player: Player, buf: ArrayBuffer) => void,
   ): void {
@@ -678,7 +764,9 @@ export class CombatManager {
         for (const dotId of dotsToDestroy) {
           const d = building.dots.get(dotId);
           if (d) {
-            broadcast(createDotDestroyedPacket(d.dotId, 0, d.ownerId, d.x, d.y));
+            broadcast(
+              createDotDestroyedPacket(d.dotId, 0, d.ownerId, d.x, d.y),
+            );
             building.destroyDot(d.dotId, broadcast);
             onScoreEarned(exp.ownerId, 10, 10);
 
@@ -695,7 +783,12 @@ export class CombatManager {
         }
 
         for (const p of players.values()) {
-          if (!p.alive || p.playerId === exp.ownerId || (p.isClone && p.cloneOwnerId === exp.ownerId)) continue;
+          if (
+            !p.alive ||
+            p.playerId === exp.ownerId ||
+            (p.isClone && p.cloneOwnerId === exp.ownerId)
+          )
+            continue;
           const dist = Math.hypot(p.x - exp.targetX, p.y - exp.targetY);
           if (dist <= radius + PLAYER_SIZE) {
             if (p.isClone) {
@@ -706,13 +799,22 @@ export class CombatManager {
                 if (owner) owner.cloneEntityId = undefined;
               }
               broadcast(
-                createPlayerDeathPacket(p.playerId, DeathCause.Explosion, exp.ownerId, 50.0, 0),
+                createPlayerDeathPacket(
+                  p.playerId,
+                  DeathCause.Explosion,
+                  exp.ownerId,
+                  50.0,
+                  0,
+                ),
               );
               onScoreEarned(exp.ownerId, 500, 500);
               continue;
             }
 
-            if (p.superpowerActive && p.selectedSuperpower === SuperpowerType.Shield) {
+            if (
+              p.superpowerActive &&
+              p.selectedSuperpower === SuperpowerType.Shield
+            ) {
               p.superpowerActive = false;
               p.superpowerCharge = 0.0;
               p.superpowerDurationTicks = 0;
@@ -728,7 +830,13 @@ export class CombatManager {
                   clone.alive = false;
                   players.delete(p.cloneEntityId);
                   broadcast(
-                    createPlayerDeathPacket(clone.playerId, DeathCause.Explosion, exp.ownerId, 50.0, 0),
+                    createPlayerDeathPacket(
+                      clone.playerId,
+                      DeathCause.Explosion,
+                      exp.ownerId,
+                      50.0,
+                      0,
+                    ),
                   );
                 }
                 p.cloneEntityId = undefined;
@@ -740,7 +848,12 @@ export class CombatManager {
         }
       } else if (exp.type === "emp") {
         for (const p of players.values()) {
-          if (!p.alive || p.playerId === exp.ownerId || (p.isClone && p.cloneOwnerId === exp.ownerId)) continue;
+          if (
+            !p.alive ||
+            p.playerId === exp.ownerId ||
+            (p.isClone && p.cloneOwnerId === exp.ownerId)
+          )
+            continue;
           const dist = Math.hypot(p.x - exp.targetX, p.y - exp.targetY);
           if (dist <= radius + PLAYER_SIZE) {
             p.superpowerActive = false;

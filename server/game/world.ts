@@ -1,8 +1,5 @@
 import type { WebSocket } from "ws";
-import {
-  DeathCause,
-  type Player,
-} from "../constants/types";
+import { DeathCause, type Player, type Bullet } from "../constants/types";
 import {
   createBatchDotsPacket,
   createBatchLinesPacket,
@@ -37,7 +34,12 @@ import { CombatManager } from "./combat";
 import { isPointInPolygon, rasterizePolygonToMinimapSpans } from "./geometry";
 import { LeaderboardManager } from "./leaderboard";
 import { PlayerManager } from "./player";
-import { ENABLED_SUPERPOWERS, MAP_HEIGHT, MAP_INDEX, MAP_WIDTH } from "../constants/game";
+import {
+  ENABLED_SUPERPOWERS,
+  MAP_HEIGHT,
+  MAP_INDEX,
+  MAP_WIDTH,
+} from "../constants/game";
 import { loadMapByIndex } from "../mapFiles";
 
 export class GameWorld {
@@ -98,7 +100,9 @@ export class GameWorld {
   public broadcastBulletSpawn(bullet: Bullet): void {
     for (const [ws, player] of this.wsToPlayer) {
       if (ws.readyState === 1) {
-        ws.send(Buffer.from(createBulletSpawnPacket(bullet, player.ticksAlive)));
+        ws.send(
+          Buffer.from(createBulletSpawnPacket(bullet, player.ticksAlive)),
+        );
       }
     }
   }
@@ -120,7 +124,9 @@ export class GameWorld {
           // When shooting is on, clone moves in the SAME direction (parallel) to original player.
           // When shooting is off, clone moves in the OPPOSITE direction to original player.
           // Building does not stop or pause the clone's movement. Clone never builds dots.
-          const owner = player.cloneOwnerId ? this.players.get(player.cloneOwnerId) : undefined;
+          const owner = player.cloneOwnerId
+            ? this.players.get(player.cloneOwnerId)
+            : undefined;
           if (owner && owner.alive) {
             player.aimDirection = owner.aimDirection;
             player.rotation = owner.aimDirection;
@@ -214,7 +220,9 @@ export class GameWorld {
     const allPlayersList = [...this.players.values()];
     for (const [ws, player] of this.wsToPlayer) {
       if (ws.readyState === 1) {
-        ws.send(Buffer.from(createTickPacket(player.ticksAlive, allPlayersList)));
+        ws.send(
+          Buffer.from(createTickPacket(player.ticksAlive, allPlayersList)),
+        );
       }
     }
 
@@ -310,7 +318,9 @@ export class GameWorld {
         victimArea += z.areaScore;
       }
     }
-    this.building.removePlayerGeometry(victim.playerId, (b) => this.broadcast(b));
+    this.building.removePlayerGeometry(victim.playerId, (b) =>
+      this.broadcast(b),
+    );
 
     // 5. Send SpectateTarget (Opcode 28) so camera tracks the killer
     if (killerId > 0 && killerId !== victim.playerId) {
@@ -325,7 +335,11 @@ export class GameWorld {
 
     this.sendToPlayer(
       victim,
-      createGameOverStatsPacket(mapControlledPercent, victim.score, coinsEarned),
+      createGameOverStatsPacket(
+        mapControlledPercent,
+        victim.score,
+        coinsEarned,
+      ),
     );
   }
 
@@ -336,7 +350,7 @@ export class GameWorld {
     const ab = data.buffer.slice(
       data.byteOffset,
       data.byteOffset + data.byteLength,
-    );
+    ) as ArrayBuffer;
     const dv = new DataView(ab);
     if (dv.byteLength < 1) return;
 
@@ -384,7 +398,10 @@ export class GameWorld {
       for (const other of this.players.values()) {
         if (other.playerId !== pId) {
           if (other.isClone && other.cloneOwnerId) {
-            this.sendTo(ws, createPlayerDisguisePacket(other.playerId, other.cloneOwnerId));
+            this.sendTo(
+              ws,
+              createPlayerDisguisePacket(other.playerId, other.cloneOwnerId),
+            );
           }
           this.sendTo(ws, createPlayerMetadataPacket(other));
         }
@@ -422,11 +439,20 @@ export class GameWorld {
       // g) Send initial level & upgrade state (Opcode 21)
       this.sendTo(
         ws,
-        createPlayerLevelSyncPacket(player.level, 0, player.upgradePoints, player.skills),
+        createPlayerLevelSyncPacket(
+          player.level,
+          0,
+          player.upgradePoints,
+          player.skills,
+        ),
       );
 
       // Trigger superpower prompt if starting level is 20 or higher
-      if (player.level >= 20 && player.selectedSuperpower === -1 && ENABLED_SUPERPOWERS.length > 0) {
+      if (
+        player.level >= 20 &&
+        player.selectedSuperpower === -1 &&
+        ENABLED_SUPERPOWERS.length > 0
+      ) {
         this.sendTo(ws, createSuperpowerPromptPacket());
       }
 
@@ -462,7 +488,11 @@ export class GameWorld {
       case 4: {
         const respawn = parseRespawnPacket(ab);
         if (respawn && !player.alive) {
-          this.playerManager.respawnPlayer(player, respawn.skinId, this.building);
+          this.playerManager.respawnPlayer(
+            player,
+            respawn.skinId,
+            this.building,
+          );
 
           // Send Opcode 2 (Init / Game Spawn)
           this.sendTo(
@@ -511,12 +541,19 @@ export class GameWorld {
             ),
           );
 
-          if (player.level >= 20 && player.selectedSuperpower === -1 && ENABLED_SUPERPOWERS.length > 0) {
+          if (
+            player.level >= 20 &&
+            player.selectedSuperpower === -1 &&
+            ENABLED_SUPERPOWERS.length > 0
+          ) {
             this.sendTo(ws, createSuperpowerPromptPacket());
           } else if (player.selectedSuperpower !== -1) {
             this.sendTo(
               ws,
-              createSuperpowerUpdatePacket(player.superpowerCharge, player.superpowerActive),
+              createSuperpowerUpdatePacket(
+                player.superpowerCharge,
+                player.superpowerActive,
+              ),
             );
           }
         }
@@ -527,10 +564,8 @@ export class GameWorld {
       case 5: {
         const upgrade = parseUpgradePacket(ab);
         if (upgrade) {
-          this.playerManager.applyUpgrade(
-            player,
-            upgrade.skillIndex,
-            (b) => this.sendTo(ws, b),
+          this.playerManager.applyUpgrade(player, upgrade.skillIndex, (b) =>
+            this.sendTo(ws, b),
           );
         }
         break;
@@ -540,10 +575,8 @@ export class GameWorld {
       case 6: {
         const sp = parseSuperpowerSelect(ab);
         if (sp) {
-          this.playerManager.selectSuperpower(
-            player,
-            sp.superpowerId,
-            (b) => this.sendTo(ws, b),
+          this.playerManager.selectSuperpower(player, sp.superpowerId, (b) =>
+            this.sendTo(ws, b),
           );
         }
         break;
@@ -609,11 +642,15 @@ export class GameWorld {
     const player = this.wsToPlayer.get(ws);
     if (!player) return;
 
-    console.log(`[-] Player disconnected: ${player.username} (ID: ${player.playerId})`);
+    console.log(
+      `[-] Player disconnected: ${player.username} (ID: ${player.playerId})`,
+    );
 
     // Wipe player's geometry
     this.broadcast(createPlayerTerritoryWipePacket(player.playerId));
-    this.building.removePlayerGeometry(player.playerId, (b) => this.broadcast(b));
+    this.building.removePlayerGeometry(player.playerId, (b) =>
+      this.broadcast(b),
+    );
 
     this.wsToPlayer.delete(ws);
     this.playerToWs.delete(player.playerId);

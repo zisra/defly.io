@@ -16,10 +16,10 @@ export function linesIntersect(
 ): boolean {
   // Check if endpoints are shared
   if (
-    (Math.hypot(p1.x - p3.x, p1.y - p3.y) < tolerance) ||
-    (Math.hypot(p1.x - p4.x, p1.y - p4.y) < tolerance) ||
-    (Math.hypot(p2.x - p3.x, p2.y - p3.y) < tolerance) ||
-    (Math.hypot(p2.x - p4.x, p2.y - p4.y) < tolerance)
+    Math.hypot(p1.x - p3.x, p1.y - p3.y) < tolerance ||
+    Math.hypot(p1.x - p4.x, p1.y - p4.y) < tolerance ||
+    Math.hypot(p2.x - p3.x, p2.y - p3.y) < tolerance ||
+    Math.hypot(p2.x - p4.x, p2.y - p4.y) < tolerance
   ) {
     return false;
   }
@@ -101,7 +101,11 @@ export function calculatePolygonArea(vertices: Point[]): number {
 /**
  * Checks if point (px, py) is strictly inside polygon using ray-casting.
  */
-export function isPointInPolygon(px: number, py: number, vertices: Point[]): boolean {
+export function isPointInPolygon(
+  px: number,
+  py: number,
+  vertices: Point[],
+): boolean {
   let inside = false;
   for (let i = 0, j = vertices.length - 1; i < vertices.length; j = i++) {
     const xi = vertices[i].x;
@@ -164,8 +168,14 @@ export function rasterizePolygonToMinimapSpans(
     intersections.sort((a, b) => a - b);
 
     for (let i = 0; i < intersections.length - 1; i += 2) {
-      const x1 = Math.max(0, Math.min(minimapSize - 1, Math.floor(intersections[i])));
-      const x2 = Math.max(0, Math.min(minimapSize - 1, Math.ceil(intersections[i + 1])));
+      const x1 = Math.max(
+        0,
+        Math.min(minimapSize - 1, Math.floor(intersections[i])),
+      );
+      const x2 = Math.max(
+        0,
+        Math.min(minimapSize - 1, Math.ceil(intersections[i + 1])),
+      );
       if (x2 >= x1) {
         spans.push({ y, x1, x2 });
       }
@@ -221,7 +231,10 @@ export function consolidateMinimapSpans(
 /**
  * Determines whether polygon A is completely contained inside polygon B.
  */
-export function isPolygonInsidePolygon(polyA: Point[], polyB: Point[]): boolean {
+export function isPolygonInsidePolygon(
+  polyA: Point[],
+  polyB: Point[],
+): boolean {
   if (polyA.length < 3 || polyB.length < 3) return false;
 
   const areaA = calculatePolygonArea(polyA);

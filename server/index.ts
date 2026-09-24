@@ -66,7 +66,10 @@ async function bootstrap() {
     });
   } else {
     fastify.get("/", async (_request, reply) => {
-      reply.send({ status: "ok", message: "Defly FFA Server Running! (dist not built)" });
+      reply.send({
+        status: "ok",
+        message: "Defly FFA Server Running! (dist not built)",
+      });
     });
   }
 
@@ -116,8 +119,12 @@ async function bootstrap() {
         }
       }, tickIntervalMs);
 
-      console.log(`[✓] Defly FFA WebSocket Game Server running on ws://localhost:${PORT}`);
-      console.log(`[✓] 60 FPS simulation loop active (${tickIntervalMs.toFixed(2)}ms/tick)`);
+      console.log(
+        `[✓] Defly FFA WebSocket Game Server running on ws://localhost:${PORT}`,
+      );
+      console.log(
+        `[✓] 60 FPS simulation loop active (${tickIntervalMs.toFixed(2)}ms/tick)`,
+      );
     },
   );
 }

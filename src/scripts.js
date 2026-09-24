@@ -904,9 +904,7 @@ function checkServerPing(server) {
   ) {
     regionUri = window.location.host;
   }
-  websocketConnections[server] = new WebSocket(
-    getWebsocketUri(regionUri),
-  );
+  websocketConnections[server] = new WebSocket(getWebsocketUri(regionUri));
   websocketConnections[server].binaryType = "arraybuffer";
   websocketConnections[server].pings = [];
   websocketConnections[server].sendPing = function () {
@@ -5072,7 +5070,6 @@ function XD(z, V) {
       c: V,
     });
     SD.length > 10;
-
   ) {
     SD.splice(0, 1);
   }
@@ -6064,7 +6061,7 @@ function fv(z, V) {
   var c = (v & 16711680) >> 16;
   var P = (v & 65280) >> 8;
   var L = v & 255;
-  for (var W = 1, g = V ? 7 : 3; W + g <= z.byteLength; ) {
+  for (var W = 1, g = V ? 7 : 3; W + g <= z.byteLength;) {
     if (V) {
       var q = z.getInt32(W);
       c =
@@ -8607,7 +8604,7 @@ function qP(z) {
   if (e > 0 || isMapEditor) {
     lz++;
     var l = false;
-    for (; Dz.length > 0 && Dz[0].turn <= lz; ) {
+    for (; Dz.length > 0 && Dz[0].turn <= lz;) {
       YD(Dz[0].dv);
       l = true;
       Dz.splice(0, 1);
@@ -9636,7 +9633,7 @@ function mL() {
   document.getElementById("skin-editor-base").innerHTML = z;
   document.getElementById("skin-editor-notint").innerHTML = z;
   document.getElementById("skin-editor-size").value = defaultSkins[skinId].size;
-  for (var l = document.getElementById("skin-editor-rotors"); l.firstChild; ) {
+  for (var l = document.getElementById("skin-editor-rotors"); l.firstChild;) {
     l.removeChild(l.firstChild);
   }
   for (var V in defaultSkins[skinId].rotors) {
@@ -10571,7 +10568,6 @@ function wL() {
           for (
             var m, h = [(m = c).dot1], U = m, t = m.dot1, j = m.dot2, a = false;
             j != t;
-
           ) {
             if (j != t) {
               var B = h.indexOf(j);
