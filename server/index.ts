@@ -59,12 +59,14 @@ async function bootstrap() {
   const distPath = join(__dirname, "..", "dist");
 
   if (existsSync(distPath)) {
+    console.log(`[✓] Serving static frontend from ${distPath}`);
     await fastify.register(fastifyStatic, {
       root: distPath,
       prefix: "/",
       wildcard: true,
     });
   } else {
+    console.warn(`[!] Warning: Frontend dist directory not found at ${distPath}. Run 'npm run build' first.`);
     fastify.get("/", async (_request, reply) => {
       reply.send({
         status: "ok",
