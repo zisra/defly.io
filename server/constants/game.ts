@@ -5,7 +5,7 @@ export const TICK_RATE = 60;
 export const TICK_INTERVAL_MS = 1_000 / TICK_RATE;
 
 // Map Dimensions & Geometry (FFA Mode defaults)
-export const MAP_INDEX = -1; // -1 = default empty; >= 0 = database map index
+export const MAP_INDEX = 0; // -1 = default empty; >= 0 = database map index
 export const MAP_WIDTH = 50;
 export const MAP_HEIGHT = 30;
 export const MAP_SHAPE: MapShape = MapShape.Square;
