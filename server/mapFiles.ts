@@ -85,17 +85,30 @@ export function parseMapFile(mapText: string): ParsedMap {
     }
   }
 
+  // Collect dots that belong to a zone (creating a shaded territory)
+  const zoneDotIdsSet = new Set<number>();
+  for (const z of rawZones) {
+    for (const dId of z) {
+      zoneDotIdsSet.add(dId);
+    }
+  }
+
   // Convert rawDots to Dot[]
-  const dots: Dot[] = Array.from(rawDots.values()).map((d) => ({
-    dotId: d.id,
-    ownerId: d.owner ?? 1,
-    x: d.x,
-    y: d.y,
-    hp: 100,
-    maxHP: 100,
-    shieldAppear: 0,
-    creationTick: 0,
-  }));
+  const dots: Dot[] = Array.from(rawDots.values()).map((d) => {
+    const ownerId = d.owner ?? 1;
+    const isConnectedZoneDot = ownerId === 1 && zoneDotIdsSet.has(d.id);
+    return {
+      dotId: d.id,
+      ownerId,
+      x: d.x,
+      y: d.y,
+      hp: 100,
+      maxHP: 100,
+      shieldAppear: isConnectedZoneDot ? 1.0 : 0,
+      baseShieldAppear: isConnectedZoneDot ? 1.0 : 0,
+      creationTick: 0,
+    };
+  });
 
   // Map to find line index from dot pair (unordered)
   const lineLookup = new Map<string, Line>();
@@ -112,7 +125,7 @@ export function parseMapFile(mapText: string): ParsedMap {
             ? dot2.owner
             : (dot1?.owner ?? dot2?.owner ?? 1);
     const lineObj: Line = {
-      lineId: idx,
+      lineId: idx + 1,
       ownerId,
       dot1Id: l.from,
       dot2Id: l.to,
@@ -125,6 +138,7 @@ export function parseMapFile(mapText: string): ParsedMap {
 
   // Convert rawZones to Zone[]
   const zones: Zone[] = rawZones.map((zoneDotIds, idx) => {
+    const zoneId = idx + 1;
     const zoneDots: { x: number; y: number }[] = [];
     let zoneOwner: number | undefined;
 
@@ -165,9 +179,9 @@ export function parseMapFile(mapText: string): ParsedMap {
         const side = a === line.dot1Id ? 0 : 1;
         zoneLines.push({ lineId: line.lineId, side });
         if (side === 0) {
-          line.leftZoneId = idx;
+          line.leftZoneId = zoneId;
         } else {
-          line.rightZoneId = idx;
+          line.rightZoneId = zoneId;
         }
       }
     }
@@ -176,13 +190,13 @@ export function parseMapFile(mapText: string): ParsedMap {
       zoneOwner !== undefined && zoneOwner !== 1
         ? zoneOwner
         : (zoneLines
-            .map((zl) => lines[zl.lineId]?.ownerId)
+            .map((zl) => lines.find((l) => l.lineId === zl.lineId)?.ownerId)
             .find((o) => o !== undefined && o !== 1) ??
           zoneOwner ??
           1);
 
     return {
-      zoneId: idx,
+      zoneId,
       ownerId,
       areaScore,
       lines: zoneLines,

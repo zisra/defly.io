@@ -1,3 +1,5 @@
+import { MapShape } from "../constants/types";
+
 export interface Point {
   x: number;
   y: number;
@@ -293,3 +295,112 @@ export function isPolygonInsidePolygon(
 
   return true;
 }
+
+/**
+ * Checks whether a point (x, y) is inside or directly on the boundary of the given map shape.
+ */
+export function isPointInsideMapShape(
+  x: number,
+  y: number,
+  mapShape: MapShape,
+  mapWidth: number,
+  mapHeight: number,
+  epsilon = 0.05,
+): boolean {
+  if (mapShape === MapShape.Circle) {
+    const cx = mapWidth / 2;
+    const cy = mapHeight / 2;
+    const radius = Math.min(mapWidth, mapHeight) / 2;
+    return Math.hypot(x - cx, y - cy) <= radius + epsilon;
+  } else if (mapShape === MapShape.Hexagon) {
+    const hexagonVertices: Point[] = [
+      { x: 0, y: mapHeight / 2 },
+      { x: mapWidth / 4, y: 0 },
+      { x: (3 * mapWidth) / 4, y: 0 },
+      { x: mapWidth, y: mapHeight / 2 },
+      { x: (3 * mapWidth) / 4, y: mapHeight },
+      { x: mapWidth / 4, y: mapHeight },
+    ];
+    if (isPointInPolygon(x, y, hexagonVertices)) return true;
+    for (let i = 0; i < hexagonVertices.length; i++) {
+      const v1 = hexagonVertices[i];
+      const v2 = hexagonVertices[(i + 1) % hexagonVertices.length];
+      if (distPointToSegment(x, y, v1.x, v1.y, v2.x, v2.y) <= epsilon) {
+        return true;
+      }
+    }
+    return false;
+  }
+  // Square / Rectangle
+  return (
+    x >= -epsilon &&
+    x <= mapWidth + epsilon &&
+    y >= -epsilon &&
+    y <= mapHeight + epsilon
+  );
+}
+
+/**
+ * Clamps a point (x, y) so it lies within or directly on the boundary of the given map shape.
+ * Matches client-side aD(z) clamping behavior so building directly on the edge of the circle/square works seamlessly.
+ */
+export function clampToMapShape(
+  x: number,
+  y: number,
+  mapShape: MapShape,
+  mapWidth: number,
+  mapHeight: number,
+): Point {
+  if (mapShape === MapShape.Circle) {
+    const cx = mapWidth / 2;
+    const cy = mapHeight / 2;
+    const radius = Math.min(mapWidth, mapHeight) / 2;
+    const dx = x - cx;
+    const dy = y - cy;
+    const distSq = dx * dx + dy * dy;
+    if (distSq > radius * radius && distSq > 0) {
+      const dist = Math.sqrt(distSq);
+      return {
+        x: cx + (dx / dist) * radius,
+        y: cy + (dy / dist) * radius,
+      };
+    }
+    return { x, y };
+  } else if (mapShape === MapShape.Hexagon) {
+    const hexagonVertices: Point[] = [
+      { x: 0, y: mapHeight / 2 },
+      { x: mapWidth / 4, y: 0 },
+      { x: (3 * mapWidth) / 4, y: 0 },
+      { x: mapWidth, y: mapHeight / 2 },
+      { x: (3 * mapWidth) / 4, y: mapHeight },
+      { x: mapWidth / 4, y: mapHeight },
+    ];
+    if (isPointInPolygon(x, y, hexagonVertices)) return { x, y };
+    const center = { x: mapWidth / 2, y: mapHeight / 2 };
+    const dx = x - center.x;
+    const dy = y - center.y;
+    let closestT = Infinity;
+    let clampPos: Point = { x, y };
+    for (let i = 0; i < hexagonVertices.length; i++) {
+      const A = hexagonVertices[i];
+      const B = hexagonVertices[(i + 1) % hexagonVertices.length];
+      const ex = B.x - A.x;
+      const ey = B.y - A.y;
+      const denom = dx * ey - dy * ex;
+      if (denom === 0) continue;
+      const t = ((A.x - center.x) * ey - (A.y - center.y) * ex) / denom;
+      const u = ((A.x - center.x) * dy - (A.y - center.y) * dx) / denom;
+      if (t >= 0 && u >= 0 && u <= 1 && t < closestT) {
+        closestT = t;
+        clampPos = { x: center.x + t * dx, y: center.y + t * dy };
+      }
+    }
+    return clampPos;
+  }
+  // Square / Rectangle: clamp strictly between 0 and mapWidth, 0 and mapHeight
+  return {
+    x: Math.max(0, Math.min(mapWidth, x)),
+    y: Math.max(0, Math.min(mapHeight, y)),
+  };
+}
+

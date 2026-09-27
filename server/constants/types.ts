@@ -34,12 +34,15 @@ export enum ClientOpcode {
   SelectTeam = 8,
   AutoSelectTeam = 9,
   ChatMessage = 10,
+  SpectateTarget = 12,
   Build = 16,
   Ping = 99,
 }
 
 export enum ServerOpcode {
+  MapUnavailable = 1,
   InitGame = 2,
+  InputAck = 3,
   Tick = 4,
   BuildingError = 5,
   DotCreated = 6,
@@ -66,15 +69,21 @@ export enum ServerOpcode {
   MinimapScanlines = 31,
   ZoneRemoveStatic = 32,
   GameOverStats = 34,
+  MinimapSnapshotSingle = 36,
+  MinimapSnapshotAll = 37,
   GameWonCelebration = 40,
   ChatMessage = 41,
   EmpEffect = 43,
+  RespawnLevel = 47,
   BatchDotsCreated = 49,
   BatchLinesCreated = 50,
   BulkZonesSync = 51,
   PlayerTerritoryWipe = 52,
   GrenadeEffect = 53,
   MapDominance80 = 54,
+  SpawnLose = 55,
+  KothCoordinates = 56,
+  SpectatorAim = 58,
   InactivityKick = 98,
   Pong = 99,
 }
@@ -126,11 +135,18 @@ export interface Player {
   superpowerCooldownTicks: number;
   alive: boolean;
   ticksAlive: number;
+  lastBuildTick?: number;
 
   // Clone Superpower support
   cloneEntityId?: number;
   isClone?: boolean;
   cloneOwnerId?: number;
+
+  // Spectator & Inactivity Tracking
+  spectatingTargetId?: number | null;
+  lastActiveTime: number;
+  lastAimStreamTime?: number;
+  lastStreamedShooting?: boolean;
 }
 
 export interface Dot {

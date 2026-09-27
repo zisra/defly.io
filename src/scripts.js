@@ -2120,10 +2120,10 @@ function Ol(z) {
         }
         document.getElementById("lb-top").innerHTML = W;
         document.getElementById("player-count").innerHTML = V;
-        document.getElementById("lb-player-rank").innerHTML = l + 1;
+        document.getElementById("lb-player-rank").innerHTML = l >= 0 ? l + 1 : "-";
         document.getElementById("lb-player-points").innerHTML = D;
         document.getElementById("lb-player-line").style.display =
-          l < (isMobile ? 5 : P.length) ? "none" : "block";
+          l < 0 || l < (isMobile ? 5 : P.length) ? "none" : "block";
         if (!mc) {
           var h = (v * 100) / tD;
           if (gameMode != 1) {
@@ -2695,7 +2695,7 @@ function Ol(z) {
     case 31:
       ((z) => {
         var V = z.getInt32(1);
-        if (V != 0) {
+        if (V > 0) {
           var l =
             gameMode == 1 || gameMode == 2
               ? generateColorWithTeams(V)
@@ -2723,7 +2723,19 @@ function Ol(z) {
           });
           L += 3;
         }
-        if (V == 0 && !mc) {
+        var victimId = V < 0 ? -V : 0;
+        var isVictim =
+          victimId > 0 &&
+          (victimId == HV ||
+            ((gameMode == 1 || gameMode == 2 || gameMode == 3) &&
+              typeof uV !== "undefined" &&
+              uV &&
+              uV[victimId] != null &&
+              typeof MV !== "undefined" &&
+              MV != null &&
+              uV[victimId] == MV));
+        var shouldFlash = isVictim && !mc;
+        if (shouldFlash) {
           x.data.set(J.data);
         }
         ((z, V, l, D, v, c) => {
@@ -2753,7 +2765,7 @@ function Ol(z) {
           if (Iv) {
             clearInterval(Iv);
           }
-          if (V == 0 && !mc) {
+          if (shouldFlash) {
             var z = 0;
             Iv = setInterval(() => {
               z++;
@@ -4893,29 +4905,82 @@ function YD(z) {
       }
     }
   }
-  if (XV[HV]) {
-    (U = document.getElementById("minimap-position")).style.left =
-      (XV[HV].x / Oz) * 100 + "%";
-    U.style.top = (XV[HV].y / ez) * 100 + "%";
-  } else if (XV[trackedPlayerId]) {
-    var U;
-    (U = document.getElementById("minimap-position")).style.left =
-      (XV[trackedPlayerId].x / Oz) * 100 + "%";
-    U.style.top = (XV[trackedPlayerId].y / ez) * 100 + "%";
+  var localTarget = XV[HV] || (trackedPlayerId ? XV[trackedPlayerId] : null);
+  var U = document.getElementById("minimap-position");
+  if (U) {
+    if (localTarget) {
+      U.style.display = "block";
+      U.style.left = (localTarget.x / Oz) * 100 + "%";
+      U.style.top = (localTarget.y / ez) * 100 + "%";
+    } else {
+      U.style.display = "none";
+    }
   }
-  if (!oV && (gameMode == 1 || gameMode == 2 || gameMode == 3)) {
-    var t = "";
-    for (var c in XV) {
-      if (c != HV && uV[c] == MV && !mc) {
-        t +=
-          '<div class="minimap-position" style="left: ' +
-          (XV[c].x / Oz) * 100 +
-          "%; top: " +
-          (XV[c].y / ez) * 100 +
-          '%;"></div>';
+  var teamPositionsElem = document.getElementById("minimap-team-positions");
+  if (teamPositionsElem) {
+    if (!oV) {
+      var now = Date.now();
+      if (!teamPositionsElem._lastUpdate || now - teamPositionsElem._lastUpdate >= 50) {
+        teamPositionsElem._lastUpdate = now;
+        var t = "";
+        var isDominantRadar = cv != 0 && cv == HV;
+        var CLOSE_PLAYER_MINIMAP_DISTANCE = 68.0;
+        for (var c in XV) {
+          if (c == "ghost" || c == HV || c == trackedPlayerId) {
+            continue;
+          }
+          var otherPlayer = XV[c];
+          if (
+            !otherPlayer ||
+            typeof otherPlayer.x !== "number" ||
+            typeof otherPlayer.y !== "number"
+          ) {
+            continue;
+          }
+          var isTeammate =
+            (gameMode == 1 || gameMode == 2 || gameMode == 3) &&
+            typeof uV !== "undefined" &&
+            uV &&
+            uV[c] != null &&
+            typeof MV !== "undefined" &&
+            MV != null &&
+            uV[c] == MV;
+          var isClose = false;
+          if (localTarget) {
+            var dist = Math.hypot(
+              otherPlayer.x - localTarget.x,
+              otherPlayer.y - localTarget.y,
+            );
+            isClose = dist <= CLOSE_PLAYER_MINIMAP_DISTANCE;
+          }
+          if (isTeammate || isDominantRadar || isClose || mc) {
+            var dotColor = "gray";
+            if (isDominantRadar) {
+              dotColor = HP(generateColor(c));
+            } else if (gameMode != 0 && !isTeammate) {
+              dotColor = HP(generateColor(c));
+            }
+            t +=
+              '<div class="minimap-position" style="left: ' +
+              (otherPlayer.x / Oz) * 100 +
+              "%; top: " +
+              (otherPlayer.y / ez) * 100 +
+              "%; background-color: " +
+              dotColor +
+              ' !important;"></div>';
+          }
+        }
+        if (t !== teamPositionsElem._lastHTML) {
+          teamPositionsElem.innerHTML = t;
+          teamPositionsElem._lastHTML = t;
+        }
+      }
+    } else {
+      if (teamPositionsElem.innerHTML !== "") {
+        teamPositionsElem.innerHTML = "";
+        teamPositionsElem._lastHTML = "";
       }
     }
-    document.getElementById("minimap-team-positions").innerHTML = t;
   }
 }
 
@@ -5433,13 +5498,15 @@ function updateZones(data, isUpdate) {
         console.error("new zone: line not found: " + U);
       }
       var j = lines[U];
-      m.push(j);
-      if (t) {
-        j.leftZoneId = l;
-      } else {
-        j.rightZoneId = l;
+      if (j) {
+        m.push(j);
+        if (t) {
+          j.leftZoneId = l;
+        } else {
+          j.rightZoneId = l;
+        }
       }
-      if (W == 1) {
+      if (W == 1 && j && g) {
         var a;
         if (j.dot1 == g.dot1 || j.dot1 == g.dot2) {
           a = j.dot1;
@@ -5447,13 +5514,13 @@ function updateZones(data, isUpdate) {
           a = j.dot2;
         }
         var B = g.dot1 == a ? g.dot2 : g.dot1;
-        if (!P) {
+        if (!P && B && a) {
           h.push(B.x, B.y);
           h.push(a.x, a.y);
         }
         q = j.dot1 == a ? j.dot2 : j.dot1;
-      } else if (W > 1) {
-        if (!P) {
+      } else if (W > 1 && j) {
+        if (!P && q) {
           h.push(q.x, q.y);
         }
         q = j.dot1 != q ? j.dot1 : j.dot2;
@@ -5468,11 +5535,12 @@ function updateZones(data, isUpdate) {
         var Z = data.getInt32(p + 2 + W * 4);
         if (!dots[Z]) {
           console.error("new simplified zone: dot not found: " + Z);
+        } else {
+          var F = dots[Z].x;
+          var K = dots[Z].y;
+          h.push(F, K);
+          o.push(dots[Z]);
         }
-        var F = dots[Z].x;
-        var K = dots[Z].y;
-        h.push(F, K);
-        o.push(dots[Z]);
       }
       var n = 0;
       var f = 0;
@@ -7215,12 +7283,14 @@ function nc(z) {
 }
 function fc(z) {
   if (e != 0) {
-    if (trackedPlayerId && gameMode != 2 && gameMode != 4) {
+    var isSpectating = !XV[HV] || !!n || !!trackedPlayerId;
+    if (isSpectating && gameMode != 2 && gameMode != 4) {
       document.getElementById(
         "respawn" + (gameMode == 2 ? "-gm2" : ""),
       ).style.display = "block";
-    } else if (gameMode != 4 || !n) {
-      if (gameMode == 2 && n) {
+    }
+    if (gameMode != 4 || !n) {
+      if (isSpectating) {
         Tc();
       } else {
         var V = new Date().getTime();
@@ -7442,11 +7512,12 @@ function Qc() {
 var dc = 0;
 var sc = false;
 function Jc(z) {
-  if (!mc && !!n && !Qv && gameMode != 2 && gameMode != 4) {
+  var isSpectating = !XV[HV] || !!n || !!trackedPlayerId;
+  if (!mc && isSpectating && !Qv && gameMode != 2 && gameMode != 4) {
     document.getElementById("respawn").style.display = "block";
   }
   if ((e != 0 || isMapEditor) && (gameMode != 4 || !n)) {
-    if (gameMode == 2 && n) {
+    if (isSpectating) {
       Tc();
     } else {
       if (JL[z.button] !== undefined) {
@@ -8781,6 +8852,16 @@ function YP(z) {
   var D;
   var v;
   var c;
+  var isSpectating = !XV[HV] || !!n || !!trackedPlayerId;
+  if (h && h.view) {
+    if (isSpectating) {
+      if (h.view.style.cursor !== "default") h.view.style.cursor = "default";
+      if (!document.body.classList.contains("spectating")) document.body.classList.add("spectating");
+    } else {
+      if (h.view.style.cursor !== "crosshair") h.view.style.cursor = "crosshair";
+      if (document.body.classList.contains("spectating")) document.body.classList.remove("spectating");
+    }
+  }
   var P = XV[trackedPlayerId] || XV[HV] || n;
   if (P) {
     var L = {
@@ -8867,14 +8948,19 @@ function YP(z) {
         Math.sqrt((v.x - snapToGrid(c.x)) ** 2 + (v.y - snapToGrid(c.y)) ** 2) -
         (v.size + wz.width / 2) * 0.9;
       var Q = ownPlayer.position.dst(location);
-      playerLine.visible = !n && !K.shooting && Q < lengthOfLine;
+      playerLine.visible = !isSpectating && !K.shooting && Q < lengthOfLine;
       playerLine.height =
         Q > lengthOfLine * 0.8 ? ((1 - Q / lengthOfLine) / 0.2) * dV : dV;
+    } else if (playerLine) {
+      playerLine.visible = false;
     }
-    wz.visible = !n && !K.shooting;
+    wz.visible = !isSpectating && !K.shooting;
     if (wz.visible) {
       wz.position.set(snapToGrid(location.x), snapToGrid(location.y));
     }
+  } else {
+    if (playerLine) playerLine.visible = false;
+    if (wz) wz.visible = false;
   }
   if (CP) {
     for (var d in XV) {
@@ -10369,8 +10455,10 @@ function wL() {
   var V;
   isMapEditor = true;
   xL();
-  AV.splice(0, 0, 5066061);
-  colorNamesNew.splice(0, 0, "Walls");
+  if (AV[0] !== 5066061) {
+    AV.splice(0, 0, 5066061);
+    colorNamesNew.splice(0, 0, "Walls");
+  }
   Oz = 210;
   ez = 120;
   kz = 1;
@@ -10705,9 +10793,10 @@ function wL() {
                 break;
               }
               case "l": {
+                if (!v[1] || !v[2]) break;
                 var P = dots[parseInt(v[1])];
                 var L = dots[parseInt(v[2])];
-                if (!EL(P, L)) {
+                if (P && L && !EL(P, L)) {
                   var c = new DataView(new ArrayBuffer(25));
                   c.setInt32(1, RL++);
                   c.setInt32(5, P.owner);
@@ -10722,10 +10811,15 @@ function wL() {
               case "z": {
                 var W = [];
                 for (var g = 1; g < v.length; g++) {
-                  var q = dots[parseInt(v[g])];
-                  W.push(q);
+                  if (!v[g] || v[g].trim() === "") continue;
+                  var dId = parseInt(v[g]);
+                  if (!isNaN(dId) && dots[dId]) {
+                    W.push(dots[dId]);
+                  }
                 }
-                iL(W);
+                if (W.length >= 3) {
+                  iL(W);
+                }
                 break;
               }
             }

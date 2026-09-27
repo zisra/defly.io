@@ -1,6 +1,7 @@
 import { GameWorld } from "../server/game/world";
 import { createBulletSpawnPacket } from "../server/network/packets";
 import { Bullet } from "../server/constants/types";
+import { BULLET_LIFETIME, calculateReloadTicks } from "../server/constants/game";
 
 function assert(cond: boolean, msg: string) {
   if (!cond) throw new Error("Assertion failed: " + msg);
@@ -68,13 +69,14 @@ assert(v === 300, `Packet initialTurn = ${v} matches player.ticksAlive (300)`);
 assert(h === 0, `client delay h = lz - V = ${h} (exactly 0 ticks delay!)`);
 const lifetime = shotView.getInt32(33);
 const remainingLifetimeAfterClientEv = lifetime - h;
-assert(remainingLifetimeAfterClientEv === 60, `Client retains full lifetime: ${remainingLifetimeAfterClientEv} ticks!`);
+assert(remainingLifetimeAfterClientEv === BULLET_LIFETIME, `Client retains full lifetime: ${remainingLifetimeAfterClientEv} ticks!`);
 
 // 3. Continuous shooting test
 console.log("\n3. Continuous shooting over multiple reloads:");
+const reloadDelay = calculateReloadTicks(player.skills[3]);
 for (let t = 0; t < 5; t++) {
-  world.serverTick += 30;
-  player.ticksAlive += 30;
+  world.serverTick += reloadDelay;
+  player.ticksAlive += reloadDelay;
   capturedPackets = [];
   world.combat.handlePlayerShooting(
     player,

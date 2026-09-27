@@ -1,20 +1,25 @@
 import {
-  ACCELERATION,
   BASE_PLAYER_SPEED,
+  calculatePlayerAcceleration,
+  calculatePlayerBraking,
+  calculatePlayerMaxSpeed,
+  calculateLevelFromXp,
   DOT_RADIUS,
   ENABLED_SUPERPOWERS,
-  FRICTION,
   MAP_HEIGHT,
   MAP_SHAPE,
   MAP_WIDTH,
-  MAX_SPEED,
+  MAX_LEVEL,
+  MAX_UNSPENT_UPGRADE_POINTS,
   PLAYER_SIZE,
   POSSIBLE_UPGRADES,
   SAFE_MARGIN_X,
-  SPEED_BOOST_MULTIPLIER,
   STARTING_LEVEL,
   SUPERPOWER_COOLDOWN,
   SUPERPOWER_DURATION,
+  SUPERPOWER_UNLOCK_LEVEL,
+  TICK_RATE,
+  XP_THRESHOLDS,
 } from "../constants/game";
 import { type Player, SuperpowerType } from "../constants/types";
 import {
@@ -25,7 +30,7 @@ import {
   createSuperpowerUpdatePacket,
 } from "../network/packets";
 import { keepInsideMapBounds } from "../utils/keepInsideMapBounds";
-import { randomSpawn } from "../utils/randomSpawn";
+import { findSafeRandomSpawn, randomSpawn } from "../utils/randomSpawn";
 import type { BuildingManager } from "./building";
 import type { CombatManager } from "./combat";
 import { distPointToSegment } from "./geometry";
@@ -34,15 +39,26 @@ export class PlayerManager {
   private nextPlayerId = 2;
   public mapWidth: number = MAP_WIDTH;
   public mapHeight: number = MAP_HEIGHT;
+  public mapShape: MapShape = MAP_SHAPE;
 
-  constructor(mapWidth: number = MAP_WIDTH, mapHeight: number = MAP_HEIGHT) {
+  constructor(
+    mapWidth: number = MAP_WIDTH,
+    mapHeight: number = MAP_HEIGHT,
+    mapShape: MapShape = MAP_SHAPE,
+  ) {
     this.mapWidth = mapWidth;
     this.mapHeight = mapHeight;
+    this.mapShape = mapShape;
   }
 
-  public setMapDimensions(width: number, height: number): void {
+  public setMapDimensions(
+    width: number,
+    height: number,
+    shape: MapShape = MAP_SHAPE,
+  ): void {
     this.mapWidth = width;
     this.mapHeight = height;
+    this.mapShape = shape;
   }
 
   public getNextId(): number {
@@ -57,20 +73,15 @@ export class PlayerManager {
     gamesPlayed: number,
     badgeId: number,
     building?: BuildingManager,
+    players?: Map<number, Player> | Player[],
+    spawnPos?: Point,
   ): Player {
-    let pos = randomSpawn(this.mapWidth, this.mapHeight);
-    if (building) {
-      for (let attempt = 0; attempt < 20; attempt++) {
-        const walls = building.queryMapWalls(pos.x, pos.y);
-        const colliding = walls.some(
-          (w) => distPointToSegment(pos.x, pos.y, w.x1, w.y1, w.x2, w.y2) < 2.0,
-        );
-        if (!colliding) break;
-        pos = randomSpawn(this.mapWidth, this.mapHeight);
-      }
-    }
+    const pos =
+      spawnPos ||
+      findSafeRandomSpawn(building, players, this.mapWidth, this.mapHeight) ||
+      randomSpawn(this.mapWidth, this.mapHeight);
 
-    const startingLevel = Math.max(0, Math.min(32, STARTING_LEVEL));
+    const startingLevel = Math.max(0, Math.min(MAX_LEVEL, STARTING_LEVEL));
     const startingUpgrades = startingLevel;
 
     return {
@@ -82,7 +93,7 @@ export class PlayerManager {
       gamesPlayed,
       score: 0,
       level: startingLevel,
-      xp: 0,
+      xp: XP_THRESHOLDS[startingLevel] || 0,
       upgradePoints: startingUpgrades,
       skills: [0, 0, 0, 0, 0, 0, 0],
 
@@ -110,6 +121,8 @@ export class PlayerManager {
 
       alive: true,
       ticksAlive: 0,
+      spectatingTargetId: null,
+      lastActiveTime: Date.now(),
     };
   }
 
@@ -120,18 +133,14 @@ export class PlayerManager {
     player: Player,
     skinId: number,
     building?: BuildingManager,
+    players?: Map<number, Player> | Player[],
+    spawnPos?: Point,
   ): void {
-    let pos = randomSpawn(this.mapWidth, this.mapHeight);
-    if (building) {
-      for (let attempt = 0; attempt < 20; attempt++) {
-        const walls = building.queryMapWalls(pos.x, pos.y);
-        const colliding = walls.some(
-          (w) => distPointToSegment(pos.x, pos.y, w.x1, w.y1, w.x2, w.y2) < 2.0,
-        );
-        if (!colliding) break;
-        pos = randomSpawn(this.mapWidth, this.mapHeight);
-      }
-    }
+    const pos =
+      spawnPos ||
+      findSafeRandomSpawn(building, players, this.mapWidth, this.mapHeight) ||
+      randomSpawn(this.mapWidth, this.mapHeight);
+
     player.x = pos.x;
     player.y = pos.y;
     player.sx = 0;
@@ -145,10 +154,12 @@ export class PlayerManager {
     player.alive = true;
     player.ticksAlive = 0;
     player.cloneEntityId = undefined;
+    player.spectatingTargetId = null;
+    player.lastActiveTime = Date.now();
 
-    const startingLevel = Math.max(0, Math.min(32, STARTING_LEVEL));
+    const startingLevel = Math.max(0, Math.min(MAX_LEVEL, STARTING_LEVEL));
     player.level = startingLevel;
-    player.xp = 0;
+    player.xp = XP_THRESHOLDS[startingLevel] || 0;
     player.score = 0;
     player.upgradePoints = startingLevel;
     player.skills = [0, 0, 0, 0, 0, 0, 0];
@@ -174,18 +185,24 @@ export class PlayerManager {
     const oldX = player.x;
     const oldY = player.y;
 
-    // Speed boost multiplier: skill 0 grants up to +30%, superpower grants +50%
+    // Kinematics calculations using customizable calculator functions from game constants
     const isSpeedBoostActive =
       player.superpowerActive &&
       player.selectedSuperpower === SuperpowerType.SpeedBoost;
 
-    const D =
-      (1 + (player.skills[0] * 0.3) / 8) *
-      (isSpeedBoostActive ? SPEED_BOOST_MULTIPLIER : 1.0);
+    const accel = calculatePlayerAcceleration(
+      player.skills[0],
+      isSpeedBoostActive,
+    );
+    const brake = calculatePlayerBraking(player.skills[0], isSpeedBoostActive);
+    const maxSpeedLimit = calculatePlayerMaxSpeed(
+      player.skills[0],
+      isSpeedBoostActive,
+    );
 
     if (player.moving) {
-      player.sx += (Math.cos(player.moveDirection) * ACCELERATION * D) / 60;
-      player.sy += (Math.sin(player.moveDirection) * ACCELERATION * D) / 60;
+      player.sx += (Math.cos(player.moveDirection) * accel) / TICK_RATE;
+      player.sy += (Math.sin(player.moveDirection) * accel) / TICK_RATE;
     } else {
       // Deceleration / friction towards 0
       const currentSpeed = Math.sqrt(
@@ -193,7 +210,7 @@ export class PlayerManager {
       );
       if (currentSpeed > 0.001) {
         const brakeAngle = Math.atan2(player.sy, player.sx) + Math.PI;
-        const decel = Math.min(currentSpeed, (FRICTION * D) / 60);
+        const decel = Math.min(currentSpeed, brake / TICK_RATE);
         player.sx += Math.cos(brakeAngle) * decel;
         player.sy += Math.sin(brakeAngle) * decel;
       } else {
@@ -204,16 +221,15 @@ export class PlayerManager {
 
     // Clamp speed to maximum limit
     const speed = Math.sqrt(player.sx * player.sx + player.sy * player.sy);
-    const maxSpeedLimit = MAX_SPEED * D;
     if (speed > maxSpeedLimit) {
       const angle = Math.atan2(player.sy, player.sx);
       player.sx = Math.cos(angle) * maxSpeedLimit;
       player.sy = Math.sin(angle) * maxSpeedLimit;
     }
 
-    // Step position (units/sec divided by 60 ticks/sec)
-    player.x += player.sx / 60;
-    player.y += player.sy / 60;
+    // Step position (units/sec divided by ticks/sec)
+    player.x += player.sx / TICK_RATE;
+    player.y += player.sy / TICK_RATE;
 
     // Visual rotation faces aim direction
     player.rotation = player.aimDirection;
@@ -226,7 +242,7 @@ export class PlayerManager {
     // Clamp position within map boundaries
     const clamped = keepInsideMapBounds({
       p: player,
-      MAP_SHAPE,
+      MAP_SHAPE: this.mapShape,
       MAP_WIDTH: this.mapWidth,
       MAP_HEIGHT: this.mapHeight,
       SAFE_MARGIN_X: DOT_RADIUS,
@@ -247,24 +263,28 @@ export class PlayerManager {
 
     player.xp += xpAmount;
 
-    // Formula: level L requires 50 + L * 60 XP
-    const getXpForLevel = (lvl: number) => 50 + lvl * 60;
-
     let leveledUp = false;
-    while (player.level < 32 && player.xp >= getXpForLevel(player.level)) {
-      player.xp -= getXpForLevel(player.level);
+    while (
+      player.level < MAX_LEVEL &&
+      player.xp >= (XP_THRESHOLDS[player.level + 1] ?? Infinity)
+    ) {
       player.level++;
-      player.upgradePoints++;
+      player.upgradePoints = Math.min(
+        MAX_UNSPENT_UPGRADE_POINTS,
+        player.upgradePoints + 1,
+      );
       leveledUp = true;
 
-      // Trigger superpower prompt modal at level 20
-      if (player.level === 20 && player.selectedSuperpower === -1) {
+      // Trigger superpower prompt modal at superpower unlock level (20)
+      if (
+        player.level === SUPERPOWER_UNLOCK_LEVEL &&
+        player.selectedSuperpower === -1
+      ) {
         sendToPlayer(createSuperpowerPromptPacket());
       }
     }
 
-    const xpProgress =
-      player.level >= 32 ? 1.0 : player.xp / getXpForLevel(player.level);
+    const { xpProgress } = calculateLevelFromXp(player.xp);
 
     sendToPlayer(
       createPlayerLevelSyncPacket(
@@ -292,9 +312,7 @@ export class PlayerManager {
     player.skills[skillIndex]++;
     player.upgradePoints--;
 
-    const getXpForLevel = (lvl: number) => 50 + lvl * 60;
-    const xpProgress =
-      player.level >= 32 ? 1.0 : player.xp / getXpForLevel(player.level);
+    const { xpProgress } = calculateLevelFromXp(player.xp);
 
     sendToPlayer(
       createPlayerLevelSyncPacket(
@@ -339,6 +357,7 @@ export class PlayerManager {
     broadcast?: (buf: ArrayBuffer) => void,
     combat?: CombatManager,
     players?: Map<number, Player>,
+    building?: BuildingManager,
   ): void {
     if (
       !player.alive ||
@@ -361,7 +380,7 @@ export class PlayerManager {
 
     if (spType === SuperpowerType.Teleport) {
       if (combat && broadcast) {
-        combat.queueTeleport(
+        const queued = combat.queueTeleport(
           player,
           aimDirection,
           aimDistance,
@@ -369,7 +388,16 @@ export class PlayerManager {
           this.mapHeight,
           serverTick,
           broadcast,
+          building,
         );
+        if (!queued) {
+          player.superpowerActive = false;
+          player.superpowerCharge = 100.0;
+          player.superpowerDurationTicks = 0;
+          player.superpowerCooldownTicks = 0;
+          sendToPlayer(createSuperpowerUpdatePacket(100.0, false));
+          return;
+        }
       }
     } else if (spType === SuperpowerType.Grenade && combat && broadcast) {
       combat.throwGrenade(

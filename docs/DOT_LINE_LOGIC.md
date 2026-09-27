@@ -5,6 +5,7 @@
 ---
 
 ## Table of Contents
+
 1. [Core Concepts & Roles](#1-core-concepts--roles)
 2. [Network Protocol & Opcodes](#2-network-protocol--opcodes)
 3. [Building Controls & Aiming Mechanics](#3-building-controls--aiming-mechanics)
@@ -49,35 +50,39 @@ The game runs at **60 Hz (60 ticks/s)** with an authoritative server. Building a
 
 ### 2.1 Packet Opcodes Summary
 
-| Opcode | Direction | Name | Payload Size | Purpose |
-|---|---|---|---|---|
-| **16** | Client $\to$ Server | `BuildRequest` | 1 byte | Spacebar or left-click build trigger. |
-| **6** | Server $\to$ Client | `DotCreated` | 27 bytes | Broadcasts placement of a single tower. |
-| **49** | Server $\to$ Client | `BatchDotsCreated` | $3 + 26 \times N$ bytes | Bulk tower synchronization on join/respawn. |
-| **7** | Server $\to$ Client | `LineCreated` | 25 bytes | Broadcasts a new wall connecting two towers. |
-| **50** | Server $\to$ Client | `BatchLinesCreated` | $3 + 24 \times N$ bytes | Bulk wall synchronization on join/respawn. |
-| **9** | Server $\to$ Client | `DotDestroyed` | 21 bytes | Tower killed; cascades line destruction. |
-| **12** | Server $\to$ Client | `ActiveAnchorDot` | 5 bytes | Selects or clears current anchor tower (`0` = none). |
-| **22** | Server $\to$ Client | `DotDamaged` | 9 bytes | Tower took bullet/grenade damage (-1 HP). |
-| **30** | Server $\to$ Client | `DotRepaired` | 10 bytes | Restores tower HP & shield (territory regeneration). |
-| **5** | Server $\to$ Client | `BuildingError` | 2 bytes | Triggers on-screen error banner (1 to 5). |
-| **8** | Server $\to$ Client | `ZoneCreatedAnimated`| $15 + 5L + 4D + 16$ bytes | Territory closed; renders polygon with fade-in. |
-| **15** | Server $\to$ Client | `ZoneRemoveAnimated` | 5 bytes | Territory broken; fades out polygon & deducts score. |
-| **32** | Server $\to$ Client | `ZoneRemoveStatic` | 5 bytes | Submerges inner territory without score deduction. |
-| **31** | Server $\to$ Client | `MinimapScanlines` | $5 + 3 \times S$ bytes | 96x96 horizontal scanline territory spans. |
+| Opcode | Direction           | Name                  | Payload Size              | Purpose                                              |
+| ------ | ------------------- | --------------------- | ------------------------- | ---------------------------------------------------- |
+| **16** | Client $\to$ Server | `BuildRequest`        | 1 byte                    | Spacebar or left-click build trigger.                |
+| **6**  | Server $\to$ Client | `DotCreated`          | 27 bytes                  | Broadcasts placement of a single tower.              |
+| **49** | Server $\to$ Client | `BatchDotsCreated`    | $3 + 26 \times N$ bytes   | Bulk tower synchronization on join/respawn.          |
+| **7**  | Server $\to$ Client | `LineCreated`         | 25 bytes                  | Broadcasts a new wall connecting two towers.         |
+| **50** | Server $\to$ Client | `BatchLinesCreated`   | $3 + 24 \times N$ bytes   | Bulk wall synchronization on join/respawn.           |
+| **9**  | Server $\to$ Client | `DotDestroyed`        | 21 bytes                  | Tower killed; cascades line destruction.             |
+| **12** | Server $\to$ Client | `ActiveAnchorDot`     | 5 bytes                   | Selects or clears current anchor tower (`0` = none). |
+| **22** | Server $\to$ Client | `DotDamaged`          | 9 bytes                   | Tower took bullet/grenade damage (-1 HP).            |
+| **30** | Server $\to$ Client | `DotRepaired`         | 10 bytes                  | Restores tower HP & shield (territory regeneration). |
+| **5**  | Server $\to$ Client | `BuildingError`       | 2 bytes                   | Triggers on-screen error banner (1 to 5).            |
+| **8**  | Server $\to$ Client | `ZoneCreatedAnimated` | $15 + 5L + 4D + 16$ bytes | Territory closed; renders polygon with fade-in.      |
+| **15** | Server $\to$ Client | `ZoneRemoveAnimated`  | 5 bytes                   | Territory broken; fades out polygon & deducts score. |
+| **32** | Server $\to$ Client | `ZoneRemoveStatic`    | 5 bytes                   | Submerges inner territory without score deduction.   |
+| **31** | Server $\to$ Client | `MinimapScanlines`    | $5 + 3 \times S$ bytes    | 96x96 horizontal scanline territory spans.           |
 
 ---
 
 ### 2.2 Detailed Binary Formats
 
 #### Client $\to$ Server: Opcode 16 (Build)
+
 Sent whenever the player presses `Spacebar` or clicks the mouse button in building mode (`src/scripts.js:7013`).
+
 ```
 [0]: uint8 = 16
 ```
 
 #### Server $\to$ Client: Opcode 6 (DotCreated)
+
 Broadcast when a new tower is placed (`src/scripts.js:5194`).
+
 ```
 [0]:      uint8   = 6           (Opcode)
 [1..4]:   int32   = dotId       (Unique entity ID)
@@ -91,7 +96,9 @@ Broadcast when a new tower is placed (`src/scripts.js:5194`).
 ```
 
 #### Server $\to$ Client: Opcode 7 (LineCreated)
+
 Broadcast when two towers are linked by a wall (`src/scripts.js:1962`, `src/scripts.js:3730`).
+
 ```
 [0]:      uint8   = 7           (Opcode)
 [1..4]:   int32   = lineId      (Unique line ID)
@@ -103,7 +110,9 @@ Broadcast when two towers are linked by a wall (`src/scripts.js:1962`, `src/scri
 ```
 
 #### Server $\to$ Client: Opcode 12 (ActiveAnchorDot)
+
 Informs the client which tower is currently the active building anchor (`src/scripts.js:2109`).
+
 ```
 [0]:      uint8   = 12          (Opcode)
 [1..4]:   int32   = dotId       (Dot ID, or 0 if toggled off)
@@ -114,7 +123,9 @@ Informs the client which tower is currently the active building anchor (`src/scr
 ## 3. Building Controls & Aiming Mechanics
 
 ### 3.1 Target Position Calculation
+
 When a player aims, the helicopter transmits its orientation and aiming distance every frame via Opcode 2:
+
 - `aimDirection` ($\theta$): Angle in radians from helicopter center towards mouse cursor.
 - `aimDistance` ($D_{\text{aim}}$): Distance in world units from helicopter center towards mouse cursor.
 
@@ -140,7 +151,9 @@ Where $R_{\text{dot}} = 0.5$ (`DOT_RADIUS`).
 ```
 
 ### 3.2 Client-Side Visual Preview
+
 The client renders two predictive guides in the animation loop (`src/scripts.js:8810`):
+
 1. **Ghost Dot (`wz`)**: A semi-transparent sprite placed at $(X_t, Y_t)$ showing where the next tower will land.
 2. **Ghost Line (`playerLine`)**: If the player has an active anchor tower (`ownPlayer != null`), a dashed guide line connects the anchor tower to $(X_t, Y_t)$.
    - If the distance exceeds $80\%$ of `lengthOfLine`, the line dynamically shrinks in height and fades out to warn the player that the link is nearing the maximum allowed length:
@@ -152,14 +165,15 @@ The client renders two predictive guides in the animation loop (`src/scripts.js:
 
 ### 4.1 Tower Stats & Skill Formulas
 
-| Attribute | Base Value | Skill Affected | Formula | Max Level |
-|---|---|---|---|---|
-| **Radius** | `0.5` | Fixed (`DOT_RADIUS`) | Constant | - |
-| **Max HP** | `1` | Skill 6 (Tower Health) | $1 + \min\left(4, \left\lfloor \frac{\text{skills}[6] \times 4}{8} \right\rfloor\right)$ | 5 HP (at Level 8) |
-| **Shield** | None (`0.0`) | Skill 5 (Tower Shield) | $\text{skills}[5] > 0 \,?\, 1.0 : 0.0$ | Active at Level $\ge 1$ |
-| **Shield Radius** | $1.709 \times R_{\text{dot}}$ | Fixed constant | Multiplier `1.709089011247097` | - |
+| Attribute         | Base Value                    | Skill Affected         | Formula                                                                                  | Max Level               |
+| ----------------- | ----------------------------- | ---------------------- | ---------------------------------------------------------------------------------------- | ----------------------- |
+| **Radius**        | `0.5`                         | Fixed (`DOT_RADIUS`)   | Constant                                                                                 | -                       |
+| **Max HP**        | `1`                           | Skill 6 (Tower Health) | $1 + \min\left(4, \left\lfloor \frac{\text{skills}[6] \times 4}{8} \right\rfloor\right)$ | 5 HP (at Level 8)       |
+| **Shield**        | None (`0.0`)                  | Skill 5 (Tower Shield) | $\text{skills}[5] > 0 \,?\, 1.0 : 0.0$                                                   | Active at Level $\ge 1$ |
+| **Shield Radius** | $1.709 \times R_{\text{dot}}$ | Fixed constant         | Multiplier `1.709089011247097`                                                           | -                       |
 
 ### 4.2 Tower Damage & Shield Mechanics
+
 - **Shield Absorption**: If a tower has an active shield (`shieldAppear === 1.0`), the shield completely absorbs one full projectile hit or explosive blast without decreasing the tower's hitpoints. The shield is stripped (`shieldAppear = 0`), and the server broadcasts Opcode 30 (`DotRepaired`) with shield=0 (`src/scripts.js:2347`, `server/game/combat.ts:184`).
 - **Health Depletion**: Once the shield is down, each bullet or explosion damage decreases the tower's HP by 1, broadcasting Opcode 22 (`DotDamaged`).
 - **Destruction**: When HP reaches 0:
@@ -170,7 +184,9 @@ The client renders two predictive guides in the animation loop (`src/scripts.js:
   5. Any territory relying on those lines collapses.
 
 ### 4.3 Tower Regeneration in Friendly Territory
+
 Towers positioned inside their owner's territory passively regenerate health and shields:
+
 - Every 60 ticks (1 second), the server inspects all damaged player towers (`hp < maxHP`).
 - If `isPointInPolygon(d.x, d.y, zoneVertices)` is true for a friendly active zone, the tower recovers +1 HP (and its shield if unlocked), broadcasting Opcode 30 (`server/game/world.ts:162`).
 
@@ -179,6 +195,7 @@ Towers positioned inside their owner's territory passively regenerate health and
 ## 5. Line (Wall) Mechanics & Snapping
 
 ### 5.1 The Two-Phase Building State Machine
+
 Building follows an anchor-and-link state machine (`server/game/building.ts:500`):
 
 ```mermaid
@@ -196,11 +213,13 @@ stateDiagram-v2
 ```
 
 ### 5.2 Chain Building & Snapping
+
 1. **Snapping to Existing Towers**: If the target $(X_t, Y_t)$ is within `DOT_RADIUS` (0.5 units) of an existing tower owned by the player, the build action snaps directly to that tower instead of creating a new one.
 2. **Anchor Advancement**: When a line is successfully linked between `Anchor` and `Destination`, the destination tower immediately becomes the **new active anchor**. This allows players to hold or tap `Spacebar` while flying to lay down continuous walls across the map ("chaining").
 3. **Proximity Protection**: Attempting to build too close to any tower (distance $< \text{DOT\_MIN\_DIST} = 2.0$ units, including the currently anchored tower) produces **Building Error 2** (`"Can't build: too close from existing dot"`). The active anchor remains selected and is never cancelled or disconnected.
 
 ### 5.3 Intelligent Wall Routing & Sub-Wall Placement (`compute_wall_placement`)
+
 In Defly.io, wall placement is not merely a single direct line segment from anchor to target. The engine features an intelligent routing algorithm (`compute_wall_placement` from `OLD-SENSE.js`) that detects intermediate friendly towers and walls along the ray and automatically sub-divides the wall into connected sub-walls:
 
 ```
@@ -211,6 +230,7 @@ Definitions:
 ```
 
 #### The 9 Rules for Wall Placement:
+
 1. `beta_tower` becomes `gamma_tower`.
 2. Starting from `alpha_tower`, check for physical interference (collision) with already existing walls and towers along the ray path towards `beta_tower` (ignoring grey map towers `ownerId === 1`).
 3. If there is **no interference** between the current two destination towers, proceed to **Rule 8**.
@@ -239,14 +259,18 @@ Definitions:
 ```
 
 #### What Happens in the Collinear Scenario?
+
 If you build Dot A and Dot B connected by a wall, reselect Dot A as your active anchor, and then build Dot C to the right of B:
+
 1. Under naive geometry, a single direct segment from A to C would collide with Dot B or exceed `LENGTH_OF_LINE`, causing a failure.
 2. Under Defly's **Rule 5**, the engine detects Dot B along the ray from A to C.
 3. It resolves segment A $\to$ B (already exists, preserved), advances `alpha` to B, and cleanly creates segment B $\to$ C!
 4. Dot C is successfully placed, the wall A ─── B ─── C is complete, and the player's anchor cleanly advances to C.
 
 ### 5.4 Dynamic Overfly Anchor Switching & Auto-Linking (`checkPlayerPassOverDots`)
+
 When a player flies their helicopter over an existing friendly tower ($dist(P, \text{dot}) \le R_{\text{player}} + R_{\text{dot}} = 1.5$ units):
+
 1. **Anchor Switching**: The player's active anchor immediately switches to this tower, and the server broadcasts Opcode 12 (`ActiveAnchorDot`) to the client.
 2. **Auto-Linking Previous Anchor**: If the player was already anchored to another tower and flies over a new friendly tower:
    - The server inspects the distance: both the distance between the two towers and the player's distance to the previous anchor must be $\le \text{LENGTH\_OF\_LINE}$ (20.0 units).
@@ -255,7 +279,9 @@ When a player flies their helicopter over an existing friendly tower ($dist(P, \
    - Regardless of whether a new line could be placed, the active anchor successfully transfers to the tower the player flew over.
 
 ### 5.5 Lone Dot Fallback Mechanics
+
 Rather than frustrating the player with hard build rejections when line connections cannot be made, Defly implements a graceful **Lone Dot Fallback**:
+
 1. **Enemy Wall Obstruction**: If a player attempts to build a dot, but an enemy wall cuts across the path making line connection impossible, the server **places the dot anyway as an isolated lone dot** (Opcode 6) and anchors the player to it (Opcode 12), without creating the blocked line.
 2. **Exceeding Line Distance**: Line creation is strictly constrained by the distance between the helicopter and the anchor ($dist(P, \text{anchor}) \le \text{LENGTH\_OF\_LINE}$) and target distance. If the player flies past this maximum distance, line creation does not occur. Pressing build places an **isolated lone dot** at the target location and transfers the anchor to it, allowing the player to start a fresh wall chain anywhere on the map.
 
@@ -270,13 +296,13 @@ Before committing a dot or line, the server enforces strict physical constraints
 [1]: uint8 = errorType (1..5)
 ```
 
-| Error Code | Error Message (`fD` in `src/scripts.js:4889`) | Geometric Rule / Threshold |
-|---|---|---|
-| **1** | `"Can't cross enemy lines"` | New line segment $(A, B)$ intersects an existing line $(C, D)$ via `linesIntersect(A, B, C, D)`. |
-| **2** | `"Can't build: too close from existing dot"` | Distance to any existing dot $< \text{DOT\_MIN\_DIST} = 2.0$ units. |
-| **3** | `"Can't build line so long"` | Distance between anchor and target $> \text{LENGTH\_OF\_LINE} = 20.0$ units. |
-| **4** | `"Can't build line on existing dot"` | Line endpoint attempts to place on an already linked dot. |
-| **5** | `"Can't build dot on existing line"` | Perpendicular distance from target point to any line segment $\le \text{WALL\_THICKNESS} + 0.4 \times R_{\text{dot}}$. |
+| Error Code | Error Message (`fD` in `src/scripts.js:4889`) | Geometric Rule / Threshold                                                                                             |
+| ---------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| **1**      | `"Can't cross enemy lines"`                   | New line segment $(A, B)$ intersects an existing line $(C, D)$ via `linesIntersect(A, B, C, D)`.                       |
+| **2**      | `"Can't build: too close from existing dot"`  | Distance to any existing dot $< \text{DOT\_MIN\_DIST} = 2.0$ units.                                                    |
+| **3**      | `"Can't build line so long"`                  | Distance between anchor and target $> \text{LENGTH\_OF\_LINE} = 20.0$ units.                                           |
+| **4**      | `"Can't build line on existing dot"`          | Line endpoint attempts to place on an already linked dot.                                                              |
+| **5**      | `"Can't build dot on existing line"`          | Perpendicular distance from target point to any line segment $\le \text{WALL\_THICKNESS} + 0.4 \times R_{\text{dot}}$. |
 
 ```
 Invalid Placement Scenarios:
@@ -294,7 +320,9 @@ Invalid Placement Scenarios:
 ## 7. Visual Rendering Pipeline (PIXI.js)
 
 ### 7.1 Tower Rendering
+
 Each tower is represented on the client as a `PIXI.Sprite` (`src/scripts.js:5207`):
+
 - **Base Sprite**: `F.dot1` (or `F["dot1-enemy"]` if owned by an opponent in FFA).
 - **Dimensions**: `width = DOT_RADIUS * 2`, `height = DOT_RADIUS * 2`.
 - **Anchor**: `(0.5, 0.5)` (centered on position $x, y$).
@@ -302,6 +330,7 @@ Each tower is represented on the client as a `PIXI.Sprite` (`src/scripts.js:5207
 - **Shield Sprite**: Placed in `a` container behind/over tower with scale $1.709 \times$ dot size.
 
 ### 7.2 Line (Wall) Geometry
+
 Each wall is rendered as a rectangular sprite `F["wall-line"]` positioned between the two dots (`src/scripts.js:3730`):
 $$\text{Midpoint} = \left(\frac{x_1 + x_2}{2}, \, \frac{y_1 + y_2}{2}\right)$$
 $$\text{Rotation} = \text{atan2}(y_2 - y_1, \, x_2 - x_1)$$
@@ -315,6 +344,7 @@ $$\text{Width} = \sqrt{(x_2 - x_1)^2 + (y_2 - y_1)^2} - (R_{\text{dot1}} + R_{\t
 ## 8. Collision Physics & Combat Interactions
 
 ### 8.1 Player vs Wall Collision
+
 Player collision behavior depends entirely on wall ownership (`server/game/combat.ts:333`):
 
 1. **Friendly Walls**: **Zero collision**. Friendly helicopters fly completely unobstructed over their own walls and territory.
@@ -326,6 +356,7 @@ Player collision behavior depends entirely on wall ownership (`server/game/comba
 3. **Map / Admin Walls (`ownerId === 1`)**: **Non-lethal physical barrier**. Players slide along map walls without taking damage (`resolveMapWallCollision` in `server/game/building.ts:200`). Dots connected to map walls share the wall collision capsule; solitary unconnected dots do not collide.
 
 ### 8.2 Bullet vs Wall Collision
+
 - **Lines are Invulnerable**: Bullets **cannot** damage or destroy wall lines.
 - **Specular Reflection**: When a bullet intersects an enemy wall line segment, it bounces off using standard elastic specular reflection (`server/game/combat.ts:250`):
   $$\vec{v}' = \vec{v} - 2(\vec{v} \cdot \hat{n})\hat{n}$$
@@ -347,21 +378,27 @@ Player collision behavior depends entirely on wall ownership (`server/game/comba
 ## 9. Territory Formation, Cycles & Submergence
 
 ### 9.1 Cycle Detection (BFS)
+
 When a line $(D_{\text{start}}, D_{\text{end}})$ is built, the server checks if it closes a cycle:
+
 1. Constructs an adjacency graph from all lines owned by the player.
 2. Runs Breadth-First Search (BFS) starting from $D_{\text{end}}$ to locate the shortest existing path back to $D_{\text{start}}$ without using the newly added line.
 3. If a path is found, the combination of the path and the new line forms a closed planar polygon.
 
 ### 9.2 Area & Scoring
+
 The polygon area is computed using the **Shoelace Formula** (`server/game/geometry.ts:88`):
 $$\text{Area} = \frac{1}{2} \left| \sum_{i=0}^{n-1} (x_i y_{i+1} - x_{i+1} y_i) \right|$$
+
 - **Score Awarded**: $\text{Points} = \lceil \text{Area} / 4 \rceil$
 - **XP Awarded**: $\text{XP} = \text{Area}$
 
 ### 9.3 Non-Overlapping User Territory (Submergence)
+
 In PIXI.js, zones are drawn with `beginFill(color, 0.5)`. If two zones overlap, standard alpha blending renders $0.5 + 0.5 \times (1 - 0.5) = 0.75$, causing the inner area to appear visibly darker.
 
 To maintain visual parity and clean territory rules:
+
 1. **Inner Inside Outer**: If a player builds a new loop entirely inside their own active territory, the new zone is stored in `this.submergedZones`. It is **not** broadcast with Opcode 8 and does not award extra points, preventing double-rendering and darker overlap.
 2. **Outer Enclosing Inner**: If a player builds a large perimeter enclosing existing active territory:
    - The enclosed inner zones are submerged into `this.submergedZones`.

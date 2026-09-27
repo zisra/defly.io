@@ -214,8 +214,91 @@ function runTests() {
   }
   console.log("✓ PASS: Speed boost applies full 1.5x multiplier noticeably");
 
+  // Test 6: Building on map edges and right next to admin walls/dots
+  console.log("\n--- Test 6: Building on Map Edges & Admin Walls/Dots ---");
+  const bm = new BuildingManager(50, 30);
+  const pEdge = world.playerManager.createPlayer(40, "EdgeBuilder", "sess-6", 1, 0, 0);
+  pEdge.skills[4] = 0; // Build at current position on map edge
+  pEdge.aimDistance = 0.0;
+
+  let lastSentError = 0;
+  const sendToPlayer = (buf: ArrayBuffer) => {
+    const v = new DataView(buf);
+    if (v.getUint8(0) === 5) {
+      lastSentError = v.getUint8(1);
+    }
+  };
+  const broadcast = (buf: ArrayBuffer) => {};
+  const onScoreEarned = () => {};
+
+  // Standing at circle edge x = 0, y = 25
+  pEdge.x = 0.0;
+  pEdge.y = 25.0;
+  pEdge.aimDirection = 0;
+  pEdge.aimDistance = 0.0;
+
+  bm.handleBuild(pEdge, 1, broadcast, sendToPlayer, onScoreEarned);
+  const edgeDot = bm.dots.get(pEdge.activeAnchorDotId!);
+  if (!edgeDot) throw new Error("FAIL: Did not create edge dot");
+  if (edgeDot.x !== 0.0) throw new Error(`FAIL: Expected edgeDot.x to be 0.0, got ${edgeDot.x}`);
+  console.log(`✓ PASS: Tower built directly at map edge x = ${edgeDot.x}`);
+
+  // Test building right next to admin/map wall and dot
+  const adminDot1 = bm.createNewDot(1, 20.0, 10.0, 0, 0, 1);
+  const adminDot2 = bm.createNewDot(1, 20.0, 20.0, 0, 0, 1);
+  bm.dots.set(adminDot1.dotId, adminDot1);
+  bm.dots.set(adminDot2.dotId, adminDot2);
+  const adminLine = {
+    lineId: bm.nextLineId++,
+    ownerId: 1,
+    dot1Id: adminDot1.dotId,
+    dot2Id: adminDot2.dotId,
+    leftZoneId: 0,
+    rightZoneId: 0,
+  };
+  bm.lines.set(adminLine.lineId, adminLine);
+
+  // Unanchor player to place new first dot
+  pEdge.activeAnchorDotId = null;
+
+  // Aim right next to admin wall (20.08, 15.0) - dist is only 0.08
+  pEdge.x = 20.08;
+  pEdge.y = 15.0;
+  pEdge.aimDistance = 0.01;
+  pEdge.aimDirection = 0;
+  lastSentError = 0;
+  bm.handleBuild(pEdge, 2, broadcast, sendToPlayer, onScoreEarned);
+  if (lastSentError !== 0) throw new Error(`FAIL: Building next to admin wall errored with code ${lastSentError}`);
+  console.log("✓ PASS: Successfully built directly next to admin wall (distance < 0.1)!");
+
+  // Unanchor
+  pEdge.activeAnchorDotId = null;
+
+  // Aim right next to admin dot (20.08, 10.0) - dist is only 0.08
+  pEdge.x = 20.08;
+  pEdge.y = 10.0;
+  pEdge.aimDistance = 0.01;
+  pEdge.aimDirection = 0;
+  lastSentError = 0;
+  bm.handleBuild(pEdge, 3, broadcast, sendToPlayer, onScoreEarned);
+  if (lastSentError !== 0) throw new Error(`FAIL: Building next to admin dot errored with code ${lastSentError}`);
+  console.log("✓ PASS: Successfully built directly next to admin dot (distance < 0.1)!");
+
+  // Verify normal player dot STILL enforces DOT_MIN_DIST = 2.0
+  pEdge.activeAnchorDotId = null;
+  const playerDot = bm.createNewDot(2, 35.0, 15.0, 0, 0, 1);
+  bm.dots.set(playerDot.dotId, playerDot);
+  pEdge.x = 36.0;
+  pEdge.y = 15.0;
+  pEdge.aimDistance = 0.01;
+  pEdge.aimDirection = 0;
+  lastSentError = 0;
+  bm.handleBuild(pEdge, 10, broadcast, sendToPlayer, onScoreEarned);
+  if (lastSentError !== 2) throw new Error(`FAIL: Expected error 2 when too close to player dot, got ${lastSentError}`);
+  console.log("✓ PASS: Normal player dots still enforce DOT_MIN_DIST (error 2 triggered)!");
+
   console.log("\n==========================================");
-  console.log("  ALL TESTS PASSED SUCCESSFULLY! (5/5)");
+  console.log("  ALL TESTS PASSED SUCCESSFULLY! (6/6)");
   console.log("==========================================");
 }
 

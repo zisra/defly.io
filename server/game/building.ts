@@ -1,18 +1,35 @@
 import {
+  BUILD_COOLDOWN_TICKS,
+  calculateBuildRange,
+  calculateTowerMaxHP,
+  calculateTowerShieldRatio,
   DOT_MIN_DIST,
   DOT_RADIUS,
+  DOT_TO_LINE_MIN_DIST,
+  DOT_TO_MAP_WALL_MIN_DIST,
   LENGTH_OF_LINE,
   MAP_HEIGHT,
+  MAP_SHAPE,
   MAP_WIDTH,
+  MAX_ROUTED_WALL_DISTANCE,
   PLAYER_SIZE,
+  TOWER_SELECTION_RADIUS,
   WALL_THICKNESS,
 } from "../constants/game";
-import type { Dot, Line, Player, Zone } from "../constants/types";
+import {
+  MapShape,
+  type Dot,
+  type Line,
+  type Player,
+  type Zone,
+} from "../constants/types";
 import {
   calculatePolygonArea,
+  clampToMapShape,
   consolidateMinimapSpans,
   distPointToSegment,
   isPointInPolygon,
+  isPointInsideMapShape,
   isPolygonInsidePolygon,
   linesIntersect,
   rasterizePolygonToMinimapSpans,
@@ -49,6 +66,7 @@ export class BuildingManager {
 
   public mapWidth: number = MAP_WIDTH;
   public mapHeight: number = MAP_HEIGHT;
+  public mapShape: MapShape = MAP_SHAPE;
 
   public mapMinimapSpans: { y: number; x1: number; x2: number }[] = [];
 
@@ -61,6 +79,16 @@ export class BuildingManager {
 
   constructor() {}
 
+  public setMapDimensions(
+    width: number,
+    height: number,
+    shape: MapShape = MAP_SHAPE,
+  ): void {
+    this.mapWidth = width;
+    this.mapHeight = height;
+    this.mapShape = shape;
+  }
+
   /**
    * Loads map geometry and sets entity ID counters above map IDs to prevent conflicts.
    */
@@ -70,12 +98,32 @@ export class BuildingManager {
     zones: Zone[],
     mapWidth?: number,
     mapHeight?: number,
+    mapShape?: MapShape,
   ): void {
     if (mapWidth !== undefined) this.mapWidth = mapWidth;
     if (mapHeight !== undefined) this.mapHeight = mapHeight;
+    if (mapShape !== undefined) this.mapShape = mapShape;
+
+    this.dots.clear();
+    this.lines.clear();
+    this.zones.clear();
+    this.submergedZones.clear();
+
+    const zoneDotIdsWithZone = new Set<number>();
+    for (const z of zones) {
+      if (z.ownerId === 1 && z.dotIds) {
+        for (const id of z.dotIds) {
+          zoneDotIdsWithZone.add(id);
+        }
+      }
+    }
 
     let maxDotId = 0;
     for (const d of dots) {
+      if (d.ownerId === 1 && zoneDotIdsWithZone.has(d.dotId)) {
+        d.shieldAppear = 1.0;
+        d.baseShieldAppear = 1.0;
+      }
       this.dots.set(d.dotId, d);
       if (d.dotId > maxDotId) maxDotId = d.dotId;
     }
@@ -90,6 +138,14 @@ export class BuildingManager {
     for (const z of zones) {
       this.zones.set(z.zoneId, z);
       if (z.zoneId > maxZoneId) maxZoneId = z.zoneId;
+    }
+
+    // If any non-map zone is enclosed by a gray map zone, submerge it so it doesn't show
+    for (const z of [...this.zones.values()]) {
+      if (z.ownerId !== 1 && this.isZoneEnclosed(z)) {
+        this.zones.delete(z.zoneId);
+        this.submergedZones.set(z.zoneId, z);
+      }
     }
 
     this.nextDotId = Math.max(10000, maxDotId + 1);
@@ -145,6 +201,56 @@ export class BuildingManager {
       }
     }
     return consolidateMinimapSpans(allSpans);
+  }
+
+  /**
+   * Returns a complete snapshot of all minimap spans across map walls and all player territories.
+   * Suitable for sending Opcode 37 to newly joined / respawned players.
+   */
+  public getFullMinimapSpans(): {
+    ownerId: number;
+    y: number;
+    x1: number;
+    x2: number;
+  }[] {
+    const allSpans: {
+      ownerId: number;
+      y: number;
+      x1: number;
+      x2: number;
+    }[] = [];
+
+    // 1. Map walls (ownerId === 1)
+    for (const s of this.mapMinimapSpans) {
+      allSpans.push({
+        ownerId: 1,
+        y: s.y,
+        x1: s.x1,
+        x2: s.x2,
+      });
+    }
+
+    // 2. All distinct player zone owners
+    const playerOwners = new Set<number>();
+    for (const z of this.zones.values()) {
+      if (z.ownerId !== 1) {
+        playerOwners.add(z.ownerId);
+      }
+    }
+
+    for (const ownerId of playerOwners) {
+      const ownerSpans = this.getMinimapSpansForOwner(ownerId);
+      for (const s of ownerSpans) {
+        allSpans.push({
+          ownerId,
+          y: s.y,
+          x1: s.x1,
+          x2: s.x2,
+        });
+      }
+    }
+
+    return allSpans;
   }
 
   private addMapWallSegment(
@@ -222,6 +328,79 @@ export class BuildingManager {
       }
     }
     return result;
+  }
+
+  /**
+   * Returns the ordered polygon vertices for a given zone.
+   */
+  public getZoneVertices(zone: Zone): Point[] {
+    if (!zone.dotIds || zone.dotIds.length < 3) return [];
+    const vertices: Point[] = [];
+    for (const id of zone.dotIds) {
+      const d = this.dots.get(id);
+      if (d) {
+        vertices.push({ x: d.x, y: d.y });
+      }
+    }
+    return vertices;
+  }
+
+  /**
+   * Checks whether a point (x, y) is inside the given zone's polygon,
+   * optionally checking clearance from its perimeter edges by `margin`.
+   */
+  public isPointInsideZone(
+    x: number,
+    y: number,
+    zone: Zone,
+    margin = 0,
+  ): boolean {
+    if (zone.bounds) {
+      if (
+        x < zone.bounds.minX - margin ||
+        x > zone.bounds.maxX + margin ||
+        y < zone.bounds.minY - margin ||
+        y > zone.bounds.maxY + margin
+      ) {
+        return false;
+      }
+    }
+    const vertices = this.getZoneVertices(zone);
+    if (vertices.length < 3) return false;
+
+    if (isPointInPolygon(x, y, vertices)) {
+      return true;
+    }
+
+    if (margin > 0) {
+      for (let i = 0; i < vertices.length; i++) {
+        const p1 = vertices[i];
+        const p2 = vertices[(i + 1) % vertices.length];
+        if (distPointToSegment(x, y, p1.x, p1.y, p2.x, p2.y) < margin) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Checks whether a point (x, y) is inside any grayed-out territory (ownerId === 1),
+   * optionally checking clearance by `margin`.
+   */
+  public isPointInsideGrayedOutTerritory(
+    x: number,
+    y: number,
+    margin = 0,
+  ): boolean {
+    for (const z of this.zones.values()) {
+      if (z.ownerId === 1) {
+        if (this.isPointInsideZone(x, y, z, margin)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   /**
@@ -338,6 +517,23 @@ export class BuildingManager {
     for (const [id, z] of this.zones) {
       if (z.ownerId === playerId) {
         zoneIds.push(id);
+        if (broadcast && z.dotIds && z.dotIds.length >= 3) {
+          const vertices = z.dotIds
+            .map((did) => this.dots.get(did))
+            .filter(Boolean)
+            .map((d) => ({ x: d!.x, y: d!.y }));
+          if (vertices.length >= 3) {
+            const spans = rasterizePolygonToMinimapSpans(
+              vertices,
+              this.mapWidth,
+              this.mapHeight,
+              96,
+            );
+            if (spans.length > 0) {
+              broadcast(createMinimapScanlinesPacket(-playerId, spans));
+            }
+          }
+        }
         this.zones.delete(id);
       }
     }
@@ -388,8 +584,8 @@ export class BuildingManager {
     for (const activeZone of this.zones.values()) {
       if (!activeZone.dotIds) continue;
       if (activeZone.zoneId === subZone.zoneId) continue;
-      // Map zones don't enclose player zones, and map zones don't enclose each other
-      if (activeZone.ownerId === 1) continue;
+      // Map zones don't enclose each other, but map zones DO enclose player zones
+      if (activeZone.ownerId === 1 && subZone.ownerId === 1) continue;
 
       const activeVertices = activeZone.dotIds
         .map((id) => this.dots.get(id))
@@ -521,6 +717,7 @@ export class BuildingManager {
     if (!dot || dot.ownerId === 1) return { affectedPlayerIds };
 
     affectedPlayerIds.add(dot.ownerId);
+    const dotCoord = { x: dot.x, y: dot.y };
     this.dots.delete(dotId);
 
     // Find and remove all attached lines
@@ -543,6 +740,26 @@ export class BuildingManager {
       if (usesDot || usesLine) {
         removedZoneIds.push(zoneId);
         affectedPlayerIds.add(zone.ownerId);
+
+        // Clear broken territory on minimap: rasterize polygon to minimap scanlines and broadcast Opcode 31 with ownerId = 0
+        if (zone.dotIds && zone.dotIds.length >= 3) {
+          const vertices = zone.dotIds
+            .map((id) => (id === dotId ? dotCoord : this.dots.get(id)))
+            .filter(Boolean)
+            .map((d) => ({ x: d!.x, y: d!.y }));
+          if (vertices.length >= 3) {
+            const spans = rasterizePolygonToMinimapSpans(
+              vertices,
+              this.mapWidth,
+              this.mapHeight,
+              96,
+            );
+            if (spans.length > 0) {
+              broadcast(createMinimapScanlinesPacket(-zone.ownerId, spans));
+            }
+          }
+        }
+
         this.zones.delete(zoneId);
         broadcast(createZoneRemovePacket(zoneId, false));
       }
@@ -580,11 +797,22 @@ export class BuildingManager {
     if (!player.alive) return;
 
     // Calculate build range reticle position according to Skill 4 (Build range)
-    // Formula from src/scripts.js (getLocationWithBuildDistance): offset = min(aimDistance, skills[4] / 2)
-    const buildDistance = player.skills[4] / 2;
-    const offset = Math.min(player.aimDistance, buildDistance);
-    const cursorX = player.x + offset * Math.cos(player.aimDirection);
-    const cursorY = player.y + offset * Math.sin(player.aimDirection);
+    const buildDistance = calculateBuildRange(player.skills[4]);
+    const offset =
+      player.aimDistance > 0
+        ? Math.min(player.aimDistance, buildDistance)
+        : buildDistance;
+    const rawCursorX = player.x + offset * Math.cos(player.aimDirection);
+    const rawCursorY = player.y + offset * Math.sin(player.aimDirection);
+    const cursor = clampToMapShape(
+      rawCursorX,
+      rawCursorY,
+      this.mapShape,
+      this.mapWidth,
+      this.mapHeight,
+    );
+    const cursorX = cursor.x;
+    const cursorY = cursor.y;
 
     for (const d of this.dots.values()) {
       if (d.ownerId !== player.playerId) continue;
@@ -602,13 +830,9 @@ export class BuildingManager {
               oldAnchor.x - d.x,
               oldAnchor.y - d.y,
             );
-            const distPlayer = Math.hypot(
-              player.x - oldAnchor.x,
-              player.y - oldAnchor.y,
-            );
 
             // Only attempt line if not past LENGTH_OF_LINE
-            if (distBetween <= LENGTH_OF_LINE && distPlayer <= LENGTH_OF_LINE) {
+            if (distBetween <= LENGTH_OF_LINE) {
               const routing = this.computeWallPlacement(
                 oldAnchor,
                 d,
@@ -660,26 +884,34 @@ export class BuildingManager {
   ): void {
     if (!player.alive) return;
 
-    // Calculate placement offset according to Skill 4 (Build range)
-    // Formula from src/scripts.js: upgrades[4] / 2 clamped by aimDistance
-    const buildDistance = player.skills[4] / 2;
-    const offset = Math.min(player.aimDistance, buildDistance);
+    // Build or repair cooldown: 5 ticks (~0.0833s)
+    if (
+      player.lastBuildTick !== undefined &&
+      serverTick - player.lastBuildTick < BUILD_COOLDOWN_TICKS
+    ) {
+      return;
+    }
+    player.lastBuildTick = serverTick;
 
-    const targetX = Math.max(
-      DOT_RADIUS,
-      Math.min(
-        this.mapWidth - DOT_RADIUS,
-        player.x + offset * Math.cos(player.aimDirection),
-      ),
+    // Calculate placement offset according to Skill 4 (Build range: n / 2)
+    const buildDistance = calculateBuildRange(player.skills[4]);
+    const offset =
+      player.aimDistance > 0
+        ? Math.min(player.aimDistance, buildDistance)
+        : buildDistance;
+
+    const rawTargetX = player.x + offset * Math.cos(player.aimDirection);
+    const rawTargetY = player.y + offset * Math.sin(player.aimDirection);
+
+    // Clamp to map boundary so building on the edge of the circle and square works seamlessly
+    // and never creates dots outside the map (matching client aD(l) clamping behavior)
+    const targetPos: Point = clampToMapShape(
+      rawTargetX,
+      rawTargetY,
+      this.mapShape,
+      this.mapWidth,
+      this.mapHeight,
     );
-    const targetY = Math.max(
-      DOT_RADIUS,
-      Math.min(
-        this.mapHeight - DOT_RADIUS,
-        player.y + offset * Math.sin(player.aimDirection),
-      ),
-    );
-    const targetPos: Point = { x: targetX, y: targetY };
 
     // Check if player clicked near their currently active anchor to repair / upgrade it
     const currentAnchor =
@@ -691,18 +923,9 @@ export class BuildingManager {
         currentAnchor.x - targetPos.x,
         currentAnchor.y - targetPos.y,
       );
-      const distCopter = Math.hypot(
-        currentAnchor.x - player.x,
-        currentAnchor.y - player.y,
-      );
-      if (
-        distTarget <= DOT_RADIUS + 0.5 ||
-        distCopter <= PLAYER_SIZE + DOT_RADIUS + 0.2
-      ) {
-        const calcMaxHP =
-          1 + Math.min(4, Math.floor((player.skills[6] * 4) / 8));
-        const calcShield =
-          player.skills[5] > 0 ? 0.1 + (player.skills[5] - 1) * (0.4 / 7) : 0.0;
+      if (distTarget <= TOWER_SELECTION_RADIUS) {
+        const calcMaxHP = calculateTowerMaxHP(player.skills[6]);
+        const calcShield = calculateTowerShieldRatio(player.skills[5]);
         currentAnchor.baseMaxHP = Math.max(
           currentAnchor.baseMaxHP || 1,
           calcMaxHP,
@@ -728,7 +951,7 @@ export class BuildingManager {
       }
     }
 
-    // Check if player clicked near an existing dot of theirs (via reticle or copter) to snap/connect/repair
+    // Check if player clicked near an existing dot of theirs (via reticle) to snap/connect/repair
     let snappedExistingDot: Dot | null = null;
     for (const d of this.dots.values()) {
       if (
@@ -736,11 +959,7 @@ export class BuildingManager {
         d.dotId !== player.activeAnchorDotId
       ) {
         const distTarget = Math.hypot(d.x - targetPos.x, d.y - targetPos.y);
-        const distCopter = Math.hypot(d.x - player.x, d.y - player.y);
-        if (
-          distTarget <= DOT_RADIUS + 0.5 ||
-          distCopter <= PLAYER_SIZE + DOT_RADIUS + 0.2
-        ) {
+        if (distTarget <= TOWER_SELECTION_RADIUS) {
           snappedExistingDot = d;
           break;
         }
@@ -748,9 +967,8 @@ export class BuildingManager {
     }
 
     if (snappedExistingDot) {
-      const calcMaxHP = 1 + Math.min(4, Math.floor((player.skills[6] * 4) / 8));
-      const calcShield =
-        player.skills[5] > 0 ? 0.1 + (player.skills[5] - 1) * (0.4 / 7) : 0.0;
+      const calcMaxHP = calculateTowerMaxHP(player.skills[6]);
+      const calcShield = calculateTowerShieldRatio(player.skills[5]);
       snappedExistingDot.baseMaxHP = Math.max(
         snappedExistingDot.baseMaxHP || 1,
         calcMaxHP,
@@ -785,9 +1003,17 @@ export class BuildingManager {
       // Check proximity to ANY dot in world
       for (const d of this.dots.values()) {
         const dist = Math.hypot(d.x - targetPos.x, d.y - targetPos.y);
-        if (dist < DOT_MIN_DIST) {
-          sendToPlayer(createBuildingErrorPacket(2));
-          return;
+        if (d.ownerId === 1) {
+          // Admin/map dot: can build right next to it, only prevent exact overlap
+          if (dist < 0.05) {
+            sendToPlayer(createBuildingErrorPacket(2));
+            return;
+          }
+        } else {
+          if (dist < DOT_MIN_DIST) {
+            sendToPlayer(createBuildingErrorPacket(2));
+            return;
+          }
         }
       }
 
@@ -805,9 +1031,17 @@ export class BuildingManager {
           d2.x,
           d2.y,
         );
-        if (dist <= WALL_THICKNESS + DOT_RADIUS * 0.4) {
-          sendToPlayer(createBuildingErrorPacket(5));
-          return;
+        if (l.ownerId === 1) {
+          // Admin/map wall: block if closer than DOT_TO_MAP_WALL_MIN_DIST
+          if (dist < DOT_TO_MAP_WALL_MIN_DIST) {
+            sendToPlayer(createBuildingErrorPacket(5));
+            return;
+          }
+        } else {
+          if (dist <= DOT_TO_LINE_MIN_DIST) {
+            sendToPlayer(createBuildingErrorPacket(5));
+            return;
+          }
         }
       }
 
@@ -840,9 +1074,17 @@ export class BuildingManager {
     if (!snappedExistingDot) {
       for (const d of this.dots.values()) {
         const dist = Math.hypot(d.x - targetPos.x, d.y - targetPos.y);
-        if (dist < DOT_MIN_DIST) {
-          sendToPlayer(createBuildingErrorPacket(2));
-          return;
+        if (d.ownerId === 1) {
+          // Admin/map dot: can build right next to it, only prevent exact overlap
+          if (dist < 0.05) {
+            sendToPlayer(createBuildingErrorPacket(2));
+            return;
+          }
+        } else {
+          if (dist < DOT_MIN_DIST) {
+            sendToPlayer(createBuildingErrorPacket(2));
+            return;
+          }
         }
       }
 
@@ -859,9 +1101,17 @@ export class BuildingManager {
           d2.x,
           d2.y,
         );
-        if (dist <= WALL_THICKNESS + DOT_RADIUS * 0.4) {
-          sendToPlayer(createBuildingErrorPacket(5));
-          return;
+        if (l.ownerId === 1) {
+          // Admin/map wall: block if closer than DOT_TO_MAP_WALL_MIN_DIST
+          if (dist < DOT_TO_MAP_WALL_MIN_DIST) {
+            sendToPlayer(createBuildingErrorPacket(5));
+            return;
+          }
+        } else {
+          if (dist <= DOT_TO_LINE_MIN_DIST) {
+            sendToPlayer(createBuildingErrorPacket(5));
+            return;
+          }
         }
       }
     }
@@ -870,20 +1120,13 @@ export class BuildingManager {
       ? { x: snappedExistingDot.x, y: snappedExistingDot.y }
       : targetPos;
 
-    // Check distances: distance from player to anchor, and distance from target to anchor
-    const distPlayerToAnchor = Math.hypot(
-      player.x - anchor.x,
-      player.y - anchor.y,
-    );
+    // Distance from target destination to anchor: line can only be created if wall length <= LENGTH_OF_LINE
     const distTargetToAnchor = Math.hypot(
       destinationPos.x - anchor.x,
       destinationPos.y - anchor.y,
     );
 
-    // Rule 5: Line creation should ONLY occur if the player is NOT past the longest possible distance (LENGTH_OF_LINE).
-    const canAttemptLine =
-      distPlayerToAnchor <= LENGTH_OF_LINE &&
-      distTargetToAnchor <= LENGTH_OF_LINE;
+    const canAttemptLine = distTargetToAnchor <= LENGTH_OF_LINE;
 
     // Destination is valid!
     let destinationDot: Dot;
@@ -902,8 +1145,12 @@ export class BuildingManager {
       newlyCreatedDot = true;
     }
 
-    if (canAttemptLine) {
-      // Compute wall placement and routing through intermediate towers/walls
+    if (snappedExistingDot) {
+      if (!canAttemptLine) {
+        sendToPlayer(createBuildingErrorPacket(3)); // "Can't build line so long"
+        return;
+      }
+
       const routingResult = this.computeWallPlacement(
         anchor,
         destinationDot,
@@ -911,13 +1158,6 @@ export class BuildingManager {
       );
 
       if (routingResult.success) {
-        // Commit destination dot if newly created
-        if (newlyCreatedDot) {
-          this.dots.set(destinationDot.dotId, destinationDot);
-          broadcast(createDotPacket(destinationDot));
-        }
-
-        // Create and broadcast each sub-wall
         for (const sw of routingResult.subWalls) {
           const newLine: Line = {
             lineId: this.nextLineId++,
@@ -930,7 +1170,6 @@ export class BuildingManager {
           this.lines.set(newLine.lineId, newLine);
           broadcast(createLinePacket(newLine));
 
-          // CYCLE / TERRITORY DETECTION
           this.checkForCycles(
             player,
             sw.from.dotId,
@@ -941,22 +1180,74 @@ export class BuildingManager {
           );
         }
 
-        // Update player anchor to destination dot
         player.activeAnchorDotId = routingResult.finalAnchor.dotId;
         sendToPlayer(
           createActiveAnchorDotPacket(routingResult.finalAnchor.dotId),
         );
         return;
+      } else {
+        // Line connection blocked (e.g. crossing enemy lines)
+        sendToPlayer(
+          createBuildingErrorPacket(routingResult.errorCode || 1),
+        );
+        return;
       }
     }
 
-    // Fallback per Requirements 2, 4, and 5:
-    // If line connection cannot be made (e.g. enemy walls in between, or past LENGTH_OF_LINE),
-    // build an individual lone dot and anchor to it.
-    if (newlyCreatedDot) {
-      this.dots.set(destinationDot.dotId, destinationDot);
-      broadcast(createDotPacket(destinationDot));
+    // Newly created dot in open space
+    if (canAttemptLine) {
+      const routingResult = this.computeWallPlacement(
+        anchor,
+        destinationDot,
+        player.playerId,
+      );
+
+      if (routingResult.success) {
+        this.dots.set(destinationDot.dotId, destinationDot);
+        broadcast(createDotPacket(destinationDot));
+
+        for (const sw of routingResult.subWalls) {
+          const newLine: Line = {
+            lineId: this.nextLineId++,
+            ownerId: player.playerId,
+            dot1Id: sw.from.dotId,
+            dot2Id: sw.to.dotId,
+            leftZoneId: 0,
+            rightZoneId: 0,
+          };
+          this.lines.set(newLine.lineId, newLine);
+          broadcast(createLinePacket(newLine));
+
+          this.checkForCycles(
+            player,
+            sw.from.dotId,
+            sw.to.dotId,
+            newLine,
+            broadcast,
+            onScoreEarned,
+          );
+        }
+
+        player.activeAnchorDotId = routingResult.finalAnchor.dotId;
+        sendToPlayer(
+          createActiveAnchorDotPacket(routingResult.finalAnchor.dotId),
+        );
+        return;
+      } else {
+        // Notify player why the wall line wasn't drawn
+        sendToPlayer(
+          createBuildingErrorPacket(routingResult.errorCode || 1),
+        );
+      }
+    } else {
+      // Distance to anchor exceeds LENGTH_OF_LINE
+      sendToPlayer(createBuildingErrorPacket(3));
     }
+
+    // Fallback per Requirements 2, 4, and 5:
+    // When line cannot be connected, build the individual lone dot and anchor to it.
+    this.dots.set(destinationDot.dotId, destinationDot);
+    broadcast(createDotPacket(destinationDot));
 
     player.activeAnchorDotId = destinationDot.dotId;
     sendToPlayer(createActiveAnchorDotPacket(destinationDot.dotId));
@@ -1127,8 +1418,9 @@ export class BuildingManager {
 
         // 4. Get first interference; if not own team, skip to 7
         if (!first.isOwn) {
-          // 7. Interference from another team's towers/walls
-          return { success: false, subWalls, finalAnchor: alpha, errorCode: 1 };
+          // 7. Interference from another team's towers (Code 4) or walls (Code 1)
+          const errorCode = first.type === "tower" ? 4 : 1;
+          return { success: false, subWalls, finalAnchor: alpha, errorCode };
         }
 
         // 5. If it is a tower, snap the wall to this tower and go to 1
@@ -1178,6 +1470,19 @@ export class BuildingManager {
       }
     }
 
+    const totalRoutedDist = subWalls.reduce(
+      (sum, sw) => sum + Math.hypot(sw.to.x - sw.from.x, sw.to.y - sw.from.y),
+      0,
+    );
+    if (totalRoutedDist > MAX_ROUTED_WALL_DISTANCE) {
+      return {
+        success: false,
+        subWalls,
+        finalAnchor: alphaStart,
+        errorCode: 6,
+      };
+    }
+
     return { success: true, subWalls, finalAnchor: alpha };
   }
 
@@ -1189,10 +1494,8 @@ export class BuildingManager {
     shieldSkill: number,
     serverTick: number,
   ): Dot {
-    const maxHP = 1 + Math.min(4, Math.floor((healthSkill * 4) / 8));
-    // At level 1: 0.10 (10% of cycle = 0.5s shielded), at level 8: 0.50 (50% of cycle = 2.5s shielded)
-    const shieldAppear =
-      shieldSkill > 0 ? 0.1 + (shieldSkill - 1) * (0.4 / 7) : 0.0;
+    const maxHP = calculateTowerMaxHP(healthSkill);
+    const shieldAppear = calculateTowerShieldRatio(shieldSkill);
 
     return {
       dotId: this.nextDotId++,
@@ -1315,94 +1618,80 @@ export class BuildingManager {
       else if (l.rightZoneId === 0) l.rightZoneId = zoneId;
     }
 
-    // For map/admin zones (ownerId === 1), allow overlaps and do not submerge (preserves darker shading)
-    if (player.playerId !== 1) {
-      // 1. Is this newZone completely inside an existing active zone of this player?
-      let isInsideExisting = false;
-      for (const existingZone of this.zones.values()) {
-        if (existingZone.ownerId === player.playerId && existingZone.dotIds) {
-          const existingVertices = existingZone.dotIds
-            .map((id) => this.dots.get(id))
-            .filter(Boolean)
-            .map((d) => ({ x: d!.x, y: d!.y }));
+    // 1. Is this newZone completely inside an existing active zone?
+    // For map/admin zones (ownerId === 1), do not submerge inside other map zones (allows overlapping map obstacles)
+    let isInsideExisting = false;
+    for (const existingZone of this.zones.values()) {
+      if (existingZone.dotIds) {
+        if (existingZone.ownerId === 1 && player.playerId === 1) continue;
 
-          if (isPolygonInsidePolygon(vertices, existingVertices)) {
-            isInsideExisting = true;
-            break;
-          }
+        const existingVertices = existingZone.dotIds
+          .map((id) => this.dots.get(id))
+          .filter(Boolean)
+          .map((d) => ({ x: d!.x, y: d!.y }));
+
+        if (existingVertices.length < 3) continue;
+
+        if (
+          isPolygonInsidePolygon(vertices, existingVertices) ||
+          vertices.every((p) => isPointInPolygon(p.x, p.y, existingVertices))
+        ) {
+          isInsideExisting = true;
+          break;
         }
       }
+    }
 
-      if (isInsideExisting) {
-        // Enclosed inside existing active territory: keep submerged so it does not darken or overlap
-        this.submergedZones.set(zoneId, newZone);
-        return;
-      }
-
-      // 2. Does this newZone enclose any existing active zones (own player zones, enemy zones, or map zones)?
-      let submergedArea = 0;
-      const zonesToSubmerge: number[] = [];
-
-      for (const [existingZoneId, existingZone] of this.zones) {
-        if (existingZone.dotIds) {
-          const existingVertices = existingZone.dotIds
-            .map((id) => this.dots.get(id))
-            .filter(Boolean)
-            .map((d) => ({ x: d!.x, y: d!.y }));
-
-          if (existingVertices.length < 3) continue;
-
-          const isEnclosed =
-            isPolygonInsidePolygon(existingVertices, vertices) ||
-            existingVertices.every((p) => isPointInPolygon(p.x, p.y, vertices));
-
-          if (isEnclosed) {
-            zonesToSubmerge.push(existingZoneId);
-            // Only deduct submerged area for player's own previous zones, NOT enemy or map zones
-            if (existingZone.ownerId === player.playerId) {
-              submergedArea += existingZone.areaScore;
-            }
-          }
-        }
-      }
-
-      for (const encZoneId of zonesToSubmerge) {
-        const encZone = this.zones.get(encZoneId)!;
-        this.zones.delete(encZoneId);
-        this.submergedZones.set(encZoneId, encZone);
-        // Opcode 15 removes the inner zone from the client with alpha animation
-        broadcast(createZoneRemovePacket(encZoneId, false));
-      }
-
-      this.zones.set(zoneId, newZone);
-      broadcast(createZonePacket(newZone, true));
-
-      // Update surrounded dots (remove shield & tower health for any enemy/map dots inside this territory)
-      this.updateSurroundedDots(broadcast);
-
-      const spans = rasterizePolygonToMinimapSpans(
-        vertices,
-        this.mapWidth,
-        this.mapHeight,
-        96,
-      );
-      if (spans.length > 0) {
-        broadcast(createMinimapScanlinesPacket(player.playerId, spans));
-      }
-
-      const netArea = Math.max(0, area - submergedArea);
-      const pointsEarned = Math.ceil(netArea / 4);
-      onScoreEarned(player.playerId, pointsEarned, netArea);
+    if (isInsideExisting) {
+      // Enclosed inside existing active territory (including gray map zones): keep submerged so it does not darken, overlap, or show
+      this.submergedZones.set(zoneId, newZone);
       return;
     }
 
-    // Default for map zones (ownerId === 1): keep all overlapping zones active and rendered
-    this.zones.set(zoneId, newZone);
+    // 2. Does this newZone enclose any existing active zones (own player zones, enemy zones, or map zones)?
+    let submergedArea = 0;
+    const zonesToSubmerge: number[] = [];
 
-    // Broadcast Opcode 8 (Zone Created Animated)
+    for (const [existingZoneId, existingZone] of this.zones) {
+      if (existingZone.dotIds) {
+        // Map zones don't enclose other map zones
+        if (existingZone.ownerId === 1 && player.playerId === 1) continue;
+
+        const existingVertices = existingZone.dotIds
+          .map((id) => this.dots.get(id))
+          .filter(Boolean)
+          .map((d) => ({ x: d!.x, y: d!.y }));
+
+        if (existingVertices.length < 3) continue;
+
+        const isEnclosed =
+          isPolygonInsidePolygon(existingVertices, vertices) ||
+          existingVertices.every((p) => isPointInPolygon(p.x, p.y, vertices));
+
+        if (isEnclosed) {
+          zonesToSubmerge.push(existingZoneId);
+          // Only deduct submerged area for player's own previous zones, NOT enemy or map zones
+          if (existingZone.ownerId === player.playerId) {
+            submergedArea += existingZone.areaScore;
+          }
+        }
+      }
+    }
+
+    for (const encZoneId of zonesToSubmerge) {
+      const encZone = this.zones.get(encZoneId)!;
+      this.zones.delete(encZoneId);
+      this.submergedZones.set(encZoneId, encZone);
+      // Opcode 15 removes the inner zone from the client with alpha animation
+      broadcast(createZoneRemovePacket(encZoneId, false));
+    }
+
+    this.zones.set(zoneId, newZone);
     broadcast(createZonePacket(newZone, true));
 
-    // Rasterize polygon to 96x96 minimap scanlines and broadcast Opcode 31
+    // Update surrounded dots (remove shield & tower health for any enemy/map dots inside this territory)
+    this.updateSurroundedDots(broadcast);
+
     const spans = rasterizePolygonToMinimapSpans(
       vertices,
       this.mapWidth,
@@ -1413,8 +1702,10 @@ export class BuildingManager {
       broadcast(createMinimapScanlinesPacket(player.playerId, spans));
     }
 
-    // Award score & XP: score = ceil(area / 4)
-    const pointsEarned = Math.ceil(area / 4);
-    onScoreEarned(player.playerId, pointsEarned, area);
+    const netArea = Math.max(0, area - submergedArea);
+    const pointsEarned = Math.ceil(netArea / 4);
+    if (player.playerId !== 1) {
+      onScoreEarned(player.playerId, pointsEarned, netArea);
+    }
   }
 }

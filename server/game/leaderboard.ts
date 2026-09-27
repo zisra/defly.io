@@ -1,8 +1,10 @@
 import {
   ALLOW_WINNING,
+  GAME_RESTART_DELAY_TICKS,
   MAP_HEIGHT,
   MAP_SHAPE,
   MAP_WIDTH,
+  WIN_RESET_COUNTDOWN_TICKS,
   WIN_THRESHOLD_PERCENT,
 } from "../constants/game";
 import { MapShape, type Player, type Zone } from "../constants/types";
@@ -13,25 +15,31 @@ import {
 } from "../network/packets";
 
 export class LeaderboardManager {
-  private dominantPlayerId = 0;
+  public dominantPlayerId = 0;
   private totalMapArea = 0;
   public mapWidth: number = MAP_WIDTH;
   public mapHeight: number = MAP_HEIGHT;
+  public mapShape: MapShape = MAP_SHAPE;
 
   constructor() {
     this.computeTotalMapArea();
   }
 
-  public setMapDimensions(width: number, height: number): void {
+  public setMapDimensions(
+    width: number,
+    height: number,
+    shape: MapShape = MAP_SHAPE,
+  ): void {
     this.mapWidth = width;
     this.mapHeight = height;
+    this.mapShape = shape;
     this.computeTotalMapArea();
   }
 
   private computeTotalMapArea(): void {
-    if (MAP_SHAPE === MapShape.Hexagon) {
+    if (this.mapShape === MapShape.Hexagon) {
       this.totalMapArea = ((Math.sqrt(3) * 3) / 2) * (this.mapWidth / 2) ** 2;
-    } else if (MAP_SHAPE === MapShape.Circle) {
+    } else if (this.mapShape === MapShape.Circle) {
       this.totalMapArea = Math.PI * (this.mapWidth / 2) * (this.mapHeight / 2);
     } else {
       this.totalMapArea = this.mapWidth * this.mapHeight;
@@ -50,6 +58,7 @@ export class LeaderboardManager {
     zones: Map<number, Zone>,
     broadcast: (buf: ArrayBuffer) => void,
     sendToPlayer: (player: Player, buf: ArrayBuffer) => void,
+    onGameWon?: (winnerId: number, restartTicks: number) => void,
   ): void {
     // 1. Calculate controlled area per player
     const playerAreas = new Map<number, number>();
@@ -58,11 +67,13 @@ export class LeaderboardManager {
       playerAreas.set(z.ownerId, current + z.areaScore);
     }
 
-    // 2. Sort all players by score (exclude clones from leaderboard)
-    const allPlayers = [...players.values()].filter((p) => !p.isClone);
-    allPlayers.sort((a, b) => b.score - a.score);
+    // 2. Sort all ALIVE players by score (killed players are removed from leaderboard until they respawn)
+    const alivePlayers = [...players.values()].filter(
+      (p) => p.alive && !p.isClone,
+    );
+    alivePlayers.sort((a, b) => b.score - a.score);
 
-    const topEntries = allPlayers.slice(0, 10).map((p) => ({
+    const topEntries = alivePlayers.slice(0, 10).map((p) => ({
       id: p.playerId,
       points: p.score,
     }));
@@ -90,18 +101,27 @@ export class LeaderboardManager {
 
     // Check game won condition: dominant player is only alive player
     if (ALLOW_WINNING && this.dominantPlayerId > 0) {
-      const aliveOtherPlayers = allPlayers.filter(
-        (p) => p.alive && !p.isClone && p.playerId !== this.dominantPlayerId,
+      const aliveOtherPlayers = alivePlayers.filter(
+        (p) => p.playerId !== this.dominantPlayerId,
       );
-      if (aliveOtherPlayers.length === 0 && allPlayers.length > 1) {
-        broadcast(createGameWonPacket(600)); // 10 seconds restart
+      const totalHumanPlayers = [...players.values()].filter((p) => !p.isClone);
+      if (aliveOtherPlayers.length === 0 && totalHumanPlayers.length > 1) {
+        const restartDelay =
+          WIN_RESET_COUNTDOWN_TICKS || GAME_RESTART_DELAY_TICKS;
+        if (onGameWon) {
+          onGameWon(this.dominantPlayerId, restartDelay);
+        } else {
+          broadcast(createGameWonPacket(restartDelay));
+        }
       }
     }
 
     // 4. Send Opcode 11 to each player with their rank and area
-    const playerCount = allPlayers.length;
-    for (let rank = 0; rank < allPlayers.length; rank++) {
-      const p = allPlayers[rank];
+    const playerCount = alivePlayers.length;
+    for (const p of players.values()) {
+      if (p.isClone) continue;
+
+      const rank = p.alive ? alivePlayers.indexOf(p) : -1;
       const area = playerAreas.get(p.playerId) || 0.0;
       sendToPlayer(
         p,

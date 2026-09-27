@@ -153,6 +153,18 @@ export function parseChatPacket(buffer: ArrayBuffer): { text: string } | null {
   return { text: res.value };
 }
 
+export function parseSpectatePacket(
+  buffer: ArrayBuffer,
+): { direction: number; targetPlayerId?: number } | null {
+  const view = new DataView(buffer);
+  if (view.byteLength < 2 || view.getUint8(0) !== ClientOpcode.SpectateTarget)
+    return null;
+  const direction = view.getUint8(1);
+  const targetPlayerId =
+    view.byteLength >= 6 ? view.getInt32(2, false) : undefined;
+  return { direction, targetPlayerId };
+}
+
 // ==========================================
 // SERVER PACKET BUILDERS
 // ==========================================
@@ -164,6 +176,7 @@ export function createGameInitPacket(
   spawnY: number,
   mapWidth = MAP_WIDTH,
   mapHeight = MAP_HEIGHT,
+  mapShape = MAP_SHAPE,
 ): ArrayBuffer {
   const spCount = ENABLED_SUPERPOWERS.length;
   // 83 base bytes + 7 upgrade caps + 1 count + spCount IDs + 1 count + 7*8 timers = 148 + spCount bytes
@@ -190,7 +203,7 @@ export function createGameInitPacket(
   view.setFloat32(65, spawnX, false);
   view.setFloat32(69, spawnY, false);
   view.setInt32(73, 0, false); // teamId (0 for FFA = no team, enables player color persistence)
-  view.setInt32(77, MAP_SHAPE, false); // 0 = Square
+  view.setInt32(77, mapShape, false); // 0 = Square, 1 = Circle, 2 = Hexagon
   view.setUint8(81, 1); // mapWallsFlag = 1 (Pz >= 1 locks owner 1 to gray 5066061 and enables wall sliding)
   view.setUint8(82, 0); // flags
 
@@ -837,3 +850,106 @@ export function createSystemAlertPacket(text: string): ArrayBuffer {
   }
   return buf;
 }
+
+export function createMapUnavailablePacket(): ArrayBuffer {
+  const buf = new ArrayBuffer(1);
+  new DataView(buf).setUint8(0, ServerOpcode.MapUnavailable); // 1
+  return buf;
+}
+
+export function createInputAckPacket(): ArrayBuffer {
+  const buf = new ArrayBuffer(1);
+  new DataView(buf).setUint8(0, ServerOpcode.InputAck); // 3
+  return buf;
+}
+
+export function createRespawnLevelPacket(level: number): ArrayBuffer {
+  const buf = new ArrayBuffer(5);
+  const view = new DataView(buf);
+  view.setUint8(0, ServerOpcode.RespawnLevel); // 47
+  view.setInt32(1, level, false);
+  return buf;
+}
+
+export function createInactivityKickPacket(): ArrayBuffer {
+  const buf = new ArrayBuffer(1);
+  new DataView(buf).setUint8(0, ServerOpcode.InactivityKick); // 98
+  return buf;
+}
+
+export function createMinimapSnapshotAllPacket(
+  spans: { ownerId: number; y: number; x1: number; x2: number }[],
+): ArrayBuffer {
+  const buf = new ArrayBuffer(1 + spans.length * 7);
+  const view = new DataView(buf);
+  view.setUint8(0, ServerOpcode.MinimapSnapshotAll); // 37
+  let offset = 1;
+  for (const s of spans) {
+    view.setInt32(offset, s.ownerId, false);
+    offset += 4;
+    view.setUint8(offset++, s.y);
+    view.setUint8(offset++, s.x1);
+    view.setUint8(offset++, s.x2);
+  }
+  return buf;
+}
+
+export function createMinimapSnapshotSinglePacket(
+  spans: { y: number; x1: number; x2: number }[],
+): ArrayBuffer {
+  const buf = new ArrayBuffer(1 + spans.length * 3);
+  const view = new DataView(buf);
+  view.setUint8(0, ServerOpcode.MinimapSnapshotSingle); // 36
+  let offset = 1;
+  for (const s of spans) {
+    view.setUint8(offset++, s.y);
+    view.setUint8(offset++, s.x1);
+    view.setUint8(offset++, s.x2);
+  }
+  return buf;
+}
+
+export function createSpawnLosePacket(): ArrayBuffer {
+  const buf = new ArrayBuffer(1);
+  new DataView(buf).setUint8(0, ServerOpcode.SpawnLose); // 55
+  return buf;
+}
+
+export function createKothCoordinatesPacket(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+): ArrayBuffer {
+  const buf = new ArrayBuffer(17);
+  const view = new DataView(buf);
+  view.setUint8(0, ServerOpcode.KothCoordinates); // 56
+  view.setFloat32(1, x1, false);
+  view.setFloat32(5, y1, false);
+  view.setFloat32(9, x2, false);
+  view.setFloat32(13, y2, false);
+  return buf;
+}
+
+export function createSpectatorTargetAimPacket(
+  targetPlayerId: number,
+  aimDirection: number,
+  aimDistance: number,
+  shooting: boolean,
+  reticleX = NaN,
+  reticleY = NaN,
+): ArrayBuffer {
+  const buf = new ArrayBuffer(22);
+  const view = new DataView(buf);
+  view.setUint8(0, ServerOpcode.SpectatorAim); // 58
+  view.setInt32(1, targetPlayerId, false);
+  view.setFloat32(5, aimDirection, false);
+  view.setFloat32(9, aimDistance, false);
+  view.setUint8(13, shooting ? 1 : 0);
+  view.setFloat32(14, reticleX, false);
+  view.setFloat32(18, reticleY, false);
+  return buf;
+}
+
+
+

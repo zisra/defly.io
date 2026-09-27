@@ -2916,6 +2916,10 @@ canvas {
     cursor: crosshair;
     touch-action: none;
 }
+body.spectating canvas,
+canvas.spectating {
+    cursor: default;
+}
 #defuse-editor-help {
     position: absolute;
     z-index: 50;
