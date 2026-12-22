@@ -394,6 +394,7 @@ var BV = false;
 var CV = false;
 var isTourneyOrganizer = false;
 var YV = false;
+var tourneyEvent = null;
 var oV = false;
 var ZV = 0;
 var FV = false;
@@ -1011,6 +1012,8 @@ function bl() {
             if (P.startsWith("event=")) {
               P = P.slice(6);
               var L = JSON.parse(P);
+              tourneyEvent = L;
+              L.date ||= new Date(parseInt(L.ts)).toLocaleString();
               var W = new Date(L.ts ? parseInt(L.ts) : L.date).getTime();
               var g = Date.now();
               var q = W - g;
@@ -1103,6 +1106,9 @@ function startSession() {
   //   return;
   // }
   var currentServer = document.getElementById("server").value || v;
+  if (!regions?.[currentServer] && regions?.LOCAL) {
+    currentServer = "LOCAL"; // The list is still loading after a mode change
+  }
   var usernameDefinition = document
     .getElementById("username")
     .value.substring(0, 12);
@@ -1117,7 +1123,11 @@ function startSession() {
     ) {
       targetUri = window.location.host;
     }
-    serverUri = targetUri; // still assign server URI
+    // One server hosts every mode: the path picks it, `t` a private tournament.
+    serverUri = `${targetUri}/${gameMode}`;
+    if (BV && tourneyEvent?.code) {
+      serverUri += `?t=${encodeURIComponent(tourneyEvent.code)}`;
+    }
     opcode = "local-session"; // dummy session ID
     gameMode = gameMode || 0; // keep hz valid
 
@@ -1362,7 +1372,7 @@ function El() {
     return;
   }
   if (window.DEFLY_SERVER_URL) {
-    serverUri = window.DEFLY_SERVER_URL;
+    serverUri = `${window.DEFLY_SERVER_URL.replace(/\/+$/, "")}/${gameMode}`;
     pingServer();
   } else {
     startSession();
@@ -1458,6 +1468,10 @@ function Ol(z) {
           V.parentNode.replaceChild(V.cloneNode(), V);
         } catch (z) {}
         xL();
+        // The server starts the next game in place, so drop the old results.
+        document.getElementById("game-won")?.remove();
+        document.getElementById("minimap-target-positions")?.replaceChildren();
+        vv = false;
         t.removeChildren();
         j.removeChildren();
         Y.removeChildren();
@@ -11247,6 +11261,9 @@ function onLoad() {
       }
       if (localStorage.getItem("gameMode")) {
         gameMode = parseInt(localStorage.getItem("gameMode"));
+        if (gameMode == 3) {
+          gameMode = 0; // Experimental FFA no longer exists
+        }
         il();
       } else if (localStorage.getItem("initialGameMode")) {
         initialGameMode = parseInt(localStorage.getItem("initialGameMode"));
@@ -11373,7 +11390,6 @@ function onLoad() {
         gameMode = 1;
         document.getElementById("gamemode-0").style.display = "none";
         document.getElementById("gamemode-2").style.display = "none";
-        document.getElementById("gamemode-3").style.display = "none";
         document.getElementById("gamemode-1").classList.add("selected");
         if (document.getElementById("gamemode-4")) {
           document.getElementById("gamemode-4").style.display = "none";
@@ -11758,7 +11774,7 @@ window.defly = (() => {
         if (isTourneyOrganizer) {
           tourneyOrganizerCode = window.prompt("?", "");
         }
-        gameMode = 0;
+        gameMode = tourneyEvent?.mode || 0;
         for (var z = 0; z <= 4; z++) {
           if (document.getElementById("gamemode-" + z)) {
             document.getElementById("gamemode-" + z).style.display = "none";

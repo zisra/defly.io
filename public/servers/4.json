@@ -1,4 +1,7 @@
 {
+  "LOCAL": {
+    "uri": "localhost:8000"
+  },
   "EU1": {
     "uri": "eu6.defly.io:3004"
   },

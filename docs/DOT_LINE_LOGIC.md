@@ -4,6 +4,8 @@
 
 ---
 
+> Paths under `server/` refer to the old TypeScript server, kept for reference. The running server is `gameserver/` (Rust); where they differ, see [SERVER.md](SERVER.md).
+
 ## Table of Contents
 
 1. [Core Concepts & Roles](#1-core-concepts--roles)
@@ -14,7 +16,7 @@
 6. [Spatial Validation & Building Errors](#6-spatial-validation--building-errors)
 7. [Visual Rendering Pipeline (PIXI.js)](#7-visual-rendering-pipeline-pixijs)
 8. [Collision Physics & Combat Interactions](#8-collision-physics--combat-interactions)
-9. [Territory Formation, Cycles & Submergence](#9-territory-formation-cycles--submergence)
+9. [Territory Formation, Splits & Nesting](#9-territory-formation-splits--nesting)
 10. [Architecture & Lifecycle Sequence Diagram](#10-architecture--lifecycle-sequence-diagram)
 
 ---
@@ -375,59 +377,34 @@ Player collision behavior depends entirely on wall ownership (`server/game/comba
 
 ---
 
-## 9. Territory Formation, Cycles & Submergence
+## 9. Territory Formation, Splits & Nesting
 
-### 9.1 Cycle Detection (BFS)
+> Implemented in `gameserver/src/territory.rs` and tested in `gameserver/tests/territory.rs` against an independent flood fill. Points marked *(live)* were observed on defly.io; the others are the closest consistent rule.
 
-When a line $(D_{\text{start}}, D_{\text{end}})$ is built, the server checks if it closes a cycle:
+### 9.1 What an area is
 
-1. Constructs an adjacency graph from all lines owned by the player.
-2. Runs Breadth-First Search (BFS) starting from $D_{\text{end}}$ to locate the shortest existing path back to $D_{\text{start}}$ without using the newly added line.
-3. If a path is found, the combination of the path and the new line forms a closed planar polygon.
+The towers and walls of one owner (a player, or a team in team modes) form a planar graph. An area is a **bounded face** of that graph. When a wall is added, the server walks along both of its sides, always taking the next wall in turning order at each tower, until it is back at the start. A walk that encloses something is an area. A shortest-path search is not enough: it can return a loop that has other walls inside it, and it finds only one of the two areas a wall can create.
 
-### 9.2 Area & Scoring
+- Closing a loop creates one animated area (Opcode 51, second list). Its size is that face alone, not the neighbouring areas it shares walls with. *(live)*
+- A wall across an existing area silently removes the area and creates two new ids. The score does not change. *(live)*
+- Destroying a tower removes every area that touches it. *(live)* Areas that are still closed afterwards stay.
+- If the destroyed tower only separated two areas and the outline is still closed, the merged area appears silently, without new points.
+- A dead-end wall does not bound anything: both of its zone ids stay 0.
+- `leftZoneId` / `rightZoneId` of a wall are the areas on its left and right, looking from the first tower to the second.
 
-The polygon area is computed using the **Shoelace Formula** (`server/game/geometry.ts:88`):
-$$\text{Area} = \frac{1}{2} \left| \sum_{i=0}^{n-1} (x_i y_{i+1} - x_{i+1} y_i) \right|$$
+### 9.2 Size and points
 
-- **Score Awarded**: $\text{Points} = \lceil \text{Area} / 4 \rceil$
-- **XP Awarded**: $\text{XP} = \text{Area}$
+The size is the shoelace area of the outline.
 
-### 9.3 Non-Overlapping User Territory (Submergence)
+- **Points**: `floor(area / 4)` *(live)*
+- **XP**: `area`
 
-In PIXI.js, zones are drawn with `beginFill(color, 0.5)`. If two zones overlap, standard alpha blending renders $0.5 + 0.5 \times (1 - 0.5) = 0.75$, causing the inner area to appear visibly darker.
+### 9.3 Loops inside other areas
 
-To maintain visual parity and clean territory rules:
-
-1. **Inner Inside Outer**: If a player builds a new loop entirely inside their own active territory, the new zone is stored in `this.submergedZones`. It is **not** broadcast with Opcode 8 and does not award extra points, preventing double-rendering and darker overlap.
-2. **Outer Enclosing Inner**: If a player builds a large perimeter enclosing existing active territory:
-   - The enclosed inner zones are submerged into `this.submergedZones`.
-   - The server transmits Opcode 15 (`ZoneRemoveAnimated`) to cleanly remove the inner polygons from the client.
-   - The outer zone is broadcast with Opcode 8.
-   - Net points are awarded only for the newly conquered area ($\text{Area}_{\text{outer}} - \text{Area}_{\text{submerged}}$).
-3. **Revival on Wall Breach**: If an enemy shoots and destroys an outer tower:
-   - The outer zone collapses (Opcode 15).
-   - Intact submerged inner zones that are no longer enclosed are revived to `this.zones` and broadcast with Opcode 8, restoring the player's core territory and score.
-4. **Map Zones (`ownerId === 1`) vs User Territory**:
-   - **Internal Overlaps**: Map designs intentionally use overlapping semi-transparent polygons with each other for dark shading effects. Map zones do not submerge each other.
-   - **Surrounded by Players**: When a regular player's territory encloses a map zone (or its dots), the map zone is submerged (Opcode 15 sent to hide it) so that only the player's territory is displayed.
-   - **Automatic Revival**: If the regular player's enclosing zone is destroyed (tower killed or player dies/disconnects), the submerged map zone is immediately revived (Opcode 8) and restored on the map and minimap.
-
-```
-       USER TERRITORY                           MAP ZONES (ownerId: 1)
-   (Submergence Active)                         (Overlaps Preserved)
-
-┌────────────────────────────┐              ┌────────────────────────────┐
-│ Outer Zone (Alpha: 0.5)    │              │ Outer Zone (Alpha: 0.5)    │
-│                            │              │                            │
-│     ┌────────────────┐     │              │     ┌────────────────┐     │
-│     │ Submerged Zone │     │              │     │ Darker Shaded  │     │
-│     │ (Not drawn     │     │              │     │ Overlap Region │     │
-│     │  on client)    │     │              │     │ (Alpha: 0.75)  │     │
-│     └────────────────┘     │              │     └────────────────┘     │
-│    (Uniform Brightness)    │              │    (Multi-layer Depth)     │
-└────────────────────────────┘              └────────────────────────────┘
-```
+- A loop closed inside your own area is not a second area. It is remembered and gives nothing.
+- A loop closed around your own areas replaces them. Only the newly enclosed ground gives points.
+- When the outer area is destroyed, remembered inner loops that are still closed come back.
+- Grey map areas that a player encloses are hidden the same way and return later.
 
 ---
 

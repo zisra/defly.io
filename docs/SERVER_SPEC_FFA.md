@@ -2,6 +2,8 @@
 
 > **Notice**: This specification is reverse-engineered directly from the client source code (`src/scripts.js` and `index.html`) of `defly-client`. All packet opcodes, byte offsets, data types, physics equations, and gameplay mechanics documented here are verified against the client implementation.
 
+> The packet layouts below are current. For the measured constants, the other modes and the server itself see [SERVER.md](SERVER.md), which wins where the two differ.
+
 ---
 
 ## 1. High-Level Architecture

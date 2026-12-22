@@ -1,11 +1,12 @@
 [phases.setup]
-nixPkgs = ["nodejs_22", "pnpm"]
+nixPkgs = ["nodejs_22", "pnpm", "rustup", "gcc"]
 
 [phases.install]
-cmds = ["pnpm install --prod=false"]
+# The packaged Rust can be too old for the dependencies (1.88 or newer is needed).
+cmds = ["pnpm install --prod=false", "rustup default 1.100.1"]
 
 [phases.build]
-cmds = ["pnpm run build"]
+cmds = ["pnpm run build", "pnpm run build-server"]
 
 [start]
 cmd = "pnpm start"

@@ -1,32 +1,22 @@
-## To-do List
-### Essentials:
-- Figure out how to set initial player speed
-- Finish zones (overlaps and smaller polygons)
-- Finish lines (overlaps)
-- Shooting (stabilize, add collisions)
-- Superpowers
-  - Dual fire
-  - Speed boost
-  - Clone
-  - Shield
-  - Flashbang
-  - Teleport
-- Tower health
-- Upgrades
-- Fix styling of skin preview
-- Minimap
-- Winning the game
-- Fix spawns (to precent collisions)
-- Leaderboard
-- Fine-tune constants (collision threshold, etc)
-- Joins and leaves
+# Defly client and server
 
-### Additional:
-- Game-modes
-  - Team mode
-  - 1v1 mode
-- Remove server selection
-- Admin dashboard
-- Deploy
+Needs Node 22.5+, pnpm and Rust 1.88+.
+
+```bash
+pnpm install
+```
+
+```bash
+pnpm build && pnpm build-server
+```
+
+```bash
+pnpm start
+```
+
+Then open http://localhost:8000. For client work run `pnpm socket` and `pnpm dev` side by side. Server details: [docs/SERVER.md](docs/SERVER.md).
+
+## To-do
+- Admin dashboard (the admin API exists, there is no page for it)
 - Bots using ML
-- Load custom maps from map editor
+- Fix styling of skin preview

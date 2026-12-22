@@ -6,9 +6,11 @@
     "build-skins": "tsx ./scripts/buildSkins.ts",
     "build": "tsx ./scripts/buildSkins.ts && vite build",
     "preview": "vite preview",
-    "socket": "tsx --env-file-if-exists=.env ./server",
-    "start": "tsx --env-file-if-exists=.env ./server/index.ts",
-    "serve": "(vite build && vite preview --host=0.0.0.0) & pnpm socket"
+    "socket": "cargo run --release --manifest-path gameserver/Cargo.toml",
+    "start": "./gameserver/target/release/defly-server",
+    "serve": "(vite build && vite preview --host=0.0.0.0) & pnpm socket",
+    "build-server": "cargo build --release --locked --manifest-path gameserver/Cargo.toml",
+    "test-server": "cargo test --release --manifest-path gameserver/Cargo.toml"
   },
   "engines": {
     "node": ">=22.5.0"

@@ -1,4 +1,7 @@
 {
+  "LOCAL": {
+    "uri": "localhost:8000"
+  },
   "EU1": {
     "uri": "eu6.defly.io:3032"
   },
@@ -14,5 +17,7 @@
   "USW1": {
     "uri": "usw6.defly.io:3022"
   },
-  "TR": { "uri": "use5.defly.io:3009" }
+  "TR": {
+    "uri": "use5.defly.io:3009"
+  }
 }
