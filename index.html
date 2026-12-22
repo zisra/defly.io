@@ -1046,29 +1046,6 @@
                                             <div></div>
                                         </div>
                                     </button>
-                                    <div id="server-block" class="server">
-                                        <span class="label" lang="en"
-                                            >Server</span
-                                        >
-                                        <span class="field"
-                                            ><select name="server" id="server">
-                                                <option>Loading...</option>
-                                            </select>
-                                        </span>
-                                    </div>
-                                    <div
-                                        id="preferred-server-block"
-                                        class="server"
-                                    >
-                                        <span class="label" lang="en"
-                                            >Server</span
-                                        >
-                                        <span
-                                            class="field"
-                                            id="preferred-server"
-                                        ></span>
-                                        <span class="close">&times;</span>
-                                    </div>
                                     <div
                                         id="tourney-countdown"
                                         title="Click here to play the Tournament game (once the countdown reaches 0)"
@@ -1301,7 +1278,7 @@
                 <div id="skin-popup-canvas"></div>
                 <div id="color-list" class="color-list">
                     <div class="label">Color</div>
-                    <span class="random" onclick="defly.changeSkinColor(-1);"
+                    <span class="random" data-color="-1" onclick="defly.changeSkinColor(-1);"
                         >Random</span
                     >
                 </div>
@@ -1335,7 +1312,6 @@
         <div id="badge-popup" class="popup">
             <div class="fade"></div>
             <div class="box">
-                <div id="skin-popup-canvas"></div>
                 <div class="change-badge">
                     <div class="title">Your badge:</div>
                     <div id="badge-select"></div>

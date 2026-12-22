@@ -315,8 +315,6 @@ var i;
 var w;
 var deflyServer = "http://s.defly.io";
 var serverUri = "192.168.0.12:3000";
-var websocketConnections = {};
-var A = {};
 var O = false;
 var e = 0;
 var N = false;
@@ -579,18 +577,6 @@ var customKeyboardCommands = {
   ],
 };
 
-var serverNames = {
-  EU1: "Europe",
-  EU2: "Europe Central",
-  USE1: "US East",
-  USW1: "US West",
-  TOK1: "Asia East",
-  SA1: "South America",
-  RU1: "Russia",
-  TR: "Tournament",
-  AU: "Australia",
-  LOCAL: "Local",
-};
 
 function ml(z) {
   return z;
@@ -871,6 +857,18 @@ function sl(z, V, l) {
   W.addEventListener("click", () => g(false));
 }
 
+/** Calls the admin API with the login made on /admin. */
+function adminFetch(path, options = {}) {
+  const basic = localStorage.getItem("admin"); // "user:password", for `pnpm dev`
+  return fetch(SERVER_URL + path, {
+    ...options,
+    headers: {
+      ...options.headers,
+      ...(basic ? { Authorization: `Basic ${btoa(basic)}` } : {}),
+    },
+  });
+}
+
 function getWebsocketUri(z) {
   let clean = (z || "").replace(/^wss?:\/\//, "");
   const isHttps = window.location.protocol.toLowerCase() === "https:";
@@ -894,117 +892,20 @@ function getWebsocketUri(z) {
   // Remote server: use ws if explicit port specified, otherwise wss
   return clean.includes(":") ? `ws://${clean}` : `wss://${clean}`;
 }
-function checkServerPing(server) {
-  var regionUri = regions[server]?.uri;
-  if (
-    server === "LOCAL" &&
-    window.location.hostname !== "localhost" &&
-    window.location.hostname !== "127.0.0.1" &&
-    regionUri &&
-    (regionUri.includes("localhost") || regionUri.includes("127.0.0.1"))
-  ) {
-    regionUri = window.location.host;
-  }
-  websocketConnections[server] = new WebSocket(getWebsocketUri(regionUri));
-  websocketConnections[server].binaryType = "arraybuffer";
-  websocketConnections[server].pings = [];
-  websocketConnections[server].sendPing = function () {
-    this.lastPingTime = Date.now();
-    this.send(Uint8Array.of(99));
-  };
-  websocketConnections[server].addEventListener("open", (z) => {
-    z.target.sendPing();
-  });
-  websocketConnections[server].addEventListener("error", function (z) {
-    if (!this.cancelled) {
-      console.log(
-        `${new Date().toLocaleTimeString()} - Error reaching server in ${server} ${z.type} ${z.code}`,
-        "",
-      );
-    }
-  });
-  websocketConnections[server].addEventListener("close", () => {});
-  websocketConnections[server].addEventListener("message", (l) => {
-    var D = new DataView(l.data).getUint8(0);
-    if (D == 99) {
-      l.target.pings.push(Date.now() - l.target.lastPingTime);
-      if (l.target.pings.length >= 3) {
-        l.target.close();
-        delete websocketConnections[server];
-        A[server] = Math.min(...l.target.pings);
-        console.log("Best ping for region", server, A[server]);
-        (() => {
-          var V = 999999;
-          var l = "";
-          for (var D in A) {
-            if (A[D] < V) {
-              V = A[D];
-              if (v != D) {
-                console.log("Best region", D);
-              }
-              v = D;
-            }
-            l += `<option value="${D}" data-ping="${A[D]}">${serverNames[D]}</option>`;
-          }
-          if (!z) {
-            document.getElementById("server-block").style.display = "block";
-          }
-          document.getElementById("server").innerHTML = l;
-          document.getElementById("server").value = v;
-          $("#server").selectmenu("refresh");
-          if (BV && YV) {
-            startSession();
-          }
-        })();
-      } else {
-        l.target.sendPing();
-      }
-    } else {
-      console.log("unexpected code from server", D);
-    }
-  });
-}
 var Sl;
 var Rl;
 var yl = 0;
 
 function bl() {
-  if (regions) {
-    for (var z in regions) {
-      if (websocketConnections[z]) {
-        websocketConnections[z].cancelled = true;
-        websocketConnections[z].close();
-      }
-      delete websocketConnections[z];
-    }
-    A = [];
-    document.getElementById("server").innerHTML = "<option>Loading...</option>";
-    $("#server").selectmenu("refresh");
-    clearTimeout(Sl);
-  }
+  clearTimeout(Sl);
   var z = new XMLHttpRequest();
   z.onreadystatechange = () => {
     if (z.readyState == 4 && z.status == 200) {
       try {
         var V = z.responseText.split("=");
         regions = JSON.parse(V[0]);
-        // BV ? (regions = { TR: regions.TR }) : delete regions.TR;
-        var l = false;
-        for (const region in regions) {
-          if (regions[region]) {
-            checkServerPing(region);
-            l = true;
-          }
-        }
-        if (!l) {
-          Sl = setTimeout(bl, 3000);
-          xD(
-            new Date().toLocaleTimeString() +
-              (BV
-                ? " - Please wait, tournament is opening... "
-                : " - Downloaded server list was empty"),
-            BV ? "" : "error",
-          );
+        if (!regions.LOCAL) {
+          throw new Error("no server in the list");
         }
         if (V.length > 1) {
           for (var v = 1; v < V.length; v++) {
@@ -1068,6 +969,9 @@ function bl() {
             }
           }
         }
+        if (BV && YV && !q) {
+          startSession();
+        }
       } catch (V) {
         console.error(V);
         if (++yl < 100) {
@@ -1100,151 +1004,25 @@ function startSession() {
   clearTimeout(Rl);
   document.getElementById("play-button").style.display = "none";
   document.getElementById("play-spinner").style.display = "block";
-  // FIX, Timeout
-  // if (!v) {
-  //   Rl = setTimeout(Xl, 3000);
-  //   return;
-  // }
-  var currentServer = document.getElementById("server").value || v;
-  if (!regions?.[currentServer] && regions?.LOCAL) {
-    currentServer = "LOCAL"; // The list is still loading after a mode change
-  }
-  var usernameDefinition = document
-    .getElementById("username")
-    .value.substring(0, 12);
-
-  // ✅ If LOCAL, bypass request and simulate a success response
-  if (currentServer === "LOCAL") {
-    var targetUri = regions[currentServer]?.uri || "localhost:8000";
-    if (
-      window.location.hostname !== "localhost" &&
-      window.location.hostname !== "127.0.0.1" &&
-      (targetUri.includes("localhost") || targetUri.includes("127.0.0.1"))
-    ) {
-      targetUri = window.location.host;
-    }
-    // One server hosts every mode: the path picks it, `t` a private tournament.
-    serverUri = `${targetUri}/${gameMode}`;
-    if (BV && tourneyEvent?.code) {
-      serverUri += `?t=${encodeURIComponent(tourneyEvent.code)}`;
-    }
-    opcode = "local-session"; // dummy session ID
-    gameMode = gameMode || 0; // keep hz valid
-
-    if (typeof Storage !== "undefined") {
-      try {
-        localStorage.setItem("sessionId", opcode);
-      } catch (err) {
-        console.log(err);
-      }
-    }
-    console.log("Server", serverUri, "reservationKey", V, "(LOCAL mode)");
-    pingServer();
+  if (!regions) {
+    Rl = setTimeout(startSession, 500); // The server list is still loading
     return;
   }
-
-  // 🔽 Normal remote server path
-  var P = new XMLHttpRequest();
-  P.onreadystatechange = () => {
-    if (P.readyState === 4) {
-      if (P.status === 200) {
-        var response = P.responseText;
-        if (response.indexOf("LOGIN_ERROR") !== -1) {
-          dl(
-            "The session has expired, please reload the page and try again",
-            "",
-            () => document.location.reload(),
-          );
-          return;
-        }
-        if (response.indexOf("ERROR") !== -1) {
-          if (z) {
-            alert(
-              "Can't connect to the specified server, it's probably not open right now",
-            );
-            history.replaceState(
-              "",
-              document.title,
-              window.location.pathname + window.location.search,
-            );
-            GL();
-            document.getElementById("play-button").style.display = "block";
-            document.getElementById("play-spinner").style.display = "none";
-            N = false;
-          } else {
-            Rl = setTimeout(Xl, 3000);
-            xD(
-              new Date().toLocaleTimeString() +
-                " - Error selecting server: " +
-                response,
-              "error",
-            );
-          }
-          return;
-        }
-        if (response.indexOf("RESERVED_NICKNAME") !== -1) {
-          document.getElementById("play-button").style.display = "block";
-          document.getElementById("play-spinner").style.display = "none";
-          N = false;
-          dl(
-            "This nickname is reserved by a premium account, please choose another one",
-            "",
-            () => {
-              document.getElementById("username").value = "";
-            },
-          );
-          return;
-        }
-        var parts = response.split(" ");
-        // FIX
-        if (currentServer === "LOCAL" || currentServer === "TR") {
-          serverUri = regions[currentServer].uri;
-        } else {
-          serverUri = parts[0];
-        }
-        opcode = parts[1];
-        if (parts.length >= 3) {
-          gameMode = parseInt(parts[2], 10);
-        }
-        if (typeof Storage !== "undefined") {
-          try {
-            localStorage.setItem("sessionId", opcode);
-          } catch (err) {
-            console.log(err);
-          }
-        }
-        console.log("Server", serverUri, "reservationKey", V);
-        pingServer();
-      } else {
-        P.onerror(P.status);
-      }
-    }
-  };
-  P.onerror = () => {
-    xD(`${new Date().toLocaleTimeString()} - Error selecting server`, "error");
-    Rl = setTimeout(Xl, 3000);
-  };
-  console.log(currentServer);
-  var url = `${deflyServer}?r=${currentServer || ""}&m=${gameMode}&u=${encodeURIComponent("Player")}&fu=${encodeURIComponent(sanitizeText("Player"))}&s=${opcode || ""}`;
-  if (googleLoggedIn) {
-    url += "&a=1";
+  var targetUri = regions.LOCAL.uri;
+  if (
+    window.location.hostname !== "localhost" &&
+    window.location.hostname !== "127.0.0.1" &&
+    (targetUri.includes("localhost") || targetUri.includes("127.0.0.1"))
+  ) {
+    targetUri = window.location.host;
   }
-  if (!googleLoggedIn && facebookLoggedIn) {
-    url += "&a=2";
+  // One server hosts every mode: the path picks it, `t` a private tournament.
+  serverUri = `${targetUri}/${gameMode}`;
+  if (BV && tourneyEvent?.code) {
+    serverUri += `?t=${encodeURIComponent(tourneyEvent.code)}`;
   }
-  if (z) {
-    url += `&p=${encodeURIComponent(z)}`;
-  }
-  P.open("POST", url, true);
-
-  // Sends credentials
-  if (googleLoggedIn) {
-    P.send(googleCredentials);
-  } else if (facebookLoggedIn) {
-    P.send(facebookCredentials);
-  } else {
-    P.send(null);
-  }
+  opcode = "local-session";
+  pingServer();
 }
 function pingServer() {
   if (q) {
@@ -4361,8 +4139,9 @@ function htmlSkinPreview(z, size, showName) {
   container.style.position = "relative";
   container.style.display = "inline-block";
   container.style.width = `${size}px`;
-  container.style.height = `${size + (showName ? 10 : 0)}px`; // leave space for name
-  container.style.fontFamily = "Arial";
+  container.style.height = `${size + (showName ? 40 : 0)}px`; // leave space for name
+  container.previewSize = size;
+  container.showName = Boolean(showName);
   if (!skinData) {
     container.className = "loading";
     return container;
@@ -4410,7 +4189,6 @@ function htmlSkinPreview(z, size, showName) {
     );
   }
   baseImage.src = canvas.toDataURL("image/png");
-  baseImage.style.pointerEvents = false;
   container.appendChild(baseImage);
 
   // Rotor logic (unchanged)...
@@ -4490,28 +4268,15 @@ function htmlSkinPreview(z, size, showName) {
 
   // Create wrapper below the container
   const nameWrapper = document.createElement("div");
-  nameWrapper.style.display = "flex";
-  nameWrapper.style.alignItems = "center";
-  nameWrapper.style.justifyContent = "center";
-  nameWrapper.style.marginTop = "140px";
-  nameWrapper.style.gap = "10px";
-  nameWrapper.style.fontFamily = "Arial";
+  nameWrapper.className = "skin-name";
 
   // Create editable name field
   const nameInput = document.createElement("input");
-  nameInput.style.border = "none";
-  nameInput.style.background = "transparent";
-  nameInput.style.fontFamily = "Arial";
-  nameInput.style.fontSize = "16px";
-  nameInput.style.textAlign = "center";
-  nameInput.style.outline = "none";
-  nameInput.style.zIndex = 100;
   nameInput.maxLength = 12;
-  nameInput.placeHolder = "Player";
+  nameInput.placeholder = "Player";
+  nameInput.title = "Click to change your name";
+  nameInput.spellcheck = false;
   nameInput.id = "username";
-  nameInput.style.width = "120px";
-  nameInput.style.marginLeft = "auto";
-  nameInput.style.marginRight = "auto";
   nameInput.addEventListener("change", (event) => {
     localStorage.setItem("username", event.target.value);
   });
@@ -4527,30 +4292,19 @@ function htmlSkinPreview(z, size, showName) {
 
   // Badge wrapper for vertical alignment
   const badgeWrapper = document.createElement("div");
-  badgeWrapper.style.display = "flex";
-  badgeWrapper.style.alignItems = "center";
-  badgeWrapper.style.justifyContent = "center";
-  badgeWrapper.style.height = "20px";
-  badgeWrapper.style.width = "20px";
-  badgeWrapper.style.position = "absolute";
-  badgeWrapper.style.right = "-8px";
-  badgeWrapper.style.top = "154px";
+  badgeWrapper.className = "skin-badge";
+  badgeWrapper.title = "Choose a badge";
 
   // Create either badge image or black dot
   let badgeElement;
   if (!badgeNumber) {
     badgeElement = document.createElement("div");
-    badgeElement.textContent = "⚫"; // Unicode black circle
-    badgeElement.style.fontSize = "20px";
-    badgeElement.style.color = "black";
-    badgeElement.style.cursor = "pointer";
+    badgeElement.className = "no-badge";
   } else {
     badgeElement = document.createElement("img");
-    badgeElement.style.height = "25px";
     badgeElement.draggable = false;
-    badgeElement.style.cursor = "pointer";
   }
-  badgeElement.addEventListener("click", () => {
+  badgeWrapper.addEventListener("click", () => {
     defly.chooseBadge();
   });
   badgeWrapper.appendChild(badgeElement);
@@ -9474,11 +9228,11 @@ function showSkins(z) {
       t.style.position = "relative";
       t.style.display = "inline-block";
       t.style.lineHeight = "64px";
-      t.style.fontSize = "3vh";
+      t.style.fontSize = "24px";
     }
     const j = document.createElement("div");
     j.className = "card";
-    j.style.cursor = "pointer";
+    j.dataset.skin = U;
     j.appendChild(t);
     document.getElementById("skin-list").appendChild(j);
     skinPreviews.push(t);
@@ -9492,12 +9246,9 @@ function showSkins(z) {
   if (!z) {
     for (let v = 0; v < colors1.length; v++) {
       const Y = document.createElement("div");
+      Y.className = "color";
+      Y.dataset.color = v;
       Y.style.backgroundColor = HP(colors1[v]);
-      Y.style.width = "32px";
-      Y.style.height = "32px";
-      Y.style.display = "inline-block";
-      Y.style.cursor = "pointer";
-      Y.style.marginLeft = "2px";
       Y.addEventListener(
         "click",
         (
@@ -9508,6 +9259,16 @@ function showSkins(z) {
       document.getElementById("color-list").appendChild(Y);
     }
   }
+  markSelection();
+}
+/** Highlights the chosen skin and color in the picker. */
+function markSelection() {
+  for (const card of document.querySelectorAll("#skin-list .card")) {
+    card.classList.toggle("selected", card.dataset.skin == selectedSkin);
+  }
+  for (const color of document.querySelectorAll("#color-list [data-color]")) {
+    color.classList.toggle("selected", color.dataset.color == selectedColor);
+  }
 }
 function changeSkin(z) {
   selectedSkin = z;
@@ -9516,8 +9277,8 @@ function changeSkin(z) {
     var D = skinPreviews[l];
     var v = htmlSkinPreview(
       -1,
-      D.offsetWidth,
-      Boolean(D.querySelector("input")),
+      D.previewSize,
+      D.showName,
     );
     if (D.parentNode !== null) {
       D.parentNode.replaceChild(v, D);
@@ -9525,6 +9286,7 @@ function changeSkin(z) {
     }
   }
   localStorage.setItem("playerSkin", selectedSkin);
+  markSelection();
 }
 function changeSkinColor(z) {
   selectedColor = z;
@@ -9535,14 +9297,15 @@ function changeSkinColor(z) {
       var D = skinPreviews[l];
       var v = htmlSkinPreview(
         -1,
-        D.offsetWidth,
-        Boolean(D.querySelector("input")),
+        D.previewSize,
+        D.showName,
       );
       D.parentNode.replaceChild(v, D);
       skinPreviews[l] = v;
     }
   }
   localStorage.setItem("playerSkinColor", selectedColor);
+  markSelection();
 }
 var vL;
 var cL;
@@ -10404,7 +10167,8 @@ function iL(z) {
 }
 
 function getMap() {
-  var z = "MAP_WIDTH " + Oz + "\nMAP_HEIGHT " + ez + "\n";
+  var z =
+    "MAP_WIDTH " + Oz + "\nMAP_HEIGHT " + ez + "\nMAP_SHAPE " + iV + "\n";
   if (tV) {
     z +=
       "KOTH " +
@@ -10497,11 +10261,14 @@ function wL() {
   };
   (z = document.createElement("div")).setAttribute("id", "defuse-editor-help");
   z.innerHTML = `<div style="text-align:center"><div id="defuse-help-hide" class="button" onclick="$(\'#defuse-help-content\').toggle();$(\'#defuse-help-hide\').toggle();$(\'#defuse-help-show\').toggle();">Hide menu</div><div style="display:none" id="defuse-help-show" class="button" onclick="$(\'#defuse-help-content\').toggle();$(\'#defuse-help-hide\').toggle();$(\'#defuse-help-show\').toggle();">Show menu</div></div><div id="defuse-help-content"><div onclick="defly.editor.downloadMap();" class="button">Download the map file</div><div onclick="defly.editor.loadMap();" class="button">Load a map file</div><div onclick="defly.editor.uploadMap();" id="upload-button" class="button">Upload map to server</div><div onclick="defly.editor.mapDim();" class="button">Change map dimensions</div><div onclick="defly.editor.mapShape();" class="button">Switch map shape</div><div onclick="defly.editor.kothBounds();" class="button">Edit KOTH Bounds</div><div style="margin-top:16px;">Key bindings:</div><ul><li> WASD: move</li><li>Right-Click/space: build a tower</li><li>Left-Click: remove tower/cancel wall</li><li>+/- and mouse wheel: zoom</li><li>=: Reset zoom</li><li>F: color grey enclosed area (grey areas appear on the minimap)</li><li>G: snap cursor to grid</li><li>X: view/hide helicopter</li><li>Y: (DEFUSE) place bomb spot A</li><li>U: (DEFUSE) place bomb spot B</li><li>R: (DEFUSE) place blue spawn area / rotate blue spawn</li><li>T: (DEFUSE) place red spawn area / rotate red spawn</li><li>N: Change Team Color</li><li>B: Load background image trace</li></ul></div>`;
-  if (localStorage.getItem("admin") !== null) {
-    requestAnimationFrame(() => {
-      document.getElementById("upload-button").style.display = "block";
-    });
-  }
+  // Uploading needs an admin login, see /admin
+  adminFetch("/api/session")
+    .then((res) => {
+      if (res.ok) {
+        document.getElementById("upload-button").style.display = "block";
+      }
+    })
+    .catch(() => {});
   document.body.appendChild(z);
   (z = document.createElement("div")).setAttribute(
     "id",
@@ -10741,6 +10508,7 @@ function wL() {
           yL = [];
           bL = [];
           RL = 1;
+          iV = parseInt(/^MAP_SHAPE (\d)/m.exec(V.result)?.[1]) || 0;
 
           // Parse each line
           for (var D = 0; D < l.length; D++) {
@@ -10849,25 +10617,26 @@ function wL() {
       }, 200);
     },
     uploadMap: () => {
-      const mapString = getMap();
-      const authentication = localStorage.getItem("admin");
-      fetch(`${SERVER_URL}/api/createMap`, {
+      const name = prompt(
+        "Map name? Start it with [ffa], [team], [defuse] or [1v1] to use it in that mode.",
+        yL.length > 0 ? "[defuse] My map" : "[ffa] My map",
+      );
+      if (!name) {
+        return;
+      }
+      adminFetch("/api/createMap", {
         method: "POST",
-        headers: {
-          Authorization: `Basic ${btoa(authentication)}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          data: mapString,
-          name: new Date().toISOString() + " defly.io map.txt",
-        }),
-      }).then((res) => {
-        if (res.ok) {
-          xD("Map uploaded successfully");
-        } else {
-          xD("Failed to upload map");
-        }
-      });
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, data: getMap() }),
+      })
+        .then((res) => res.json())
+        .then((res) => {
+          xD(
+            res.id ? "Map uploaded" : "Upload failed: " + res.message,
+            res.id ? "" : "error",
+          );
+        })
+        .catch(() => xD("Upload failed: no connection", "error"));
     },
     mapDim: () => {
       var z = parseInt(prompt("Map Width?", Oz));
@@ -10950,26 +10719,13 @@ function wL() {
   };
 }
 function GL() {
-  try {
-    if (v) {
-      document.getElementById("server-block").style.display = "block";
-    }
-    document.getElementById("preferred-server-block").style.display = "none";
-    z = null;
-    if (window.location.hash.length > 0) {
-      var V = window.location.hash.replace(/^#/, "").split("-");
-      if (V.length >= 2) {
-        gameMode = parseInt(V.shift());
-        il();
-        z = V.join("-");
-        document.getElementById("server-block").style.display = "none";
-        document.getElementById("preferred-server-block").style.display =
-          "block";
-        document.getElementById("preferred-server").innerHTML = z;
-      }
-    }
-  } catch (z) {
-    console.error(z);
+  z = null;
+  const [mode, ...server] = window.location.hash.replace(/^#/, "").split("-");
+  if (server.length > 0) {
+    // A shared link: the server itself is always the same, only the mode counts.
+    gameMode = [0, 1, 2, 4].includes(parseInt(mode)) ? parseInt(mode) : 0;
+    il();
+    z = server.join("-");
   }
 }
 
@@ -11547,17 +11303,6 @@ function onLoad() {
       ) {
         wL();
       }
-      document
-        .getElementById("preferred-server-block")
-        .getElementsByClassName("close")[0]
-        .addEventListener("click", () => {
-          history.replaceState(
-            "",
-            document.title,
-            window.location.pathname + window.location.search,
-          );
-          GL();
-        });
       if (document.getElementById("redo-last-upgrade-yes-button")) {
         document
           .getElementById("redo-last-upgrade-yes-button")
@@ -11573,23 +11318,6 @@ function onLoad() {
           });
       }
     });
-
-  $(() => {
-    $("#server").selectmenu().data("ui-selectmenu")._renderItem = (z, V) => {
-      var l = $("<li>");
-      var D = $("<div>", {
-        text: V.label,
-      });
-      if (V.element.attr("data-ping")) {
-        $("<span>", {
-          class: "ping",
-          text: "(ping: " + V.element.attr("data-ping") + ")",
-        }).appendTo(D);
-      }
-      return l.append(D).appendTo(z);
-    };
-    $("#server-button").removeAttr("aria-owns");
-  });
 
   minimapCanvas = document.getElementById("minimap-canvas");
   minimapCanvasContext = document
@@ -11780,7 +11508,6 @@ window.defly = (() => {
             document.getElementById("gamemode-" + z).style.display = "none";
           }
         }
-        document.getElementById("server-block").style.display = "none";
         document.getElementById("play-button").style.display = "none";
         document.getElementById("play-spinner").style.display = "block";
         bl();
