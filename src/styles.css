@@ -237,6 +237,36 @@ body {
     width: 34px;
     vertical-align: middle;
 }
+#user-info {
+    pointer-events: none;
+    user-select: none;
+    position: absolute;
+    top: 64px;
+    left: 0;
+    width: 100%;
+    text-align: center;
+    z-index: 44;
+    font-size: 18px;
+    animation: exploit 0.5s ease-in-out;
+    background-color: #2196f3;
+    color: #fff;
+    padding: 0.8vh 0;
+}
+#user-info img {
+    vertical-align: middle;
+    height: 18px;
+    width: 18px;
+}
+@keyframes exploit {
+    from {
+        opacity: 0;
+        top: 0;
+    }
+    to {
+        opacity: 1;
+        top: 64px;
+    }
+}
 #chat-block {
     pointer-events: none;
     user-select: none;

@@ -355,8 +355,8 @@ impl World {
             }
         }
     }
-    /// Sender 0 is the game itself. Lines from -2 are alerts, which stay
-    /// invisible in our client: its page lacks the style for #user-info.
+    /// Sender 0 is the game itself, which stays in the chat. Lines from -2 are
+    /// alerts: a bar at the top for 5 seconds.
     pub fn chat_line(sender: i32, text: &str) -> Bytes {
         W::op(41).i32(sender).str(text).done()
     }

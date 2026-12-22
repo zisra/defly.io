@@ -495,8 +495,10 @@ async fn session(hub: Shared, mode: Mode, code: Option<String>, ws: WebSocket) {
     let (tx, mut rx) = mpsc::channel::<Bytes>(QUEUE);
     let writer = tokio::spawn(async move {
         let mut batch = Vec::with_capacity(64);
+        let mut goodbye = false;
         while rx.recv_many(&mut batch, 64).await > 0 {
             for b in batch.drain(..) {
+                goodbye = b.starts_with(&[41, 0xff, 0xff, 0xff, 0xfe]);
                 if sink.feed(Message::Binary(b)).await.is_err() {
                     return;
                 }
@@ -504,6 +506,11 @@ async fn session(hub: Shared, mode: Mode, code: Option<String>, ws: WebSocket) {
             if sink.flush().await.is_err() {
                 return;
             }
+        }
+        // The client covers its alerts with "connection lost" on closing, so a
+        // last alert (packet 41 from -2) gets time to be read.
+        if goodbye {
+            tokio::time::sleep(Duration::from_secs(3)).await;
         }
         let _ = sink.close().await;
     });
