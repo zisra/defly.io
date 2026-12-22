@@ -1,0 +1,6 @@
+# esbuild installs its binary with a build script; newer pnpm versions refuse
+# to install without this approval. Both spellings: pnpm 10, then pnpm 11+.
+onlyBuiltDependencies:
+  - esbuild
+allowBuilds:
+  esbuild: true
