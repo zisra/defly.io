@@ -75,6 +75,10 @@ impl R<'_> {
     pub fn f32(&mut self) -> Option<f64> {
         self.take().map(f32::from_be_bytes).filter(|v| v.is_finite()).map(f64::from)
     }
+    /// A cursor distance: 0 when the client has no cursor, which it sends as NaN.
+    pub fn distance(&mut self) -> Option<f64> {
+        self.take().map(f32::from_be_bytes).map(|v| if v.is_finite() { v.into() } else { 0.0 })
+    }
     pub fn str(&mut self) -> Option<String> {
         let n = self.u8()? as usize;
         let mut u = Vec::with_capacity(n);

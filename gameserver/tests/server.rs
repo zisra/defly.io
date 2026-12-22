@@ -132,6 +132,26 @@ async fn ffa_join_build_and_capture() {
     assert_eq!(level[1], 1, "area {area} is worth level 1");
 }
 
+/// Phones have no cursor, so the client sends NaN as its distance.
+#[tokio::test]
+async fn phone_without_cursor_can_play() {
+    let s = start(18107).await;
+    let mut a = Bot::join(s.1, "0", "phone").await;
+    a.get(2).await;
+    for dir in [0.0f32, 2.094, 4.189] {
+        a.send(vec![16]).await;
+        a.wait(12, |b| i32_at(b, 1) != 0).await;
+        a.input(2, dir, dir, f32::NAN).await;
+        a.get(3).await; // Every input is answered; the client measures its ping with it.
+        tokio::time::sleep(Duration::from_millis(1300)).await;
+        a.input(0, dir, dir, f32::NAN).await;
+        a.get(3).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    let z = a.get(51).await;
+    assert_eq!(z[1..5], [0, 0, 0, 1]);
+}
+
 #[tokio::test]
 async fn team_choice_and_order() {
     let s = start(18102).await;

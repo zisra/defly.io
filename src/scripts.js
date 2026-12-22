@@ -1277,6 +1277,7 @@ function Ol(z) {
           shooting: false,
           moving: false,
           aimDirection: 0,
+          aimDistance: 0,
           moveDirection: 0,
         };
         pendingInputs = [];
@@ -10257,6 +10258,7 @@ function wL() {
     shooting: false,
     moving: false,
     aimDirection: 0,
+    aimDistance: 0,
     moveDirection: 0,
   };
   (z = document.createElement("div")).setAttribute("id", "defuse-editor-help");

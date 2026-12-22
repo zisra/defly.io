@@ -582,7 +582,7 @@ impl World {
                 let flags = r.u8()?;
                 let (move_dir, aim) = (r.f32()?, r.f32()?);
                 let _ping = r.i16()?;
-                let d = r.f32()?.clamp(0.0, 200.0);
+                let d = r.distance()?.clamp(0.0, 200.0);
                 let shoot = flags & 1 != 0;
                 p.input = Input { shoot, moving: flags & 2 != 0, move_dir, aim, dist: d };
                 p.last_input = tick;
@@ -624,7 +624,7 @@ impl World {
                 }
             }
             7 => {
-                let (dir, d) = (r.f32()?, r.f32()?);
+                let (dir, d) = (r.f32()?, r.distance()?);
                 if self.can_act(id) {
                     self.use_superpower(id, dir, d);
                 }
