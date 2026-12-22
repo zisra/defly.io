@@ -110,7 +110,7 @@ async fn ffa_join_build_and_capture() {
         assert_eq!(f32_at(&init, 17 + i * 4), *v, "init field {i}");
     }
     assert_eq!((f32_at(&init, 9), f32_at(&init, 13), i32_at(&init, 5)), (800.0, 800.0, 0));
-    assert_eq!(&init[83..97], &[8, 8, 8, 8, 8, 6, 8, 6, 0, 1, 2, 3, 4, 5]);
+    assert_eq!(&init[83..97], &[8, 8, 8, 8, 8, 8, 8, 6, 0, 1, 2, 3, 4, 5]);
     // Fly a triangle and drop a tower at every corner, then close it.
     for dir in [0.0f32, 2.094, 4.189] {
         a.send(vec![16]).await;
@@ -245,7 +245,7 @@ async fn admin_needs_the_password_and_tournaments_run() {
         assert!(out.starts_with("HTTP/1.1 401"), "{r}: {out}");
     }
     let auth = "Authorization: Basic YWRtaW46dGVzdC1vbmx5";
-    let body = r#"{"name":"Cup a=b","starts_at":0,"minutes":1,"start_level":16}"#;
+    let body = r#"{"name":"Cup a=b","starts_at":0,"minutes":1,"settings":{"RESPAWN_XP":2806}}"#;
     let out = http(p, &format!("POST /api/tournaments HTTP/1.1\r\nHost: x\r\n{auth}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())).await;
     assert!(out.starts_with("HTTP/1.1 201"), "{out}");
     let code = out.split("\"code\":\"").nth(1).unwrap()[..8].to_string();
@@ -285,11 +285,14 @@ async fn admin_session_moderation_and_bots() {
     let mut a = Bot::join(p, "0", "anna").await;
     let id = i32_at(&a.get(2).await, 1);
     assert!(call(p, "POST", "/api/admin/announce", &cookie, r#"{"text":"hello all"}"#).await.starts_with("HTTP/1.1 200"));
-    let line = a.wait(41, |l| i32_at(l, 1) == -2).await;
+    let line = a.wait(41, |l| i32_at(l, 1) == 0).await;
     assert_eq!(line[5], 9);
 
     // Bots fill the room, and people can tell who is one.
-    call(p, "POST", "/api/admin/bots", &cookie, r#"{"count":3}"#).await;
+    let set = call(p, "PUT", "/api/admin/settings/0", &cookie, r#"{"changes":{"BOTS":3,"PLAYER_COUNT":7}}"#).await;
+    assert!(set.starts_with("HTTP/1.1 200"), "{set}");
+    let bad = call(p, "PUT", "/api/admin/settings/0", &cookie, r#"{"changes":{"BOTS":300}}"#).await;
+    assert!(bad.starts_with("HTTP/1.1 400") && bad.contains("from 0 to 30"), "{bad}");
     a.wait(29, |m| i32_at(m, 1) != id).await;
     a.wait(29, |m| i32_at(m, 1) != id).await;
     let rooms = call(p, "GET", "/api/admin/rooms", &cookie, "").await;

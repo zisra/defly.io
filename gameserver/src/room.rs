@@ -6,6 +6,7 @@ use crate::geom::*;
 use crate::maps::Map;
 use crate::modes::{Duel, Round};
 use crate::proto::*;
+use crate::settings::Settings;
 use crate::territory::*;
 use bytes::Bytes;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -43,45 +44,22 @@ impl Mode {
     }
 }
 
-/// Client features that events can switch on.
-#[derive(Clone, Debug, Default)]
-pub struct Extras {
-    /// Hides everybody else on the minimap.
-    pub hide_positions: bool,
-    /// Hides the names of players who stand still.
-    pub hide_names: bool,
-    /// Everybody flies one of these skins.
-    pub skins: Vec<u8>,
-    pub team_names: Vec<String>,
-    /// Numbers in the client's color list, from 1.
-    pub team_colors: Vec<u8>,
-}
-
 #[derive(Clone, Debug)]
 pub struct Config {
     pub mode: Mode,
     pub maps: Vec<Map>,
-    pub capacity: usize,
-    pub teams: usize,
-    pub team_size: usize,
-    pub start_level: u8,
+    pub s: Settings,
     /// Ends the game after this many ticks (tournaments).
     pub duration: Option<i32>,
-    /// Rank by time spent holding the centre instead of kills minus deaths.
-    pub koth: bool,
     pub organizer_code: Option<String>,
-    pub extras: Extras,
 }
 
 impl Config {
     pub fn new(mode: Mode, maps: Vec<Map>) -> Self {
-        let (capacity, teams, team_size, start_level) = match mode {
-            Mode::Ffa => (50, 0, 0, 0),
-            Mode::Team => (48, 8, 6, TEAM_START_LEVEL),
-            Mode::Defuse => (16, 2, 8, 0),
-            Mode::Duel => (100, 0, 0, MAX_LEVEL),
-        };
-        Config { mode, maps, capacity, teams, team_size, start_level, duration: None, koth: false, organizer_code: None, extras: Extras::default() }
+        Config { mode, maps, s: Settings::defaults(mode), duration: None, organizer_code: None }
+    }
+    pub fn capacity(&self) -> usize {
+        if self.mode.teams() { self.s.team_count * self.s.players_per_team } else { self.s.player_count }
     }
 }
 
@@ -235,6 +213,8 @@ pub const PLAYER_VIEW: f64 = 68.0;
 
 pub struct World {
     pub cfg: Config,
+    /// Changed settings, used from the next game on.
+    pub next: Option<Config>,
     pub map: Map,
     pub map_index: usize,
     pub t: Territory,
@@ -272,6 +252,7 @@ impl World {
             t: Territory::new(map.bounds),
             map,
             cfg,
+            next: None,
             map_index: 0,
             players: FxHashMap::default(),
             bullets: Vec::new(),
@@ -310,6 +291,7 @@ impl World {
             self.t.skip_ids(used);
             self.t.load(&self.map, (0.0, 0.0));
         }
+        (self.t.max_line, self.t.min_gap) = (self.cfg.s.max_wall_length, self.cfg.s.min_tower_distance);
         self.bullets.clear();
         self.throws.clear();
         self.fresh.clear();
@@ -373,8 +355,15 @@ impl World {
             }
         }
     }
+    /// Sender 0 is the game itself. Lines from -2 are alerts, which stay
+    /// invisible in our client: its page lacks the style for #user-info.
     pub fn chat_line(sender: i32, text: &str) -> Bytes {
         W::op(41).i32(sender).str(text).done()
+    }
+
+    /// A line written by an admin. The client puts it into the page as HTML.
+    pub fn admin_line(text: &str) -> Bytes {
+        Self::chat_line(0, &text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;"))
     }
 
     // ---- joining and leaving ----
@@ -424,15 +413,16 @@ impl World {
     /// before it has seen the first team list.
     fn send_extras(&mut self, id: i32) {
         let join = |v: &[u8], by: &str| v.iter().map(u8::to_string).collect::<Vec<_>>().join(by);
-        let x = self.cfg.extras.clone();
-        if !x.skins.is_empty() {
-            self.send(id, W::op(64).str(&join(&x.skins, " ")).done());
+        let x = self.cfg.s.clone();
+        if !x.random_skins.is_empty() {
+            let ids: Vec<String> = x.random_skins.iter().map(i32::to_string).collect();
+            self.send(id, W::op(64).str(&ids.join(" ")).done());
         }
         if self.cfg.mode == Mode::Team && !x.team_colors.is_empty() {
             self.send(id, W::op(57).str(&join(&x.team_colors, "-")).done());
         }
         if self.cfg.mode == Mode::Team && !x.team_names.is_empty() {
-            self.send(id, W::op(59).str(&x.team_names.join(";")).done());
+            self.send(id, W::op(59).str(&x.names().join(";")).done());
         }
     }
 
@@ -446,9 +436,9 @@ impl World {
 
     /// Gives a player the level that `xp` buys, with every point unspent.
     pub fn reset_progress(&mut self, id: i32, xp: i32) {
-        let start = self.cfg.start_level;
+        let start = self.cfg.s.respawn_xp;
         let Some(p) = self.players.get_mut(&id) else { return };
-        p.xp = xp.max(XP_THRESHOLDS[start as usize]);
+        p.xp = xp.max(start);
         p.level = level_for_xp(p.xp).0;
         p.points = p.level;
         p.skills = [0; 7];
@@ -506,10 +496,11 @@ impl World {
             n.forget();
             n.center = at;
         }
+        let first = self.players[&id].net.as_ref().is_some_and(|n| !n.in_world);
         self.send_init(id);
         self.send_minimap(id, true);
         self.sync_level(id, false);
-        if self.cfg.mode != Mode::Defuse && self.players[&id].level >= SUPERPOWER_LEVEL {
+        if self.superpower_ready(self.players[&id].level) {
             self.send(id, Bytes::from_static(&[23]));
         }
         self.send_metas(id);
@@ -517,16 +508,26 @@ impl World {
         self.send(id, W::op(12).i32(0).done());
         self.send_leaderboard(Some(id));
         self.send_respawn_level(id);
+        if first {
+            self.welcome(id);
+        }
+    }
+
+    pub fn welcome(&mut self, id: i32) {
+        if !self.cfg.s.welcome_message.is_empty() {
+            let b = Self::admin_line(&self.cfg.s.welcome_message);
+            self.send(id, b);
+        }
     }
 
     pub fn send_init(&mut self, id: i32) {
-        if let Some(k) = self.map.koth {
+        if let Some(k) = self.hill() {
             self.send(id, W::op(56).f32(k.x0).f32(k.y0).f32(k.x1).f32(k.y1).done());
         }
-        let walls = self.has_walls();
-        let x = &self.cfg.extras;
+        let s = self.cfg.s.clone();
         // Bit 1 keeps minimap updates off the walls.
-        let flags = x.hide_positions as u8 | (walls as u8) << 1 | (x.hide_names as u8) << 2;
+        let walls = self.has_walls() && s.send_walls_minimap;
+        let flags = s.disable_teammates_positions as u8 | (walls as u8) << 1 | (s.creeper_skins as u8) << 2;
         let p = self.players.get_mut(&id).unwrap();
         if let Some(n) = p.net.as_mut() {
             n.in_world = true;
@@ -538,23 +539,29 @@ impl World {
         let mut w = W::op(2)
             .i32(id).i32(self.tick - base).f32(bw).f32(bh)
             .f32(PLAYER_SIZE).f32(DOT_RADIUS).f32(BULLET_RADIUS).f32(PLAYER_RADIUS).f32(WALL_WIDTH)
-            .f32(MAX_SPEED).f32(ACCELERATION).f32(FRICTION).f32(MIN_DOT_DISTANCE).f32(LINE_LENGTH)
+            .f32(s.player_speed).f32(s.player_acceleration).f32(s.player_friction).f32(s.min_tower_distance).f32(s.max_wall_length)
             .f32(VIEW_WIDTH).f32(VIEW_HEIGHT).f32(p.p.0).f32(p.p.1)
             .i32(if p.ghost || self.cfg.mode.teams() { p.team } else { 0 })
             .i32(b.shape as i32)
             .u8(1).u8(flags)
-            .raw(&self.caps())
-            .u8(SUPERPOWERS.len() as u8).raw(&SUPERPOWERS)
-            .u8(SUPERPOWER_TIMES.len() as u8);
-        for (d, c) in SUPERPOWER_TIMES {
-            w = w.f32(d as f64).f32(c as f64);
+            .raw(&s.max_skill_upgrade)
+            .u8(s.superpower_list.len() as u8).raw(&s.superpower_list)
+            .u8(s.superpower_duration.len() as u8);
+        for (d, c) in s.superpower_duration.iter().zip(s.superpower_cooldown) {
+            w = w.f32(*d).f32(c);
         }
         self.send(id, w.done());
     }
 
-    /// Duels have no tower shields or extra tower health (live).
-    pub fn caps(&self) -> [u8; 7] {
-        if self.cfg.mode == Mode::Duel { [8, 8, 8, 8, 8, 0, 0] } else { SKILL_CAPS }
+    /// The area to hold: the one drawn in the map editor, or the centre.
+    fn hill(&self) -> Option<Rect> {
+        self.cfg.s.koth_mode.then(|| self.map.koth.unwrap_or(Rect::around(self.map.bounds.center(), 2.0, 2.0)))
+    }
+
+    /// A player of this level may pick a superpower.
+    fn superpower_ready(&self, level: u8) -> bool {
+        let s = &self.cfg.s;
+        self.cfg.mode != Mode::Defuse && level >= s.superpower_level && !s.superpower_list.is_empty()
     }
 
     pub fn leave(&mut self, id: i32) {
@@ -565,6 +572,9 @@ impl World {
         let ffa = self.cfg.mode == Mode::Ffa && p.joined && !p.ghost;
         if ffa || self.cfg.mode.teams() && p.alive {
             self.broadcast(W::op(10).i32(id).u8(CAUSE_LEFT).i32(0).f32(0.0).done());
+        }
+        if self.cfg.mode.teams() && p.joined && !p.ghost && !self.cfg.s.disable_join_log {
+            self.send_team(p.team, W::op(39).str(&format!("{} left your team", p.name)).done());
         }
         self.unfollow(id); // After packet 10, which leaves the camera where they were.
         if ffa {
@@ -596,8 +606,10 @@ impl World {
         let b = self.map.bounds;
         let (mut dots, mut lines) = (Vec::new(), Vec::new());
         for attempt in 0..400 {
-            // Relax the distance to other players when the map is crowded.
-            let far = if attempt < 200 { 30.0 } else { 5.0 };
+            // Relax the distances when the map is crowded.
+            let ease = if attempt < 200 { 1.0 } else if attempt < 300 { 0.5 } else { 0.15 };
+            let far = self.cfg.s.min_spawn_distance_to_player * ease;
+            let wall = (self.cfg.s.min_spawn_distance_to_line * ease).max(WALL_WIDTH + PLAYER_RADIUS);
             let at_home = !home.is_empty() && attempt < 300;
             let p = if at_home {
                 let (z, r) = home[(self.rand() * home.len() as f64) as usize];
@@ -614,11 +626,11 @@ impl World {
             }
             let near = Rect::around(p, 4.0, 4.0);
             self.t.dots_in(&near, &mut dots);
-            self.t.lines_in(&near, &mut lines);
+            self.t.lines_in(&Rect::around(p, wall.max(4.0), wall.max(4.0)), &mut lines);
             let blocked = !dots.is_empty() && !at_home
                 || lines.iter().any(|l| {
                     let l = &self.t.lines[l];
-                    l.owner != owner && dist_to_segment(p, l.pa, l.pb) < 4.0
+                    l.owner != owner && dist_to_segment(p, l.pa, l.pb) < if l.owner == MAP_OWNER { 4.0 } else { wall }
                 })
                 || self.t.zone_at(p, |z| z.owner != owner).is_some()
                 || self.players.values().any(|o| o.alive && self.owner_of(o) != owner && dist(o.p, p) < far);
@@ -650,6 +662,7 @@ impl World {
         if p.name.is_empty() {
             return None;
         }
+        p.last_input = tick;
         match op {
             2 => {
                 let flags = r.u8()?;
@@ -658,7 +671,6 @@ impl World {
                 let d = r.distance()?.clamp(0.0, 200.0);
                 let shoot = flags & 1 != 0;
                 p.input = Input { shoot, moving: flags & 2 != 0, move_dir, aim, dist: d };
-                p.last_input = tick;
                 if p.ghost && p.input.moving {
                     p.spectate = 0; // The client lets go of the camera by itself.
                 }
@@ -687,7 +699,7 @@ impl World {
             }
             5 => {
                 let i = r.u8()? as usize;
-                let caps = self.caps();
+                let caps = self.cfg.s.max_skill_upgrade;
                 let p = self.players.get_mut(&id)?;
                 if self.cfg.mode != Mode::Defuse && i < 7 && p.alive && p.points > 0 && (p.skills[i] as u8) < caps[i] {
                     p.skills[i] += 1;
@@ -697,7 +709,10 @@ impl World {
             }
             6 => {
                 let s = r.u8()?;
-                if self.cfg.mode != Mode::Defuse && p.alive && p.sp < 0 && p.level >= SUPERPOWER_LEVEL && SUPERPOWERS.contains(&s) {
+                let level = p.level;
+                let allowed = self.superpower_ready(level) && self.cfg.s.superpower_list.contains(&s);
+                let p = self.players.get_mut(&id)?;
+                if allowed && p.alive && p.sp < 0 {
                     p.sp = s as i8;
                     p.sp_charge = 100.0;
                     self.send_charge(id);
@@ -714,12 +729,12 @@ impl World {
                 self.choose_team(id, t);
             }
             9 if self.cfg.mode.teams() && !p.joined => {
-                p.last_input = tick;
                 self.send_teams(id);
             }
             10 => {
                 let text = clean(&r.str()?, 100);
-                if !text.is_empty() && tick - p.last_chat >= TICK_RATE && (p.joined || p.ghost) {
+                let muted = self.cfg.s.disable_chat && !p.ghost;
+                if !muted && !text.is_empty() && tick - p.last_chat >= TICK_RATE && (p.joined || p.ghost) {
                     p.last_chat = tick;
                     let (team, ghost) = (p.team, p.ghost);
                     let b = Self::chat_line(id, &text);
@@ -869,12 +884,17 @@ impl World {
         let p = &self.players[&id];
         let at = self.cursor(p);
         let owner = self.owner_of(p);
-        let (hp, shield) = (dot_health(p.skills[HEALTH] as i32), dot_shield(p.skills[SHIELD] as i32));
+        let (hp, shield) = (dot_health(p.skills[HEALTH] as i32), self.cfg.s.shield(p.skills[SHIELD] as i32));
         let anchor = if self.t.dots.contains_key(&p.anchor) { p.anchor } else { 0 };
         self.send_aim(id, None, Some(at));
 
         if let Some(dot) = self.own_dot_near(owner, at, DOT_SELECT_RADIUS) {
-            self.t.repair(dot, hp, shield);
+            let rested = self.t.dots[&dot].repaired.is_none_or(|t| tick - t >= self.cfg.s.repair_cooldown);
+            if rested && self.cfg.s.upgrade_on_repair {
+                self.t.upgrade(dot, hp, shield, tick);
+            } else if rested {
+                self.t.repair(dot, tick);
+            }
             if anchor == 0 || anchor == dot || self.t.linked(anchor, dot) {
                 return self.set_anchor(id, dot);
             }
@@ -962,7 +982,9 @@ impl World {
                 if self.t.zone_at(to, |z| z.owner == MAP_OWNER).is_some() {
                     return self.send_charge(id);
                 }
-                self.players.get_mut(&id).unwrap().teleport = Some((to, tick + TELEPORT_DELAY));
+                // The client's animation jumps after half the duration.
+                let delay = (self.cfg.s.superpower_duration[SP_TELEPORT as usize] * 30.0) as i32;
+                self.players.get_mut(&id).unwrap().teleport = Some((to, tick + delay));
                 self.broadcast(W::op(27).i32(id).f32(to.0).f32(to.1).done());
             }
             SP_FLASH => {
@@ -983,7 +1005,7 @@ impl World {
         }
         let p = self.players.get_mut(&id).unwrap();
         p.sp_active = true;
-        p.sp_left = (SUPERPOWER_TIMES[p.sp as usize].0 * 60.0) as i32;
+        p.sp_left = (self.cfg.s.superpower_duration[p.sp as usize] * 60.0) as i32;
         self.send_charge(id);
     }
 
@@ -1000,10 +1022,10 @@ impl World {
         if p.sp < 0 {
             return;
         }
-        let (duration, cooldown) = SUPERPOWER_TIMES[p.sp as usize];
+        let (duration, cooldown) = (self.cfg.s.superpower_duration[p.sp as usize], self.cfg.s.superpower_cooldown[p.sp as usize]);
         if p.sp_active {
             p.sp_left -= 1;
-            p.sp_charge = (p.sp_left as f64 / (duration as f64 * 60.0) * 100.0).max(0.0);
+            p.sp_charge = (p.sp_left as f64 / (duration * 60.0) * 100.0).max(0.0);
             if p.sp_left <= 0 {
                 p.sp_active = false;
                 p.sp_charge = 0.0;
@@ -1011,7 +1033,7 @@ impl World {
                 return self.send_charge(id);
             }
         } else if p.sp_charge < 100.0 {
-            p.sp_charge = (p.sp_charge + 100.0 / (cooldown as f64 * 60.0)).min(100.0);
+            p.sp_charge = (p.sp_charge + 100.0 / (cooldown * 60.0)).min(100.0);
             if p.sp_charge >= 100.0 {
                 return self.send_charge(id);
             }
@@ -1026,18 +1048,19 @@ impl World {
     // ---- movement ----
 
     #[allow(clippy::too_many_arguments)]
-    fn drive(p: &mut P, v: &mut P, moving: bool, dir: f64, f: f64, solid: bool, t: &Territory, near: &mut Vec<i32>) {
+    fn drive(s: &Settings, p: &mut P, v: &mut P, moving: bool, dir: f64, f: f64, solid: bool, t: &Territory, near: &mut Vec<i32>) {
+        let (top, acceleration, friction) = (s.player_speed, s.player_acceleration, s.player_friction);
         let last = *p;
         if moving {
-            v.0 += dir.cos() * ACCELERATION * f * DT;
-            v.1 += dir.sin() * ACCELERATION * f * DT;
+            v.0 += dir.cos() * acceleration * f * DT;
+            v.1 += dir.sin() * acceleration * f * DT;
         } else {
             let s = v.0.hypot(v.1);
-            let k = if s > 1e-9 { (s - FRICTION * f * DT).max(0.0) / s } else { 0.0 };
+            let k = if s > 1e-9 { (s - friction * f * DT).max(0.0) / s } else { 0.0 };
             *v = (v.0 * k, v.1 * k);
         }
         let s = v.0.hypot(v.1);
-        let max = MAX_SPEED * f;
+        let max = top * f;
         if s > max {
             *v = (v.0 / s * max, v.1 / s * max);
         }
@@ -1076,7 +1099,7 @@ impl World {
                 match at.get(&p.spectate) {
                     // Stays with the followed player, to take over from there.
                     Some(at) => (p.p, p.v) = (*at, (0.0, 0.0)),
-                    None => Self::drive(&mut p.p, &mut p.v, i.moving, i.move_dir, 1.0, false, &self.t, &mut near),
+                    None => Self::drive(&self.cfg.s, &mut p.p, &mut p.v, i.moving, i.move_dir, 1.0, false, &self.t, &mut near),
                 }
                 continue;
             }
@@ -1086,11 +1109,11 @@ impl World {
             let boost = if p.sp_active && p.sp == SP_SPEED { 1.5 } else { 1.0 };
             let f = speed_factor(p.skills[SPEED] as i32).max(0.1) * boost;
             let i = p.input;
-            Self::drive(&mut p.p, &mut p.v, i.moving, i.move_dir, f, true, &self.t, &mut near);
+            Self::drive(&self.cfg.s, &mut p.p, &mut p.v, i.moving, i.move_dir, f, true, &self.t, &mut near);
             if let Some(c) = p.clone.as_mut() {
                 // The clone flies along while its owner shoots and away otherwise.
                 let dir = if i.shoot { i.move_dir } else { i.move_dir + std::f64::consts::PI };
-                Self::drive(&mut c.p, &mut c.v, i.moving, dir, f, true, &self.t, &mut near);
+                Self::drive(&self.cfg.s, &mut c.p, &mut c.v, i.moving, dir, f, true, &self.t, &mut near);
             }
         }
     }
@@ -1100,12 +1123,12 @@ impl World {
     fn shoot(&mut self, id: i32) {
         let tick = self.tick;
         let p = &self.players[&id];
-        if !p.input.shoot || tick - p.last_shot < reload_ticks(p.skills[RELOAD] as i32) {
+        if !p.input.shoot || tick - p.last_shot < reload_ticks(self.cfg.s.reload_time, p.skills[RELOAD] as i32) {
             return;
         }
         let owner = self.owner_of(p);
-        let speed = bullet_speed(p.skills[BULLET_SPD] as i32);
-        let life = bullet_lifetime(p.skills[RANGE] as i32);
+        let speed = bullet_speed(self.cfg.s.bullet_speed, p.skills[BULLET_SPD] as i32);
+        let life = bullet_lifetime(self.cfg.s.bullet_lifetime, p.skills[RANGE] as i32);
         let mut from = vec![p.p];
         from.extend(p.clone.as_ref().map(|c| c.p));
         let side: &[f64] =
@@ -1193,7 +1216,7 @@ impl World {
             }
 
             let r = DOT_RADIUS + BULLET_RADIUS;
-            self.t.dots_in(&Rect::around(b.p, r + 0.5, r + 0.5), &mut near);
+            self.t.dots_in(&Rect::of(&[b.last, b.p]).grow(r), &mut near);
             for &i in &near {
                 let d = &self.t.dots[&i];
                 if d.owner == b.owner || dist_to_segment(d.p, b.last, b.p) >= r {
@@ -1212,7 +1235,7 @@ impl World {
                 }
                 return false;
             }
-            self.t.lines_in(&Rect::around(b.p, 0.5, 0.5), &mut near);
+            self.t.lines_in(&Rect::of(&[b.last, b.p]).grow(0.5), &mut near);
             for i in &near {
                 let l = &self.t.lines[i];
                 if l.owner != b.owner && bounce_wall(b, l.pa, l.pb) {
@@ -1286,6 +1309,7 @@ impl World {
         if self.cfg.mode == Mode::Defuse {
             return;
         }
+        let xp = (xp as f64 * self.cfg.s.xp_multiplier) as i32;
         let p = self.players.get_mut(&id).unwrap();
         if !p.alive || xp <= 0 {
             return;
@@ -1294,7 +1318,8 @@ impl World {
         let old = p.level;
         p.level = level_for_xp(p.xp).0.max(old);
         p.points += p.level - old;
-        let unlocked = old < SUPERPOWER_LEVEL && p.level >= SUPERPOWER_LEVEL;
+        let level = p.level;
+        let unlocked = old < self.cfg.s.superpower_level && self.superpower_ready(level);
         self.sync_level(id, true);
         if unlocked {
             self.send(id, Bytes::from_static(&[23]));
@@ -1312,7 +1337,7 @@ impl World {
     }
 
     fn send_respawn_level(&mut self, id: i32) {
-        let level = level_for_xp(self.players[&id].xp / 2).0.max(self.cfg.start_level);
+        let level = level_for_xp(self.cfg.s.kept(self.players[&id].xp)).0.max(self.cfg.s.start_level());
         self.send(id, W::op(47).i32(level as i32).done());
     }
 
@@ -1330,7 +1355,7 @@ impl World {
         p.teleport = None;
         p.anchor = 0;
         let (at, team) = (p.p, p.team);
-        let blast = p.level as f64 * BLAST_PER_LEVEL;
+        let blast = p.level as f64 / MAX_LEVEL as f64 * self.cfg.s.max_death_blast_radius;
         if p.clone.is_some() {
             self.kill_clone(id, cause, 0);
         }
@@ -1363,10 +1388,10 @@ impl World {
         }
         let p = self.players.get_mut(&id).unwrap();
         let coins = p.max_score / if self.cfg.mode == Mode::Team { 200 } else { 100 };
-        p.xp /= 2;
+        p.xp = self.cfg.s.kept(p.xp);
         let stats = W::op(34).u8(0).f32(p.max_area).f32(p.max_score as f64).f32(coins as f64).f32(0.0).done();
         self.send(id, stats);
-        let level = level_for_xp(self.players[&id].xp).0.max(self.cfg.start_level);
+        let level = level_for_xp(self.players[&id].xp).0.max(self.cfg.s.start_level());
         self.send(id, W::op(47).i32(level as i32).done());
         if self.dominant != 0 && self.dominant != self.owner_id(id) {
             self.send(id, Bytes::from_static(&[55]));
@@ -1408,7 +1433,7 @@ impl World {
             let credit = if self.cfg.mode.teams() {
                 // The nearest player of that team gets the kill.
                 self.players.values()
-                    .filter(|p| p.alive && p.team == wall && dist(p.p, at) <= LINE_LENGTH)
+                    .filter(|p| p.alive && p.team == wall && dist(p.p, at) <= self.cfg.s.max_wall_length)
                     .min_by(|a, b| dist(a.p, at).total_cmp(&dist(b.p, at)))
                     .map_or(0, |p| p.id)
             } else {
@@ -1548,6 +1573,9 @@ impl World {
         self.collisions();
         self.explosions();
         self.flush_events(0);
+        if self.tick % (10 * TICK_RATE) == 0 && self.cfg.s.tournament_mode && self.cfg.mode == Mode::Team {
+            self.log_teams();
+        }
         if self.tick % LEADERBOARD_INTERVAL == 0 {
             self.check_victory();
             ids.retain(|id| self.players.contains_key(id)); // A new game sends people off.
@@ -1574,6 +1602,14 @@ impl World {
         self.drop_idle(&ids);
     }
 
+    fn log_teams(&self) {
+        let (areas, total) = (self.areas(), self.map.bounds.area());
+        let shares: Vec<String> = self.cfg.s.names().iter().enumerate().map(|(t, name)| {
+            format!("{name} {:.1}%", areas.get(&(t as i32 + 2)).copied().unwrap_or(0.0) / total * 100.0)
+        }).collect();
+        println!("tournament at {} s: {}", (self.tick - self.started) / TICK_RATE, shares.join(", "));
+    }
+
     fn follow_aim(&mut self, id: i32) {
         let p = &self.players[&id];
         if !p.alive || (p.aim_sent.1 == p.input.shoot && self.tick - p.aim_sent.0 < 10) {
@@ -1584,11 +1620,34 @@ impl World {
         self.send_aim(id, None, None);
     }
 
+    /// Minutes without input until this player is removed.
+    fn patience(&self, p: &Player) -> Option<f64> {
+        let s = &self.cfg.s;
+        let waiting = matches!(self.cfg.mode, Mode::Defuse | Mode::Duel); // For a round, or in the lobby.
+        if p.ghost || !p.joined || !p.alive && waiting {
+            return None;
+        }
+        Some(match self.cfg.mode {
+            Mode::Team if self.dominant != 0 => s.afk_timeout_team_winning.min(s.afk_timeout),
+            Mode::Team if !p.alive && self.members(p.team).len() >= s.players_per_team => {
+                s.afk_timeout_team_full.min(s.afk_timeout)
+            }
+            _ => s.afk_timeout,
+        })
+    }
+
     fn drop_idle(&mut self, ids: &[i32]) {
+        let idle: Vec<i32> = if self.tick % TICK_RATE == 0 {
+            self.players.values().filter(|p| {
+                p.net.is_some() && self.patience(p).is_some_and(|m| (self.tick - p.last_input) as f64 > m * 60.0 * TICK_RATE as f64)
+            }).map(|p| p.id).collect()
+        } else {
+            Vec::new()
+        };
         for &id in ids {
             let Some(p) = self.players.get_mut(&id) else { continue };
             let Some(n) = p.net.as_mut() else { continue };
-            if p.alive && self.tick - p.last_input > AFK_TICKS {
+            if idle.contains(&id) {
                 n.send(Bytes::from_static(&[98]));
                 n.closed = true;
             }
@@ -1620,6 +1679,7 @@ impl World {
                         self.broadcast(b);
                     }
                 }
+                Event::DotRepaired(i) => self.broadcast(W::op(30).i32(i).done()),
                 Event::ZoneAdded { id, animated } => {
                     if let Some(z) = self.t.zones.get(&id) {
                         if animated {
@@ -1815,6 +1875,7 @@ impl World {
             }
         }
         let (teams, dominant, tick) = (self.cfg.mode.teams(), self.dominant, self.tick);
+        let mates = teams && !self.cfg.s.disable_teammates_positions;
         for p in self.players.values_mut() {
             if !(p.joined || p.ghost) {
                 continue;
@@ -1822,7 +1883,7 @@ impl World {
             let Some(n) = p.net.as_mut() else { continue };
             let see_all = p.ghost || (dominant == p.id && !teams);
             let seen = all.iter().filter(|s| {
-                see_all || s.owner == p.id || s.id == p.spectate || teams && s.team == p.team || dist(s.p, n.center) < PLAYER_VIEW
+                see_all || s.owner == p.id || s.id == p.spectate || mates && s.team == p.team || dist(s.p, n.center) < PLAYER_VIEW
             });
             let mut w = W::op(4).i32(tick - n.base).i16(0);
             let mut count = 0i16;
@@ -1873,7 +1934,7 @@ impl World {
         let total = self.map.bounds.area();
         let percents = (self.cfg.mode == Mode::Team).then(|| {
             let mut w = W::op(38);
-            for t in 0..self.cfg.teams {
+            for t in 0..self.cfg.s.team_count {
                 w = w.f32(areas.get(&(t as i32 + 2)).copied().unwrap_or(0.0) / total * 100.0);
             }
             w.done()
@@ -1903,7 +1964,7 @@ impl World {
         }
         let limit = self.map.bounds.area() * WIN_PERCENT / 100.0;
         let areas = self.areas();
-        if let Some(k) = self.map.koth.filter(|_| self.cfg.koth) {
+        if let Some(k) = self.hill() {
             let c = ((k.x0 + k.x1) / 2.0, (k.y0 + k.y1) / 2.0);
             if let Some(z) = self.t.zone_at(c, |z| z.owner != MAP_OWNER) {
                 *self.hold.entry(z.owner).or_insert(0) += LEADERBOARD_INTERVAL / TICK_RATE;
@@ -1921,15 +1982,16 @@ impl World {
             if self.cfg.mode == Mode::Ffa {
                 self.broadcast(W::op(54).i32(top).done());
             } else if top != 0 {
-                self.broadcast(Self::chat_line(-2, "A team reached 80%! Its enemies can no longer respawn."));
+                self.broadcast(Self::chat_line(0, "A team reached 80%! Its enemies can no longer respawn."));
             }
         }
         let rivals = self.players.values().filter(|p| p.alive && self.owner_of(p) != top).count();
         let others = self.players.values().filter(|p| p.joined && !p.ghost && self.owner_of(p) != top).count();
         let time_up = self.cfg.duration.is_some_and(|d| self.tick - self.started >= d);
         if top != 0 && rivals == 0 && others > 0 || time_up {
-            self.finished = Some(self.tick + RESTART_TICKS);
-            self.broadcast(W::op(40).i32(RESTART_TICKS).done());
+            let wait = self.cfg.s.restart_delay * TICK_RATE;
+            self.finished = Some(self.tick + wait);
+            self.broadcast(W::op(40).i32(wait).done());
             if self.cfg.duration.is_none() {
                 self.open_vote();
             }
@@ -1948,7 +2010,22 @@ impl World {
             self.send(id, Bytes::from_static(&[98]));
             self.leave(id);
         }
+        if !self.ballot.is_empty() {
+            self.next_map();
+        }
+        self.adopt();
         self.new_game();
+    }
+
+    /// Takes over settings and maps that were changed during the game.
+    pub fn adopt(&mut self) {
+        let Some(cfg) = self.next.take() else { return };
+        self.cfg = cfg;
+        let name = self.map.name.clone();
+        self.map_index = self.cfg.maps.iter().position(|m| m.name == name).unwrap_or(0);
+        if let Some(m) = self.cfg.maps.get(self.map_index) {
+            self.map = m.clone();
+        }
     }
 
     /// Lets everybody vote for the next map, when there is a choice.
@@ -2034,7 +2111,7 @@ impl World {
         let (owner, everyone) = (self.owner_of(p), p.ghost);
         let (gw, gh) = self.minimap_size(everyone);
         let mut zones: Vec<&Zone> =
-            self.t.zones.values().filter(|z| everyone || z.owner == owner || z.owner == MAP_OWNER).collect();
+            self.t.zones.values().filter(|z| if z.owner == MAP_OWNER { self.cfg.s.send_walls_minimap } else { everyone || z.owner == owner }).collect();
         // Walls on top, then smaller areas over larger ones.
         zones.sort_unstable_by(|a, b| {
             (a.owner == MAP_OWNER).cmp(&(b.owner == MAP_OWNER)).then(b.area.total_cmp(&a.area)).then(a.id.cmp(&b.id))

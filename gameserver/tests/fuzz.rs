@@ -130,7 +130,7 @@ impl View {
 fn storm(mode: Mode, map: Map, seed: u64) -> (usize, usize) {
     let mut cfg = Config::new(mode, vec![map]);
     if mode == Mode::Ffa {
-        cfg.start_level = 24; // Superpowers and upgrades from the start.
+        cfg.s.respawn_xp = 5444; // Level 24: superpowers and upgrades from the start.
     }
     let mut w = World::new(cfg);
     let mut r = Rng(seed);

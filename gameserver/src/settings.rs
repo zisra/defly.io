@@ -1,0 +1,428 @@
+//! Everything an admin can change per mode or per tournament. Keys and defaults
+//! are those of the original servers, plus some more. Values that the client has
+//! built in, like the 80% needed to win, are not here. Only changed values are stored, as a JSON
+//! object, so that better defaults reach everybody who did not touch them.
+
+use crate::consts::*;
+use crate::proto::clean;
+use crate::room::Mode;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+
+pub type Values = serde_json::Map<String, Value>;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub struct Settings {
+    pub player_count: usize,
+    pub bots: usize,
+    pub map_size: f64,
+    pub map_shape: u8,
+    pub send_walls_minimap: bool,
+    pub koth_mode: bool,
+    pub team_count: usize,
+    pub players_per_team: usize,
+    pub max_team_player_difference: usize,
+    pub max_team_player_percentage: Vec<f64>,
+    pub team_names: Vec<String>,
+    pub team_colors: Vec<u8>,
+    pub disable_teammates_positions: bool,
+    pub disable_join_log: bool,
+    pub tournament_mode: bool,
+    pub respawn_xp: i32,
+    pub min_spawn_distance_to_player: f64,
+    pub min_spawn_distance_to_line: f64,
+    /// Order: speed, bullet speed, range, reload, build range, tower shield, tower health.
+    pub max_skill_upgrade: [u8; 7],
+    pub superpower_level: u8,
+    pub superpower_list: Vec<u8>,
+    pub max_death_blast_radius: f64,
+    pub max_shield_percent: f64,
+    pub upgrade_on_repair: bool,
+    pub repair_cooldown: i32,
+    pub creeper_skins: bool,
+    pub random_skins: Vec<i32>,
+    pub afk_timeout: f64,
+    pub afk_timeout_team_full: f64,
+    pub afk_timeout_team_winning: f64,
+    pub defuse_disable_team_balancing: bool,
+    pub defuse_disable_map_vote: bool,
+    pub defuse_timer_starting: i32,
+    pub defuse_timer_playing: i32,
+    pub defuse_timer_captured: i32,
+    pub defuse_timer_ending: i32,
+    pub defuse_switch_teams_every: i32,
+    pub defuse_switch_map_every: i32,
+    pub welcome_message: String,
+    pub disable_chat: bool,
+    pub restart_delay: i32,
+    pub xp_multiplier: f64,
+    pub xp_kept_percent: f64,
+    pub player_speed: f64,
+    pub player_acceleration: f64,
+    pub player_friction: f64,
+    pub bullet_speed: f64,
+    pub bullet_lifetime: i32,
+    pub reload_time: i32,
+    /// Seconds, by superpower id.
+    pub superpower_duration: [f64; 7],
+    pub superpower_cooldown: [f64; 7],
+    pub max_wall_length: f64,
+    pub min_tower_distance: f64,
+    pub defuse_plant_time: i32,
+    pub defuse_defuse_time: i32,
+    pub defuse_start_money: i32,
+    pub defuse_max_money: i32,
+    pub defuse_kill_money: i32,
+    pub defuse_plant_money: i32,
+    pub defuse_explosion_money: i32,
+    pub defuse_defused_money: i32,
+    pub defuse_loss_money: i32,
+}
+
+/// How a value is checked, and which control the dashboard shows for it.
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(tag = "type", rename_all = "lowercase")]
+pub enum Kind {
+    Int { min: i64, max: i64, unit: &'static str },
+    Number { min: f64, max: f64, step: f64, unit: &'static str },
+    Bool,
+    Text { max: usize },
+    Choice { options: &'static [&'static str] },
+    /// Experience points; the dashboard also shows the level they buy.
+    Xp,
+    /// One number from 0 to 8 for every skill.
+    Skills,
+    /// Any of the superpowers 0 to 6.
+    Powers,
+    /// Seconds for every superpower.
+    Times { min: f64, max: f64 },
+    /// One percentage per team, 0 for no limit.
+    Percents,
+    /// One name per team.
+    Names,
+    /// One number from 1 to 12 per team.
+    Colors,
+    Skins,
+}
+
+#[derive(Serialize)]
+pub struct Field {
+    pub key: &'static str,
+    group: &'static str,
+    label: &'static str,
+    help: &'static str,
+    kind: Kind,
+    /// Mode numbers this setting has an effect in.
+    pub modes: &'static [i32],
+}
+
+const FFA: &[i32] = &[0];
+const TEAM: &[i32] = &[1];
+const OPEN: &[i32] = &[0, 1];
+const DEFUSE: &[i32] = &[2];
+const TEAMS: &[i32] = &[1, 2];
+const SOLO: &[i32] = &[0, 4];
+const LEVELS: &[i32] = &[0, 1, 4];
+const WORLD: &[i32] = &[0, 1, 2];
+const ALL: &[i32] = &[0, 1, 2, 4];
+
+const fn field(group: &'static str, key: &'static str, label: &'static str, help: &'static str, kind: Kind, modes: &'static [i32]) -> Field {
+    Field { key, group, label, help, kind, modes }
+}
+const fn int(min: i64, max: i64, unit: &'static str) -> Kind {
+    Kind::Int { min, max, unit }
+}
+const fn num(min: f64, max: f64, step: f64, unit: &'static str) -> Kind {
+    Kind::Number { min, max, step, unit }
+}
+
+/// In the order the dashboard shows them.
+pub const FIELDS: &[Field] = &[
+    field("Players", "PLAYER_COUNT", "Players per room", "Another room opens when all are full.", int(2, 300, ""), SOLO),
+    field("Players", "BOTS", "Fill up with bots", "Bots join until the room has this many players. 0 turns them off.", int(0, 30, "players"), FFA),
+    field("Players", "RESPAWN_XP", "Starting XP", "The least XP a player has after joining or respawning.", Kind::Xp, LEVELS),
+    field("Players", "MIN_SPAWN_DISTANCE_TO_PLAYER", "Spawn distance to enemies", "Shrinks by itself when the map is too crowded.", num(0.0, 200.0, 1.0, "units"), OPEN),
+    field("Players", "MIN_SPAWN_DISTANCE_TO_LINE", "Spawn distance to enemy walls", "Shrinks by itself when the map is too crowded.", num(0.0, 200.0, 1.0, "units"), OPEN),
+
+    field("Players", "XP_MULTIPLIER", "XP gain", "2 means levels come twice as fast. The score does not change.", num(0.0, 100.0, 0.5, "times"), OPEN),
+    field("Players", "XP_KEPT_PERCENT", "XP kept after dying", "", num(0.0, 100.0, 5.0, "percent"), OPEN),
+    field("Players", "RESTART_DELAY", "New game after a win", "", int(5, 600, "seconds"), OPEN),
+
+    field("Chat", "WELCOME_MESSAGE", "Welcome message", "Shown in the chat of everybody who joins.", Kind::Text { max: 120 }, ALL),
+    field("Chat", "DISABLE_CHAT", "Turn off chat", "Messages from admins and the game still show.", Kind::Bool, ALL),
+
+    field("Teams", "TEAM_COUNT", "Number of teams", "", int(2, 12, ""), TEAM),
+    field("Teams", "PLAYERS_PER_TEAM", "Players per team", "", int(1, 150, ""), TEAMS),
+    field("Teams", "MAX_TEAM_PLAYER_DIFFERENCE", "Largest lead in players", "A team with this many players more than the smallest one is closed.", int(1, 150, "players"), TEAMS),
+    field("Teams", "MAX_TEAM_PLAYER_PERCENTAGE", "Largest share of players", "A team is closed when one more player would push it over this share. 0 means no limit.", Kind::Percents, TEAMS),
+    field("Teams", "TEAM_NAMES", "Team names", "Empty ones keep the name of their color.", Kind::Names, TEAM),
+    field("Teams", "TEAM_COLORS", "Team colors", "", Kind::Colors, TEAM),
+    field("Teams", "DISABLE_JOIN_LOG", "Hide join and leave messages", "", Kind::Bool, TEAMS),
+    field("Teams", "DEFUSE_DISABLE_TEAM_BALANCING", "Do not balance teams", "Otherwise players move to the smaller team between rounds.", Kind::Bool, DEFUSE),
+
+    field("Map", "MAP_SIZE", "Size of the open field", "Maps from the editor have their own size.", num(60.0, 5000.0, 10.0, "units"), OPEN),
+    field("Map", "MAP_SHAPE", "Shape of the open field", "", Kind::Choice { options: &["Square", "Hexagon", "Circle"] }, OPEN),
+    field("Map", "SEND_WALLS_MINIMAP", "Show map walls on the minimap", "", Kind::Bool, WORLD),
+    field("Map", "DISABLE_TEAMMATES_POSITIONS", "Hide players on the minimap", "Also saves bandwidth in large teams.", Kind::Bool, WORLD),
+    field("Map", "KOTH_MODE", "King of the hill", "Marks the centre, or the area set in the map editor. In a tournament, holding it longest wins.", Kind::Bool, OPEN),
+
+    field("Skills", "MAX_SKILL_UPGRADE", "Highest upgrades", "", Kind::Skills, LEVELS),
+    field("Skills", "SUPERPOWER_LEVEL", "Superpower from level", "", int(1, 32, ""), LEVELS),
+    field("Skills", "SUPERPOWER_LIST", "Superpowers", "None selected turns superpowers off.", Kind::Powers, LEVELS),
+    field("Skills", "MAX_DEATH_BLAST_RADIUS", "Death blast at level 32", "Towers of the player's team within this distance are destroyed. Lower levels have a smaller blast.", num(0.0, 200.0, 1.0, "units"), OPEN),
+
+    field("Skills", "SUPERPOWER_DURATION", "How long superpowers last", "In seconds. For Teleport, half of this passes before the jump.", Kind::Times { min: 0.5, max: 120.0 }, LEVELS),
+    field("Skills", "SUPERPOWER_COOLDOWN", "Time to recharge", "In seconds.", Kind::Times { min: 1.0, max: 600.0 }, LEVELS),
+
+    field("Flying and shooting", "PLAYER_SPEED", "Top speed", "Before upgrades.", num(1.0, 15.0, 0.5, "units/s"), ALL),
+    field("Flying and shooting", "PLAYER_ACCELERATION", "Acceleration", "", num(5.0, 500.0, 1.0, "units/s²"), ALL),
+    field("Flying and shooting", "PLAYER_FRICTION", "Braking", "Low values make helicopters drift.", num(0.0, 500.0, 1.0, "units/s²"), ALL),
+    field("Flying and shooting", "BULLET_SPEED", "Bullet speed", "Before upgrades.", num(1.0, 20.0, 0.5, "units/s"), ALL),
+    field("Flying and shooting", "BULLET_LIFETIME", "Bullet lifetime", "With the speed, this sets the range. 60 frames are one second.", int(10, 600, "frames"), ALL),
+    field("Flying and shooting", "RELOAD_TIME", "Time between shots", "Before upgrades. 60 frames are one second.", int(5, 600, "frames"), ALL),
+
+    field("Towers", "MAX_WALL_LENGTH", "Longest wall", "", num(4.0, 100.0, 1.0, "units"), ALL),
+    field("Towers", "MIN_TOWER_DISTANCE", "Least distance between towers", "", num(1.2, 20.0, 0.1, "units"), ALL),
+    field("Towers", "MAX_SHIELD_PERCENT", "Longest shield", "Share of every 5 seconds that a fully upgraded shield is on, from 0 to 1.", num(0.0, 1.0, 0.05, ""), WORLD),
+    field("Towers", "UPGRADE_ON_REPAIR", "Repairing also upgrades", "Repaired towers get the builder's current shield and health.", Kind::Bool, ALL),
+    field("Towers", "REPAIR_COOLDOWN", "Wait between repairs", "60 frames are one second.", int(0, 36000, "frames"), ALL),
+
+    field("Skins", "CREEPER_SKINS", "Creeper skins", "Everybody looks like a tower when standing still.", Kind::Bool, LEVELS),
+    field("Skins", "RANDOM_SKINS", "Only these skins", "Everybody gets a random one. Leave empty to let players choose.", Kind::Skins, LEVELS),
+
+    field("Rounds", "DEFUSE_TIMER_STARTING", "Before a round", "", int(1, 120, "seconds"), DEFUSE),
+    field("Rounds", "DEFUSE_TIMER_PLAYING", "Longest round", "", int(10, 3600, "seconds"), DEFUSE),
+    field("Rounds", "DEFUSE_TIMER_CAPTURED", "Bomb timer", "", int(5, 600, "seconds"), DEFUSE),
+    field("Rounds", "DEFUSE_TIMER_ENDING", "After a round", "At least 10 seconds when there is a map vote.", int(1, 120, "seconds"), DEFUSE),
+    field("Rounds", "DEFUSE_SWITCH_TEAMS_EVERY", "Switch sides every", "", int(1, 1000, "rounds"), DEFUSE),
+    field("Rounds", "DEFUSE_SWITCH_MAP_EVERY", "Switch map every", "", int(1, 1000, "rounds"), DEFUSE),
+    field("Rounds", "DEFUSE_DISABLE_MAP_VOTE", "No map votes", "The maps then take turns.", Kind::Bool, DEFUSE),
+
+    field("Bomb and money", "DEFUSE_PLANT_TIME", "Time to plant", "", int(1, 60, "seconds"), DEFUSE),
+    field("Bomb and money", "DEFUSE_DEFUSE_TIME", "Time to defuse", "", int(1, 60, "seconds"), DEFUSE),
+    field("Bomb and money", "DEFUSE_START_MONEY", "Money at the start", "Also after switching sides.", int(0, 100000, "$"), DEFUSE),
+    field("Bomb and money", "DEFUSE_MAX_MONEY", "Most money", "Counts what the current gear is worth.", int(0, 100000, "$"), DEFUSE),
+    field("Bomb and money", "DEFUSE_KILL_MONEY", "For a kill", "", int(0, 100000, "$"), DEFUSE),
+    field("Bomb and money", "DEFUSE_PLANT_MONEY", "For planting", "", int(0, 100000, "$"), DEFUSE),
+    field("Bomb and money", "DEFUSE_DEFUSED_MONEY", "For defusing", "", int(0, 100000, "$"), DEFUSE),
+    field("Bomb and money", "DEFUSE_EXPLOSION_MONEY", "Team, for an explosion", "", int(0, 100000, "$"), DEFUSE),
+    field("Bomb and money", "DEFUSE_LOSS_MONEY", "Team, for a lost round", "", int(0, 100000, "$"), DEFUSE),
+
+    field("Inactive players", "AFK_TIMEOUT", "Remove after", "", num(0.5, 600.0, 0.5, "minutes"), ALL),
+    field("Inactive players", "AFK_TIMEOUT_TEAM_FULL", "Dead, and the team is full", "", num(0.5, 600.0, 0.5, "minutes"), TEAM),
+    field("Inactive players", "AFK_TIMEOUT_TEAM_WINNING", "A team holds 80%", "", num(0.5, 600.0, 0.5, "minutes"), TEAM),
+
+    field("Events", "TOURNAMENT_MODE", "Tournament rules", "Teams stay open above 70% of the map, and their shares are logged every 10 seconds.", Kind::Bool, TEAM),
+];
+
+/// Skins the client knows.
+pub fn skin_exists(id: i64) -> bool {
+    matches!(id, 1..=79 | 81..=139 | 1000..=1048)
+}
+
+impl Field {
+    /// Brings a value into its stored form.
+    fn check(&self, v: &Value) -> Result<Value, String> {
+        let bad = |what: &str| format!("{}: {what}", self.label);
+        let list = |max: usize| match v.as_array() {
+            Some(a) if a.len() <= max => Ok(a),
+            Some(_) => Err(bad(&format!("at most {max} entries"))),
+            None => Err(bad("a list is needed")),
+        };
+        let ints = |max: usize, ok: &dyn Fn(i64) -> bool, what: &str| -> Result<Vec<i64>, String> {
+            list(max)?.iter().map(|x| x.as_i64().filter(|n| ok(*n)).ok_or_else(|| bad(what))).collect()
+        };
+        Ok(match self.kind {
+            Kind::Int { min, max, .. } => {
+                json!(v.as_i64().filter(|n| (min..=max).contains(n)).ok_or_else(|| bad(&format!("a whole number from {min} to {max}")))?)
+            }
+            Kind::Number { min, max, .. } => {
+                json!(v.as_f64().filter(|n| (min..=max).contains(n)).ok_or_else(|| bad(&format!("a number from {min} to {max}")))?)
+            }
+            Kind::Text { max } => json!(clean(v.as_str().ok_or_else(|| bad("a text is needed"))?, max)),
+            Kind::Times { min, max } => {
+                let n = list(7)?.iter()
+                    .map(|x| x.as_f64().filter(|n| (min..=max).contains(n)).ok_or_else(|| bad(&format!("numbers from {min} to {max}"))))
+                    .collect::<Result<Vec<_>, _>>()?;
+                if n.len() != 7 {
+                    return Err(bad("seven numbers are needed"));
+                }
+                json!(n)
+            }
+            Kind::Bool => json!(v.as_bool().ok_or_else(|| bad("on or off"))?),
+            Kind::Choice { options } => {
+                json!(v.as_u64().filter(|n| (*n as usize) < options.len()).ok_or_else(|| bad("not one of the choices"))?)
+            }
+            Kind::Xp => {
+                let max = XP_THRESHOLDS[MAX_LEVEL as usize] as i64;
+                json!(v.as_i64().filter(|n| (0..=max).contains(n)).ok_or_else(|| bad(&format!("a whole number from 0 to {max}")))?)
+            }
+            Kind::Skills => {
+                let n = ints(7, &|n| (0..=8).contains(&n), "numbers from 0 to 8")?;
+                if n.len() != 7 {
+                    return Err(bad("seven numbers are needed"));
+                }
+                json!(n)
+            }
+            Kind::Powers => {
+                let mut seen = Vec::new();
+                for n in ints(7, &|n| (0..=6).contains(&n), "numbers from 0 to 6")? {
+                    if !seen.contains(&n) {
+                        seen.push(n);
+                    }
+                }
+                json!(seen)
+            }
+            Kind::Percents => {
+                let mut n = list(12)?.iter()
+                    .map(|x| x.as_f64().filter(|n| (0.0..=100.0).contains(n)).ok_or_else(|| bad("percentages from 0 to 100")))
+                    .collect::<Result<Vec<_>, _>>()?;
+                while n.last() == Some(&0.0) {
+                    n.pop();
+                }
+                json!(n)
+            }
+            Kind::Names => {
+                // The client puts them into its page as they are and splits at `;`.
+                let mut n = list(12)?.iter()
+                    .map(|x| x.as_str().map(|s| clean(&s.replace(['<', '>', '&', '"', ';'], ""), 20)).ok_or_else(|| bad("names are needed")))
+                    .collect::<Result<Vec<_>, _>>()?;
+                while n.last().is_some_and(|s| s.is_empty()) {
+                    n.pop();
+                }
+                json!(n)
+            }
+            Kind::Colors => json!(ints(12, &|n| (1..=12).contains(&n), "numbers from 1 to 12")?),
+            Kind::Skins => json!(ints(60, &skin_exists, "one of these skins does not exist")?),
+        })
+    }
+}
+
+impl Settings {
+    pub fn defaults(mode: Mode) -> Self {
+        let (duel, defuse) = (mode == Mode::Duel, mode == Mode::Defuse);
+        Settings {
+            player_count: 100,
+            bots: 0,
+            map_size: 800.0,
+            map_shape: 0,
+            send_walls_minimap: true,
+            koth_mode: false,
+            team_count: if defuse { 2 } else { 8 },
+            players_per_team: if defuse { 8 } else { 6 },
+            max_team_player_difference: 2,
+            max_team_player_percentage: vec![],
+            team_names: vec![],
+            team_colors: vec![],
+            disable_teammates_positions: false,
+            disable_join_log: false,
+            tournament_mode: false,
+            respawn_xp: match mode {
+                Mode::Team => XP_THRESHOLDS[TEAM_START_LEVEL as usize],
+                Mode::Duel => XP_THRESHOLDS[MAX_LEVEL as usize],
+                _ => 0,
+            },
+            min_spawn_distance_to_player: 20.0,
+            min_spawn_distance_to_line: 20.0,
+            // Duels have no tower shields or extra tower health (live).
+            max_skill_upgrade: if duel { [8, 8, 8, 8, 8, 0, 0] } else { [8; 7] },
+            superpower_level: 20,
+            superpower_list: vec![0, 1, 2, 3, 4, 5],
+            max_death_blast_radius: 50.0,
+            max_shield_percent: if mode == Mode::Team { 0.5 } else { 0.6 },
+            upgrade_on_repair: false,
+            repair_cooldown: 0,
+            creeper_skins: false,
+            random_skins: vec![],
+            afk_timeout: if defuse { 2.0 } else { 10.0 },
+            afk_timeout_team_full: 5.0,
+            afk_timeout_team_winning: 1.0,
+            defuse_disable_team_balancing: false,
+            defuse_disable_map_vote: false,
+            defuse_timer_starting: 10,
+            defuse_timer_playing: 180,
+            defuse_timer_captured: 60,
+            defuse_timer_ending: 5,
+            defuse_switch_teams_every: 5,
+            defuse_switch_map_every: 10,
+            welcome_message: String::new(),
+            disable_chat: false,
+            restart_delay: 30,
+            xp_multiplier: 1.0,
+            xp_kept_percent: 50.0,
+            player_speed: 7.0,         // live
+            player_acceleration: 96.0, // live
+            player_friction: 48.0,     // live
+            bullet_speed: 10.0,        // live
+            bullet_lifetime: 100,      // live
+            reload_time: 45,           // live
+            superpower_duration: [10.0, 10.0, 10.0, 10.0, 10.0, 1.0, 10.0], // live
+            superpower_cooldown: [30.0; 7],                                 // live
+            max_wall_length: 30.0,   // live
+            min_tower_distance: 2.0, // live
+            defuse_plant_time: 5,  // assumed
+            defuse_defuse_time: 5, // assumed
+            defuse_start_money: 1000,
+            defuse_max_money: 6000,
+            defuse_kill_money: 500,
+            defuse_plant_money: 1000,
+            defuse_explosion_money: 2000,
+            defuse_defused_money: 4000,
+            defuse_loss_money: 1000,
+        }
+    }
+
+    pub fn values(&self) -> Values {
+        match serde_json::to_value(self) {
+            Ok(Value::Object(m)) => m,
+            _ => Values::new(),
+        }
+    }
+
+    /// The defaults of a mode with some values changed; says what is wrong otherwise.
+    pub fn with(mode: Mode, changes: &Values) -> Result<Self, String> {
+        let mut all = Self::defaults(mode).values();
+        for (key, v) in changes {
+            let f = FIELDS.iter().find(|f| f.key == key).ok_or_else(|| format!("{key}: there is no such setting"))?;
+            if !f.modes.contains(&mode.id()) {
+                return Err(format!("{}: has no effect in this mode", f.label));
+            }
+            all.insert(key.clone(), f.check(v)?);
+        }
+        let s: Settings = serde_json::from_value(Value::Object(all)).map_err(|e| e.to_string())?;
+        if mode.teams() && s.team_count * s.players_per_team > 300 {
+            return Err("Teams: at most 300 players fit into a room".into());
+        }
+        Ok(s)
+    }
+
+    /// Checks changes and keeps only what differs from the defaults.
+    pub fn changes(mode: Mode, changes: &Values) -> Result<Values, String> {
+        let (now, usual) = (Self::with(mode, changes)?.values(), Self::defaults(mode).values());
+        Ok(now.into_iter().filter(|(k, v)| changes.contains_key(k) && usual[k] != *v).collect())
+    }
+
+    /// The names of all teams; those without one are called like their color.
+    pub fn names(&self) -> Vec<String> {
+        const COLORS: [&str; 12] = [
+            "Blue", "Red", "Dark Green", "Orange", "Purple", "Sky Blue", "Green", "Pink", "Yellow", "Rose", "Lime", "Turquoise",
+        ];
+        (0..self.team_count.min(12)).map(|t| {
+            let color = self.team_colors.get(t).map_or(t, |c| *c as usize - 1);
+            self.team_names.get(t).filter(|n| !n.is_empty()).cloned().unwrap_or_else(|| COLORS[color].into())
+        }).collect()
+    }
+
+    /// Tower shield: share of the cycle that it is on.
+    pub fn shield(&self, level: i32) -> f64 {
+        (self.max_shield_percent * level as f64 / 8.0).clamp(0.0, 1.0)
+    }
+    /// XP left after dying.
+    pub fn kept(&self, xp: i32) -> i32 {
+        (xp as f64 * self.xp_kept_percent / 100.0) as i32
+    }
+    pub fn start_level(&self) -> u8 {
+        level_for_xp(self.respawn_xp).0
+    }
+}

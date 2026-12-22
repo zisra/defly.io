@@ -10,3 +10,9 @@ CREATE TABLE IF NOT EXISTS tournaments (
     code TEXT PRIMARY KEY,
     data TEXT NOT NULL
 );
+
+-- Values an admin changed, as a JSON object per mode.
+CREATE TABLE IF NOT EXISTS settings (
+    mode INTEGER PRIMARY KEY,
+    data TEXT NOT NULL
+);

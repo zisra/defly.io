@@ -119,6 +119,16 @@ pub struct Bounds {
     pub shape: Shape,
 }
 
+impl Shape {
+    pub fn from_id(id: i32) -> Self {
+        match id {
+            1 => Shape::Hexagon,
+            2 => Shape::Circle,
+            _ => Shape::Square,
+        }
+    }
+}
+
 impl Bounds {
     fn hexagon(&self) -> [P; 6] {
         let (w, h) = (self.w, self.h);

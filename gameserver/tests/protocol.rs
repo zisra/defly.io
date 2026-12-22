@@ -155,11 +155,11 @@ fn maps_are_voted_for() {
 #[test]
 fn team_choice_knows_names_and_event_looks() {
     let mut cfg = Config::new(Mode::Team, vec![field("f", 400.0, 400.0)]);
-    cfg.teams = 2;
-    cfg.extras.team_names = vec!["Foxes".into(), "Owls".into()];
-    cfg.extras.team_colors = vec![5, 9];
-    cfg.extras.skins = vec![3, 12];
-    cfg.extras.hide_positions = true;
+    cfg.s.team_count = 2;
+    cfg.s.team_names = vec!["Foxes".into(), "Owls".into()];
+    cfg.s.team_colors = vec![5, 9];
+    cfg.s.random_skins = vec![3, 12];
+    cfg.s.disable_teammates_positions = true;
     let mut w = World::new(cfg);
     let mut a = Client::join(&mut w, "anna");
     let got = a.read();

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Defly admin</title>
+<link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="/admin/style.css">
+</head>
+<body>
+<form id="login" hidden>
+  <h1>Defly admin</h1>
+  <label>User<input name="user" autocomplete="username" value="admin" required></label>
+  <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+  <button class="primary">Log in</button>
+</form>
+
+<div id="app" hidden>
+  <nav aria-label="Pages">
+    <strong>Defly admin</strong>
+    <a href="#rooms">Rooms</a>
+    <a href="#settings">Settings</a>
+    <a href="#tournaments">Tournaments</a>
+    <a href="#maps">Maps</a>
+    <div class="nav-end">
+      <button id="theme" class="quiet"></button>
+      <button id="logout" class="quiet">Log out</button>
+    </div>
+  </nav>
+  <main id="page" tabindex="-1"></main>
+</div>
+<div id="note" role="status" hidden></div>
+<script type="module" src="/admin/app.js"></script>
+</body>
+</html>

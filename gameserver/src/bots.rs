@@ -6,6 +6,9 @@ use crate::consts::*;
 use crate::geom::*;
 use crate::room::{World, PLAYER_VIEW};
 
+/// Speeds reach the network divided by this, as in training.
+const SPEED_SCALE: f64 = 7.0;
+
 pub const INPUTS: usize = 47;
 const HIDDEN: usize = 24;
 pub const OUTPUTS: usize = 9;
@@ -77,7 +80,7 @@ impl Brain {
         let owner = w.owner_of(p);
         let screen = Rect::around(p.p, VIEW_WIDTH / 2.0, VIEW_HEIGHT / 2.0);
         let mut o = [0f64; INPUTS];
-        (o[0], o[1]) = (p.v.0 / MAX_SPEED, p.v.1 / MAX_SPEED);
+        (o[0], o[1]) = (p.v.0 / SPEED_SCALE, p.v.1 / SPEED_SCALE);
 
         // The two closest enemy helicopters.
         let mut near: [Option<(f64, P, P)>; 2] = [None; 2];
@@ -93,7 +96,7 @@ impl Brain {
         if let Some((d, at, v)) = near[0] {
             let r = sub(at, p.p);
             (o[2], o[3], o[4]) = (r.0 / 20.0, r.1 / 20.0, (-d / 10.0).exp());
-            (o[5], o[6]) = (v.0 / MAX_SPEED, v.1 / MAX_SPEED);
+            (o[5], o[6]) = (v.0 / SPEED_SCALE, v.1 / SPEED_SCALE);
             (o[7], o[8]) = (r.0 / d.max(0.1), r.1 / d.max(0.1));
         }
         if let Some((_, at, _)) = near[1] {
@@ -190,7 +193,7 @@ impl Brain {
     fn act(&mut self, w: &mut World, a: &Act) {
         let id = self.id;
         let p = &w.players[&id];
-        let speed = bullet_speed(p.skills[BULLET_SPD] as i32);
+        let speed = bullet_speed(w.cfg.s.bullet_speed, p.skills[BULLET_SPD] as i32);
         let (go, dir) = ((a[0] as f64).hypot(a[1] as f64) > 0.15, (a[1] as f64).atan2(a[0] as f64));
         // It shoots at a helicopter or a tower and learns how far to lead.
         let target = match (self.enemy, self.tower) {
@@ -214,8 +217,10 @@ impl Brain {
             w.message(id, &[16]);
         }
         let p = &w.players[&id];
-        if p.level >= SUPERPOWER_LEVEL && p.sp < 0 {
-            w.message(id, &[6, SUPERPOWERS[id as usize % 4]]);
+        // Dual fire, speed, clone and shield work without aiming.
+        let easy: Vec<u8> = w.cfg.s.superpower_list.iter().copied().filter(|s| *s < 4).collect();
+        if p.level >= w.cfg.s.superpower_level && p.sp < 0 && !easy.is_empty() {
+            w.message(id, &[6, easy[id as usize % easy.len()]]);
         } else if a[8] > 0.0 && p.sp >= 0 && p.sp_charge >= 100.0 && self.enemy.is_some() {
             let mut m = vec![7u8];
             m.extend((aim as f32).to_be_bytes());
@@ -229,7 +234,7 @@ impl Brain {
         if p.points == 0 {
             return;
         }
-        let caps = w.caps();
+        let caps = w.cfg.s.max_skill_upgrade;
         let want = |i: usize| likes[i] - p.skills[i] as f32 * 0.25;
         let best = (0..7).filter(|&i| p.skills[i] < caps[i] as i8).max_by(|&a, &b| want(a).total_cmp(&want(b)));
         if let Some(i) = best {

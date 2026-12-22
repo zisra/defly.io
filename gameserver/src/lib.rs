@@ -11,4 +11,5 @@ pub mod maps;
 pub mod modes;
 pub mod proto;
 pub mod room;
+pub mod settings;
 pub mod territory;

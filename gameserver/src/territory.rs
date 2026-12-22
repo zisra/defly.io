@@ -32,6 +32,8 @@ pub struct Dot {
     pub base_shield: f64,
     pub weak: bool,
     pub created: i32,
+    /// Tick of the last repair.
+    pub repaired: Option<i32>,
     pub lines: Vec<i32>,
 }
 
@@ -72,6 +74,8 @@ impl Zone {
 pub enum Event {
     DotAdded(i32),
     DotChanged(i32),
+    /// Full health again, everything else as it was.
+    DotRepaired(i32),
     LineAdded(i32),
     /// `animated` is a genuine capture; otherwise a split, merge or load.
     ZoneAdded { id: i32, animated: bool },
@@ -101,6 +105,9 @@ impl BuildError {
 
 pub struct Territory {
     pub bounds: Bounds,
+    pub max_line: f64,
+    /// Least distance between two towers.
+    pub min_gap: f64,
     pub dots: FxHashMap<i32, Dot>,
     pub lines: FxHashMap<i32, Line>,
     pub zones: FxHashMap<i32, Zone>,
@@ -128,6 +135,8 @@ impl Territory {
         let g = |c| Grid::new(bounds.w, bounds.h, c);
         Territory {
             bounds,
+            max_line: 30.0,
+            min_gap: 2.0,
             dots: FxHashMap::default(),
             lines: FxHashMap::default(),
             zones: FxHashMap::default(),
@@ -219,15 +228,28 @@ impl Territory {
         let (h, s) = if weak { (1, 0.0) } else { (hp, shield) };
         self.dots.insert(id, Dot {
             id, owner, creator, p, hp: h, max_hp: h, shield: s,
-            base_hp: hp, base_shield: shield, weak, created: tick, lines: Vec::new(),
+            base_hp: hp, base_shield: shield, weak, created: tick, repaired: None, lines: Vec::new(),
         });
         self.dot_grid.insert(id, &Rect::around(p, 0.0, 0.0));
         self.events.push(Event::DotAdded(id));
     }
 
-    /// Repairs a tower; upgrades it when the builder's skills are better.
-    pub fn repair(&mut self, id: i32, hp: u8, shield: f64) {
+    /// Brings a tower back to full health.
+    pub fn repair(&mut self, id: i32, tick: i32) {
+        if let Some(d) = self.dots.get_mut(&id).filter(|d| d.hp < d.max_hp) {
+            d.hp = d.max_hp;
+            d.repaired = Some(tick);
+            self.events.push(Event::DotRepaired(id));
+        }
+    }
+
+    /// Repairs a tower and raises it to the builder's skills where they are better.
+    pub fn upgrade(&mut self, id: i32, hp: u8, shield: f64, tick: i32) {
         let Some(d) = self.dots.get_mut(&id) else { return };
+        if d.hp == d.max_hp && d.base_hp >= hp && d.base_shield >= shield {
+            return;
+        }
+        d.repaired = Some(tick);
         d.base_hp = d.base_hp.max(hp);
         d.base_shield = d.base_shield.max(shield);
         if !d.weak {
@@ -660,10 +682,10 @@ impl Territory {
             return Err(BuildError::TooCloseToWall);
         }
         let mut ids = Vec::new();
-        self.dot_grid.query(&Rect::around(p, MIN_DOT_DISTANCE, MIN_DOT_DISTANCE), &mut ids);
+        self.dot_grid.query(&Rect::around(p, self.min_gap, self.min_gap), &mut ids);
         for i in &ids {
             let d = &self.dots[i];
-            let min = if d.owner == MAP_OWNER { 0.05 } else { MIN_DOT_DISTANCE };
+            let min = if d.owner == MAP_OWNER { 0.05 } else { self.min_gap };
             if dist(d.p, p) < min {
                 return Err(BuildError::TooCloseToDot);
             }
@@ -692,7 +714,7 @@ impl Territory {
         let mut ids = Vec::new();
         for _ in 0..24 {
             if at == goal {
-                return if total > MAX_ROUTED_LENGTH { Err(BuildError::RouteTooLong) } else { Ok(out) };
+                return if total > 2.0 * self.max_line { Err(BuildError::RouteTooLong) } else { Ok(out) };
             }
             let mut next = goal;
             for _ in 0..8 {
@@ -741,7 +763,7 @@ impl Territory {
                 }
             }
             let len = dist(pos(at), pos(next));
-            if len > LINE_LENGTH + 1e-6 {
+            if len > self.max_line + 1e-6 {
                 return Err(BuildError::TooLong);
             }
             total += len;

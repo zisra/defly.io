@@ -55,7 +55,7 @@ fn game(seed: u64, sides: [Option<&Policy>; 2], seconds: i32) -> [Result; 2] {
     // Small maps teach fighting, large ones expanding.
     let size = 90.0 * 4f64.powf(r.unit());
     let mut cfg = Config::new(Mode::Ffa, vec![Map::empty("train", size, size)]);
-    cfg.start_level = [0, 0, 8, 24][(r.unit() * 4.0) as usize];
+    cfg.s.respawn_xp = [0, 0, 912, 5444][(r.unit() * 4.0) as usize];
     let mut w = World::new(cfg);
     w.set_seed(seed);
     let mut bots: Vec<(Brain, usize)> = (0..8).map(|i| {

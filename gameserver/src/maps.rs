@@ -5,6 +5,7 @@
 //! `d id x y [owner]`, `l from to [owner]`, `z dot dot dot...`.
 
 use crate::geom::{Bounds, Rect, Shape, P};
+use crate::settings::Values;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
@@ -46,6 +47,13 @@ impl Map {
         s.strip_prefix('[').and_then(|s| s.split_once(']')).map_or(s, |x| x.1).trim()
     }
 
+    /// The field without walls that FFA and Team use when no map is assigned.
+    pub fn open_field(size: f64, shape: u8) -> Self {
+        let mut m = Map::empty("Open field", size, size);
+        m.bounds.shape = Shape::from_id(shape as i32);
+        m
+    }
+
     pub fn empty(name: &str, w: f64, h: f64) -> Self {
         Map {
             // The client puts map names into its page as they are.
@@ -73,13 +81,7 @@ impl Map {
             match kind {
                 "MAP_WIDTH" => m.bounds.w = num(1)?,
                 "MAP_HEIGHT" => m.bounds.h = num(1)?,
-                "MAP_SHAPE" => {
-                    m.bounds.shape = match int(1)? {
-                        1 => Shape::Hexagon,
-                        2 => Shape::Circle,
-                        _ => Shape::Square,
-                    }
-                }
+                "MAP_SHAPE" => m.bounds.shape = Shape::from_id(int(1)?),
                 "KOTH" => m.koth = Some(Rect { x0: num(1)?, y0: num(2)?, x1: num(3)?, y1: num(4)? }),
                 // Written by the map editor: `t` is a bomb spot, `s` the corner of
                 // a 9x9 spawn area (1 blue, 2 red).
@@ -159,6 +161,20 @@ impl Store {
             tx.execute("INSERT INTO tournaments (code, data) VALUES (?1, ?2)", params![t.code, data])?;
         }
         tx.commit()
+    }
+    /// Changed settings per mode.
+    pub fn settings(&self) -> Vec<(i32, Values)> {
+        let read = || -> rusqlite::Result<Vec<(i32, String)>> {
+            let mut q = self.0.prepare("SELECT mode, data FROM settings")?;
+            let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect();
+            rows
+        };
+        read().unwrap_or_default().into_iter().filter_map(|(m, d)| Some((m, serde_json::from_str(&d).ok()?))).collect()
+    }
+    pub fn save_settings(&self, mode: i32, v: &Values) -> rusqlite::Result<()> {
+        let data = serde_json::to_string(v).unwrap_or_default();
+        self.0.execute("INSERT OR REPLACE INTO settings (mode, data) VALUES (?1, ?2)", params![mode, data])?;
+        Ok(())
     }
     pub fn delete(&self, id: i64) -> rusqlite::Result<bool> {
         Ok(self.0.execute("DELETE FROM maps WHERE id = ?1", [id])? > 0)

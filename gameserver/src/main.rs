@@ -6,18 +6,18 @@ use axum::extract::{FromRequestParts, Path, Query, Request, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, patch, post};
+use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
 use base64::Engine;
 use bytes::Bytes;
 use defly::hub::{Cmd, Hub, Room, Tournament};
 use defly::maps::{Map, Store};
 use defly::room::Mode;
+use defly::settings::{Values, FIELDS};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
@@ -82,14 +82,16 @@ async fn main() {
         .route("/api/admin/rooms/{room}", delete(close_room))
         .route("/api/admin/rooms/{room}/players/{player}", delete(kick))
         .route("/api/admin/announce", post(announce))
-        .route("/api/admin/bots", post(set_bots))
+        .route("/api/admin/settings", get(get_settings))
+        .route("/api/admin/settings/{mode}", put(set_settings))
         .route_layer(middleware::from_fn(admin_only));
     let dist = env("DIST").unwrap_or_else(|| "dist".into());
     let app = Router::new()
         .merge(admin)
         .route("/health", get(health))
         .route("/logout", post(logout))
-        .route("/admin", get(admin_page))
+        .route("/admin", get(|| admin_file(Path("index.html".into()))))
+        .route("/admin/{file}", get(admin_file))
         .route("/api/rooms", get(|State(h): State<Shared>| async move { Json(h.info()) }))
         .route("/servers/{file}", get(server_list))
         .route("/", get(root))
@@ -224,13 +226,21 @@ async fn logout(headers: HeaderMap) -> Response {
     ([(header::SET_COOKIE, "admin=; Path=/; Max-Age=0")], Json(json!({"success": true}))).into_response()
 }
 
-async fn admin_page() -> Response {
+/// The dashboard: plain files in `admin/`, built into the program.
+async fn admin_file(Path(file): Path<String>) -> Response {
+    let (kind, body) = match file.as_str() {
+        "index.html" => ("text/html", include_str!("../admin/index.html")),
+        "style.css" => ("text/css", include_str!("../admin/style.css")),
+        "app.js" => ("text/javascript", include_str!("../admin/app.js")),
+        _ => return StatusCode::NOT_FOUND.into_response(),
+    };
     let headers = [
-        (header::CONTENT_TYPE, "text/html; charset=utf-8"),
-        (header::CACHE_CONTROL, "no-store"),
-        (header::X_FRAME_OPTIONS, "DENY"),
+        (header::CONTENT_TYPE, format!("{kind}; charset=utf-8")),
+        (header::CACHE_CONTROL, "no-cache".into()),
+        (header::X_FRAME_OPTIONS, "DENY".into()),
+        (header::CONTENT_SECURITY_POLICY, "default-src 'self'; frame-ancestors 'none'".into()),
     ];
-    (headers, include_str!("admin.html")).into_response()
+    (headers, body).into_response()
 }
 
 async fn admin_rooms(State(h): State<Shared>) -> Json<Value> {
@@ -245,7 +255,7 @@ async fn admin_rooms(State(h): State<Shared>) -> Json<Value> {
         }
         rooms.push(json!({"info": info, "players": players}));
     }
-    Json(json!({"rooms": rooms, "bots": h.bots.load(Relaxed), "max_bots": defly::hub::MAX_BOTS}))
+    Json(json!({"rooms": rooms}))
 }
 
 fn order(h: &Hub, room: u32, c: Cmd, done: &str) -> Response {
@@ -274,13 +284,35 @@ async fn announce(State(h): State<Shared>, Json(a): Json<Announcement>) -> Respo
     message(StatusCode::OK, "Announcement sent")
 }
 
-#[derive(Deserialize)]
-struct BotCount {
-    count: usize,
+const MODES: [Mode; 4] = [Mode::Ffa, Mode::Team, Mode::Defuse, Mode::Duel];
+
+/// Every setting with its description, and what each mode uses.
+async fn get_settings(State(h): State<Shared>) -> Json<Value> {
+    let modes: Vec<Value> = MODES.iter()
+        .map(|m| json!({"id": m.id(), "defaults": h.defaults(*m).values(), "changes": h.changes(*m)})).collect();
+    Json(json!({"fields": FIELDS, "modes": modes, "xp": defly::consts::XP_THRESHOLDS.to_vec()}))
 }
-async fn set_bots(State(h): State<Shared>, Json(b): Json<BotCount>) -> Response {
-    h.bots.store(b.count.min(defly::hub::MAX_BOTS), Relaxed);
-    message(StatusCode::OK, "Bots changed")
+
+#[derive(Deserialize)]
+struct NewSettings {
+    /// Replaces all earlier changes; what is left out goes back to its default.
+    changes: Values,
+    /// Close the running rooms so that everybody gets the new settings now.
+    #[serde(default)]
+    restart: bool,
+}
+async fn set_settings(State(h): State<Shared>, Path(mode): Path<i32>, Json(n): Json<NewSettings>) -> Response {
+    let Some(mode) = Mode::from_id(mode) else { return message(StatusCode::NOT_FOUND, "No such mode") };
+    match h.configure(mode, &n.changes, n.restart) {
+        Ok(()) if n.restart => message(StatusCode::OK, "Saved. Running rooms close in 10 seconds."),
+        Ok(()) => message(StatusCode::OK, "Saved. Used from the next game on."),
+        Err(e) => failed(e),
+    }
+}
+
+/// Lets the rooms know about new, changed or deleted maps.
+fn maps_changed(h: &Hub) {
+    MODES.iter().for_each(|m| h.refresh(*m));
 }
 
 fn message(code: StatusCode, text: impl Into<String>) -> Response {
@@ -319,8 +351,12 @@ async fn create_map(State(h): State<Shared>, Json(b): Json<MapBody>) -> Response
     if let Err(e) = Map::parse(&b.name, &b.data) {
         return failed(e);
     }
-    match store(&h).add(&b.name, &b.data) {
-        Ok(id) => Json(json!({"message": "Map created successfully", "id": id})).into_response(),
+    let done = store(&h).add(&b.name, &b.data);
+    match done {
+        Ok(id) => {
+            maps_changed(&h);
+            Json(json!({"message": "Map created successfully", "id": id})).into_response()
+        }
         Err(e) => failed(e),
     }
 }
@@ -330,15 +366,23 @@ async fn update_map(State(h): State<Shared>, Json(b): Json<MapBody>) -> Response
     if let Err(e) = Map::parse(&b.name, &b.data) {
         return failed(e);
     }
-    match store(&h).update(id, &b.name, &b.data) {
-        Ok(true) => Json(json!({"message": "Map updated successfully", "id": id})).into_response(),
+    let done = store(&h).update(id, &b.name, &b.data);
+    match done {
+        Ok(true) => {
+            maps_changed(&h);
+            Json(json!({"message": "Map updated successfully", "id": id})).into_response()
+        }
         Ok(false) => message(StatusCode::NOT_FOUND, "No such map"),
         Err(e) => failed(e),
     }
 }
 async fn delete_map(State(h): State<Shared>, Path(id): Path<i64>) -> Response {
-    match store(&h).delete(id) {
-        Ok(true) => Json(json!({"message": "Map deleted successfully", "id": id})).into_response(),
+    let done = store(&h).delete(id);
+    match done {
+        Ok(true) => {
+            maps_changed(&h);
+            Json(json!({"message": "Map deleted successfully", "id": id})).into_response()
+        }
         Ok(false) => message(StatusCode::NOT_FOUND, "No such map"),
         Err(e) => failed(e),
     }

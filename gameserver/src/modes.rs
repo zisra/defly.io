@@ -12,17 +12,8 @@ pub const BLUE: i32 = 2;
 pub const RED: i32 = 3;
 
 // Defuse timing and prices. Live values except where noted.
-const BUY_SECONDS: i32 = 10;
-const ROUND_SECONDS: i32 = 180;
-const BOMB_SECONDS: i32 = 60;
-const END_SECONDS: i32 = 5; // assumed
 const VOTE_SECONDS: i32 = 10; // assumed: a longer break while people vote for a map
 const LATE_BUY_SECONDS: i32 = 20; // buying still worked 19 s into a round
-const PLANT_SECONDS: i32 = 5; // assumed
-const DEFUSE_SECONDS: i32 = 5; // assumed
-const ROUNDS_PER_SIDE: i32 = 5;
-const START_MONEY: i32 = 1000;
-const MAX_MONEY: i32 = 6000;
 const VEHICLE_COST: [i32; 6] = [0, 2000, 1000, 2000, 3000, 4000];
 /// Speed, bullet speed, range, reload, build range, tower shield, tower health.
 /// 0 and 2 were read from the live game, the others derived from the shop bars.
@@ -85,8 +76,8 @@ impl Gear {
         s[BUILD] += 4 * self.items[4] as i8;
         s
     }
-    fn fresh() -> Self {
-        Gear { money: START_MONEY, ..Default::default() }
+    fn fresh(money: i32) -> Self {
+        Gear { money, ..Default::default() }
     }
 }
 
@@ -119,7 +110,7 @@ impl World {
 
     // ---- team choice ----
 
-    fn members(&self, team: i32) -> Vec<i32> {
+    pub fn members(&self, team: i32) -> Vec<i32> {
         let mut v: Vec<i32> =
             self.players.values().filter(|p| p.joined && !p.ghost && p.team == team).map(|p| p.id).collect();
         v.sort_unstable();
@@ -128,12 +119,17 @@ impl World {
 
     fn team_open(&self, team: i32, areas: &FxHashMap<i32, f64>) -> bool {
         let size = |t: i32| self.members(t).len();
-        let teams = 2..2 + self.cfg.teams as i32;
-        let least = teams.map(size).min().unwrap_or(0);
+        let s = &self.cfg.s;
+        let sizes: Vec<usize> = (2..2 + s.team_count as i32).map(size).collect();
+        let (least, all) = (sizes.iter().min().copied().unwrap_or(0), sizes.iter().sum::<usize>());
+        // The first player of a team is always welcome, or nobody could start.
+        let share = s.max_team_player_percentage.get((team - 2) as usize).copied().filter(|p| *p > 0.0);
+        let fair = size(team) == 0 || share.is_none_or(|p| (size(team) + 1) as f64 / (all + 1) as f64 * 100.0 <= p);
         let percent = areas.get(&team).copied().unwrap_or(0.0) / self.map.bounds.area() * 100.0;
-        size(team) < self.cfg.team_size
-            && size(team) < least + 2
-            && percent <= TEAM_JOIN_MAX_PERCENT
+        size(team) < s.players_per_team
+            && size(team) < least + s.max_team_player_difference
+            && fair
+            && (percent <= TEAM_JOIN_MAX_PERCENT || s.tournament_mode)
             && (self.dominant == 0 || self.dominant == team)
     }
 
@@ -142,8 +138,8 @@ impl World {
             self.send_metas(id); // Without them the client lists "Unknown" players.
         }
         let areas = self.areas();
-        let mut w = W::op(35).u8(self.cfg.team_size as u8).u8(self.cfg.teams as u8);
-        for t in 2..2 + self.cfg.teams as i32 {
+        let mut w = W::op(35).u8(self.cfg.s.players_per_team as u8).u8(self.cfg.s.team_count as u8);
+        for t in 2..2 + self.cfg.s.team_count as i32 {
             let m = self.members(t);
             w = w.i32(t)
                 .f32(areas.get(&t).copied().unwrap_or(0.0) / self.map.bounds.area() * 100.0)
@@ -160,13 +156,13 @@ impl World {
         if self.players[&id].joined {
             return;
         }
-        if !(2..2 + self.cfg.teams as i32).contains(&team) || !self.team_open(team, &self.areas()) {
+        if !(2..2 + self.cfg.s.team_count as i32).contains(&team) || !self.team_open(team, &self.areas()) {
             return self.send_teams(id);
         }
         let p = self.players.get_mut(&id).unwrap();
         p.joined = true;
         p.team = team;
-        p.gear = Gear::fresh();
+        p.gear = Gear::fresh(self.cfg.s.defuse_start_money);
         let name = p.name.clone();
         self.reset_progress(id, 0);
         self.announce(id);
@@ -181,6 +177,9 @@ impl World {
                 self.players.get_mut(&id).unwrap().alive = false;
                 self.spectate(id, 0, None);
             }
+        }
+        if self.cfg.s.disable_join_log {
+            return;
         }
         self.send_ghosts(W::op(39).str(&format!("{name} joined the game in team #{team}")).done());
         self.send_team(team, W::op(39).str(&format!("{name} joined your team")).done());
@@ -219,7 +218,7 @@ impl World {
             self.send(id, W::op(42).i32(i as i32).f32(b.p.0).f32(b.p.1).f32(b.radius).done());
         }
         if self.round.phase == Phase::Waiting {
-            self.send(id, World::chat_line(-2, "Waiting for players in both teams"));
+            self.send(id, World::chat_line(0, "Waiting for players in both teams"));
         } else if self.round.phase != Phase::Ended {
             self.send(id, self.round_packet());
         }
@@ -241,7 +240,7 @@ impl World {
 
     fn pay(&mut self, id: i32, amount: i32) {
         if let Some(p) = self.players.get_mut(&id) {
-            let room = (MAX_MONEY - p.gear.value() - p.gear.money).max(0);
+            let room = (self.cfg.s.defuse_max_money - p.gear.value() - p.gear.money).max(0);
             let got = amount.min(room);
             p.gear.money += got;
             p.gear.earned += got;
@@ -251,7 +250,7 @@ impl World {
 
     pub fn reward_kill(&mut self, id: i32) {
         if self.cfg.mode == Mode::Defuse {
-            self.pay(id, 500);
+            self.pay(id, self.cfg.s.defuse_kill_money);
         }
     }
     pub fn reward_damage(&mut self, id: i32, hp: u8) {
@@ -368,7 +367,18 @@ impl World {
         self.round.until = self.tick + seconds * TICK_RATE;
     }
 
-    /// Resets the map and brings everybody back, switching sides every 5 rounds.
+    /// Moves the latest arrivals to the smaller team until the sizes are even.
+    fn balance_teams(&mut self) {
+        loop {
+            let (blue, red) = (self.members(BLUE), self.members(RED));
+            let (big, to, spare) = if blue.len() > red.len() { (blue, RED, red.len()) } else { (red, BLUE, blue.len()) };
+            let Some(&id) = big.last().filter(|_| big.len() >= spare + 2) else { return };
+            self.players.get_mut(&id).unwrap().team = to;
+            self.send(id, World::chat_line(0, "You were moved to the other team to keep the teams even"));
+        }
+    }
+
+    /// Resets the map and brings everybody back, switching sides every few rounds.
     pub fn start_round(&mut self) {
         self.begin(Phase::Buy);
     }
@@ -376,9 +386,16 @@ impl World {
     fn begin(&mut self, phase: Phase) {
         self.round.number += 1;
         self.round.action = None;
-        let switch = self.round.number > 1 && (self.round.number - 1) % ROUNDS_PER_SIDE == 0;
-        if switch {
+        let every = |w: &World, n: i32| w.round.number > 1 && (w.round.number - 1) % n == 0;
+        let map = every(self, self.cfg.s.defuse_switch_map_every);
+        if map {
             self.next_map();
+        }
+        self.adopt();
+        let sides = self.cfg.s.defuse_switch_teams_every;
+        let switch = every(self, sides);
+        if phase != Phase::Waiting && !self.cfg.s.defuse_disable_team_balancing {
+            self.balance_teams();
         }
         self.load_map();
         let mut ids: Vec<i32> = self.players.values().filter(|p| p.joined && !p.ghost).map(|p| p.id).collect();
@@ -387,13 +404,13 @@ impl World {
             let p = self.players.get_mut(id).unwrap();
             if switch {
                 p.team = if p.team == BLUE { RED } else { BLUE };
-                p.gear = Gear::fresh();
+                p.gear = Gear::fresh(self.cfg.s.defuse_start_money);
             }
             p.alive = false;
             p.gear.spent = 0;
             p.gear.earned = 0;
         }
-        self.set_phase(phase, BUY_SECONDS);
+        self.set_phase(phase, self.cfg.s.defuse_timer_starting);
         for &id in &ids {
             self.enter(id);
             self.apply_gear(id);
@@ -407,9 +424,9 @@ impl World {
         if phase == Phase::Waiting {
             return;
         }
-        let left = ROUNDS_PER_SIDE - (self.round.number - 1) % ROUNDS_PER_SIDE;
+        let left = sides - (self.round.number - 1) % sides;
         self.broadcast(World::chat_line(0, &format!("Teams will switch in {left} round(s)")));
-        if switch && self.cfg.maps.len() > 1 {
+        if map && self.cfg.maps.len() > 1 {
             let text = format!("The map is now: {}", self.map.title());
             self.broadcast(World::chat_line(0, &text));
         }
@@ -418,15 +435,18 @@ impl World {
     /// Reasons: 0 time ran out, 1 everybody killed, 2 bomb exploded, 3 defused.
     fn end_round(&mut self, winner: i32, reason: u8) {
         self.stop_action();
-        let vote = self.round.number % ROUNDS_PER_SIDE == 0 && self.open_vote();
-        let seconds = if vote { VOTE_SECONDS } else { END_SECONDS };
+        let s = &self.cfg.s;
+        let (ask, end) = (!s.defuse_disable_map_vote && self.round.number % s.defuse_switch_map_every == 0, s.defuse_timer_ending);
+        let vote = ask && self.open_vote();
+        let seconds = if vote { end.max(VOTE_SECONDS) } else { end };
         self.set_phase(Phase::Ended, seconds);
         let b = W::op(44).u8(3).f32(seconds as f64).u8(winner as u8).u8(reason).done();
         self.broadcast(b);
-        let bonus = if reason == 2 { 2000 } else { 0 };
+        let bonus = if reason == 2 { self.cfg.s.defuse_explosion_money } else { 0 };
+        let loss = self.cfg.s.defuse_loss_money;
         let ids: Vec<(i32, i32)> = self.players.values().filter(|p| p.joined).map(|p| (p.id, p.team)).collect();
         for (id, team) in ids {
-            self.pay(id, if team == winner { bonus } else { 1000 });
+            self.pay(id, if team == winner { bonus } else { loss });
         }
     }
 
@@ -480,7 +500,7 @@ impl World {
             }
             Phase::Buy => {
                 if over {
-                    self.set_phase(Phase::Running, ROUND_SECONDS);
+                    self.set_phase(Phase::Running, self.cfg.s.defuse_timer_playing);
                     self.round.started = self.tick;
                     self.broadcast(self.round_packet());
                 }
@@ -490,10 +510,10 @@ impl World {
                     self.end_round(BLUE, 1);
                 } else if self.alive_in(BLUE) == 0 {
                     self.end_round(RED, 1);
-                } else if let Some((id, spot)) = self.progress(RED, None, PLANT_SECONDS) {
+                } else if let Some((id, spot)) = self.progress(RED, None, self.cfg.s.defuse_plant_time) {
                     self.round.spot = spot;
-                    self.pay(id, 1000);
-                    self.set_phase(Phase::Planted, BOMB_SECONDS);
+                    self.pay(id, self.cfg.s.defuse_plant_money);
+                    self.set_phase(Phase::Planted, self.cfg.s.defuse_timer_captured);
                     self.broadcast(self.round_packet());
                 } else if over {
                     self.end_round(BLUE, 0);
@@ -502,8 +522,8 @@ impl World {
             Phase::Planted => {
                 if self.alive_in(BLUE) == 0 {
                     self.end_round(RED, 1);
-                } else if let Some((id, _)) = self.progress(BLUE, Some(self.round.spot), DEFUSE_SECONDS) {
-                    self.pay(id, 4000);
+                } else if let Some((id, _)) = self.progress(BLUE, Some(self.round.spot), self.cfg.s.defuse_defuse_time) {
+                    self.pay(id, self.cfg.s.defuse_defused_money);
                     self.end_round(BLUE, 3);
                 } else if over {
                     self.end_round(RED, 2);
@@ -580,6 +600,7 @@ impl World {
         }
         ids.push(id);
         self.send(id, self.lobby_entry(&ids));
+        self.welcome(id);
     }
 
     pub fn challenge(&mut self, id: i32, to: i32) {
