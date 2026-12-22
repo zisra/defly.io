@@ -14,7 +14,7 @@
 
 ## Rooms
 
-Each room runs on its own thread at 60 ticks per second. New players go to the fullest room with space; if there is none, another room opens. Rooms close after 60 empty seconds. If a room crashes, only that room restarts. `GET /api/rooms` shows players and tick times.
+Each room runs on its own thread at 60 ticks per second. New players go to the fullest room with space; if there is none, another room opens. Rooms close after 60 empty seconds. 30 seconds after somebody wins FFA or Team, the server sends packet 98; the client then reloads, as with the original servers, and the room starts a new game. If a room crashes, only that room restarts. `GET /api/rooms` shows players and tick times.
 
 | Path | Mode | Room size |
 | --- | --- | --- |
@@ -91,3 +91,7 @@ These follow the client or the old server, because the live game did not show th
 ## Tests
 
 `pnpm test-server` runs everything. `cargo run --release --example bench` (in `gameserver/`) measures one room under load.
+
+## The client is the reference
+
+The client's game logic, controls and packets stay as they are; the server adapts to them. Only the home page, skins and other cosmetics may change. `/servers/<mode>.json` therefore gives each mode its own address (`host/<mode>`), and the running or next tournament as `TR`.

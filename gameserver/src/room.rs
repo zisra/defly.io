@@ -1408,6 +1408,7 @@ impl World {
         self.flush_events(0);
         if self.tick % LEADERBOARD_INTERVAL == 0 {
             self.check_victory();
+            ids.retain(|id| self.players.contains_key(id)); // A new game sends people off.
             self.send_leaderboard(None);
         }
         if self.tick % 30 == 0 {
@@ -1782,7 +1783,8 @@ impl World {
         }
     }
 
-    /// Starts the next game in the same room; tournaments close instead.
+    /// Starts the next game; tournaments close instead. People are sent off with
+    /// packet 98: after a win it makes the client reload, as on the real servers.
     fn restart(&mut self) {
         if self.cfg.duration.is_some() {
             self.closed = true;
@@ -1791,6 +1793,11 @@ impl World {
         self.finished = None;
         self.dominant = 0;
         self.hold.clear();
+        let people: Vec<i32> = self.players.values().filter(|p| p.net.is_some() && (p.joined || p.ghost)).map(|p| p.id).collect();
+        for id in people {
+            self.send(id, Bytes::from_static(&[98]));
+            self.leave(id);
+        }
         self.load_map();
         let ids: Vec<i32> = self.players.values().filter(|p| p.joined && !p.ghost).map(|p| p.id).collect();
         for &id in &ids {

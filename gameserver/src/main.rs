@@ -366,21 +366,27 @@ async fn health() -> Json<Value> {
     Json(json!({"status": "ok", "message": "Defly server running"}))
 }
 
-/// `/servers/<mode>.json`: this server, plus the next tournament for the client.
+/// `/servers/<mode>.json`: the address of this mode, and of the next tournament (`TR`).
 async fn server_list(State(h): State<Shared>, Path(file): Path<String>, headers: HeaderMap) -> Response {
-    let mode = file.strip_suffix(".json").and_then(|m| m.parse().ok());
-    if mode.and_then(Mode::from_id).is_none() {
+    let Some(mode) = file.strip_suffix(".json").and_then(|m| m.parse().ok()).filter(|m| Mode::from_id(*m).is_some()) else {
         return StatusCode::NOT_FOUND.into_response();
-    }
+    };
     let host = env("PUBLIC_SERVER_URL")
         .or_else(|| env("RAILWAY_PUBLIC_DOMAIN"))
         .or_else(|| headers.get(header::HOST)?.to_str().ok().map(str::to_owned))
         .unwrap_or_else(|| "localhost:8000".into());
-    let mut body = json!({"LOCAL": {"uri": host}}).to_string();
-    if let Some(e) = h.event() {
-        // The client splits this file at '=' signs.
-        body += &format!("=event={}", e.to_string().replace('=', "\\u003d"));
-    }
+    let host = host.trim_end_matches('/');
+    let mut list = json!({"LOCAL": {"uri": format!("{host}/{mode}")}});
+    // The client splits this file at '=' signs.
+    let escape = |v: &serde_json::Value| v.to_string().replace('=', "\\u003d");
+    let body = match h.event() {
+        Some(e) => {
+            let code = e["code"].as_str().unwrap_or_default();
+            list["TR"] = json!({"uri": format!("{host}/{}?t={code}", e["mode"])});
+            format!("{}=event={}", escape(&list), escape(&e))
+        }
+        None => escape(&list),
+    };
     ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-store")], body).into_response()
 }
 

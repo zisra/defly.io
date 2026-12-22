@@ -252,6 +252,8 @@ async fn admin_needs_the_password_and_tournaments_run() {
     let list = http(p, "GET /servers/0.json HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await;
     let body = list.split("\r\n\r\n").nth(1).unwrap();
     assert_eq!(body.matches('=').count(), 2, "the client splits at '=': {body}");
+    let servers = format!(r#"{{"LOCAL":{{"uri":"x/0"}},"TR":{{"uri":"x/0?t\u003d{code}"}}}}"#);
+    assert_eq!(body.split('=').next().unwrap(), servers);
     tokio::time::sleep(Duration::from_millis(1500)).await;
     let mut a = Bot::join(p, &format!("0?t={code}"), "anna").await;
     a.get(2).await;

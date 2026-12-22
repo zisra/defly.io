@@ -898,6 +898,7 @@ var yl = 0;
 
 function bl() {
   clearTimeout(Sl);
+  regions = null; // Every mode has its own list
   var z = new XMLHttpRequest();
   z.onreadystatechange = () => {
     if (z.readyState == 4 && z.status == 200) {
@@ -1008,7 +1009,7 @@ function startSession() {
     Rl = setTimeout(startSession, 500); // The server list is still loading
     return;
   }
-  var targetUri = regions.LOCAL.uri;
+  var targetUri = ((BV && regions.TR) || regions.LOCAL).uri;
   if (
     window.location.hostname !== "localhost" &&
     window.location.hostname !== "127.0.0.1" &&
@@ -1016,11 +1017,7 @@ function startSession() {
   ) {
     targetUri = window.location.host;
   }
-  // One server hosts every mode: the path picks it, `t` a private tournament.
-  serverUri = `${targetUri}/${gameMode}`;
-  if (BV && tourneyEvent?.code) {
-    serverUri += `?t=${encodeURIComponent(tourneyEvent.code)}`;
-  }
+  serverUri = targetUri;
   opcode = "local-session";
   pingServer();
 }
@@ -1150,7 +1147,7 @@ function El() {
     return;
   }
   if (window.DEFLY_SERVER_URL) {
-    serverUri = `${window.DEFLY_SERVER_URL.replace(/\/+$/, "")}/${gameMode}`;
+    serverUri = window.DEFLY_SERVER_URL;
     pingServer();
   } else {
     startSession();
@@ -1246,10 +1243,6 @@ function Ol(z) {
           V.parentNode.replaceChild(V.cloneNode(), V);
         } catch (z) {}
         xL();
-        // The server starts the next game in place, so drop the old results.
-        document.getElementById("game-won")?.remove();
-        document.getElementById("minimap-target-positions")?.replaceChildren();
-        vv = false;
         t.removeChildren();
         j.removeChildren();
         Y.removeChildren();
@@ -1277,7 +1270,6 @@ function Ol(z) {
           shooting: false,
           moving: false,
           aimDirection: 0,
-          aimDistance: 0,
           moveDirection: 0,
         };
         pendingInputs = [];
@@ -10258,7 +10250,6 @@ function wL() {
     shooting: false,
     moving: false,
     aimDirection: 0,
-    aimDistance: 0,
     moveDirection: 0,
   };
   (z = document.createElement("div")).setAttribute("id", "defuse-editor-help");
