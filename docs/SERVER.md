@@ -9,7 +9,8 @@
 | `room.rs` | One game: movement, bullets, superpowers, what each client sees |
 | `modes.rs` | Team choice, defuse rounds and shop, duels |
 | `hub.rs` | Rooms, matchmaking, tournaments |
-| `main.rs` | HTTP, WebSockets, admin login |
+| `bots.rs` | Computer players and their neural network |
+| `main.rs`, `admin.html` | HTTP, WebSockets, admin login and dashboard |
 
 ## Rooms
 
@@ -24,7 +25,7 @@ Each room runs on its own thread at 60 ticks per second. New players go to the f
 
 ## Maps
 
-FFA and Team use an empty 800x800 field. Defuse and 1v1 use `gameserver/maps/`. To replace them, upload a map whose name starts with `[ffa]`, `[team]`, `[defuse]` or `[1v1]`. `MAP_INDEX` (counting from 0) picks any stored map for FFA.
+FFA and Team use an empty 800x800 field. Defuse and 1v1 use `gameserver/maps/`. To replace them, open the map editor (`/?map-editor`) while logged in at `/admin` and upload your map, then choose its mode in the dashboard. The mode is stored as a prefix of the name: `[ffa]`, `[team]`, `[defuse]` or `[1v1]`. A Defuse map needs at least one bomb spot. `MAP_INDEX` (counting from 0) picks any stored map for FFA.
 
 ## Settings
 
@@ -35,10 +36,31 @@ FFA and Team use an empty 800x800 field. Defuse and 1v1 use `gameserver/maps/`. 
 | `PUBLIC_SERVER_URL` | request host | Address given to clients |
 | `DATABASE` | `server/api/database/main.db` | Maps and tournaments |
 | `DIST` | `dist` | Built client |
+| `BOTS` | 8 | FFA rooms are filled with bots up to this many players; 0 turns them off |
+
+## Admin dashboard
+
+`/admin` shows live rooms and players, removes players, closes rooms, sends a message to everybody, and manages bots, tournaments and maps. A login lasts 12 hours or until the server restarts. After 10 wrong passwords within a minute, logins are blocked for up to a minute.
+
+## Bots
+
+Bots play in FFA only, are named `bot ...`, and leave as people join. A small neural network receives what a person sees on the screen and minimap and answers with normal client packets ten times per second, so bots follow the same rules as everybody.
+
+The network was trained by self-play and is stored in `gameserver/bots/policy.bin`. To continue training for 10 minutes on 8 threads (add `fresh` to start over), run this in `gameserver/`:
+
+```bash
+cargo run --release --example train -- 600 8
+```
+
+`cargo run --release --example watch` prints how the bots do in a full-size room.
+
+## Deploying
+
+Railway builds `main` with `nixpacks.toml`. Set `ADMIN_PASS` there. The database is a file, so maps and tournaments made on the server are lost with every deploy unless a volume is attached and `DATABASE` points into it.
 
 ## Tournaments
 
-Needs the admin login. `starts_at` is Unix time in seconds, `mode` 0 (FFA) or 1 (teams).
+The dashboard does all of this; the commands are for scripts. Needs the admin login. `starts_at` is Unix time in seconds, `mode` 0 (FFA) or 1 (teams).
 
 ```bash
 curl -u admin:PASSWORD -H "Content-Type: application/json" -d '{"name":"Friday Cup","mode":0,"starts_at":1798300800,"minutes":30,"start_level":16,"koth":false}' http://localhost:8000/api/tournaments

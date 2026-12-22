@@ -17,7 +17,8 @@ use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::atomic::Ordering::Relaxed;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
 
@@ -75,12 +76,20 @@ async fn main() {
         .route("/api/deleteMap/{id}", delete(delete_map))
         .route("/api/tournaments", get(list_tournaments).post(create_tournament))
         .route("/api/tournaments/{code}", delete(delete_tournament))
-        .route("/login", post(|| async { Json(json!({"success": true, "message": "Login successful"})) }))
+        .route("/login", post(login))
+        .route("/api/session", get(|| async { Json(json!({"success": true})) }))
+        .route("/api/admin/rooms", get(admin_rooms))
+        .route("/api/admin/rooms/{room}", delete(close_room))
+        .route("/api/admin/rooms/{room}/players/{player}", delete(kick))
+        .route("/api/admin/announce", post(announce))
+        .route("/api/admin/bots", post(set_bots))
         .route_layer(middleware::from_fn(admin_only));
     let dist = env("DIST").unwrap_or_else(|| "dist".into());
     let app = Router::new()
         .merge(admin)
         .route("/health", get(health))
+        .route("/logout", post(logout))
+        .route("/admin", get(admin_page))
         .route("/api/rooms", get(|State(h): State<Shared>| async move { Json(h.info()) }))
         .route("/servers/{file}", get(server_list))
         .route("/", get(root))
@@ -133,7 +142,24 @@ fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |x, (a, b)| x | (a ^ b)) == 0
 }
 
-fn authorized(h: &HeaderMap) -> bool {
+const SESSION_HOURS: u64 = 12;
+/// Tokens of logged-in admins; a restart logs everybody out.
+static SESSIONS: Mutex<Vec<(String, Instant)>> = Mutex::new(Vec::new());
+/// Recent wrong passwords, to slow down guessing.
+static FAILURES: Mutex<Vec<Instant>> = Mutex::new(Vec::new());
+const MAX_FAILURES: usize = 10;
+
+fn session_token(h: &HeaderMap) -> Option<&str> {
+    h.get(header::COOKIE)?.to_str().ok()?.split(';').find_map(|c| c.trim().strip_prefix("admin="))
+}
+
+fn has_session(h: &HeaderMap) -> bool {
+    let mut all = SESSIONS.lock().unwrap_or_else(|e| e.into_inner());
+    all.retain(|s| s.1.elapsed() < Duration::from_secs(SESSION_HOURS * 3600));
+    session_token(h).is_some_and(|t| all.iter().any(|s| same(&s.0, t)))
+}
+
+fn password_ok(h: &HeaderMap) -> bool {
     let Some(pass) = env("ADMIN_PASS") else { return false };
     let user = env("ADMIN_USER").unwrap_or_else(|| "admin".into());
     let given = h.get(header::AUTHORIZATION)
@@ -143,12 +169,116 @@ fn authorized(h: &HeaderMap) -> bool {
     given.is_some_and(|g| same(&g, &format!("{user}:{pass}")))
 }
 
-async fn admin_only(req: Request, next: Next) -> Response {
-    if authorized(req.headers()) {
-        return next.run(req).await;
+/// Accepts a session cookie or a password (`Authorization: Basic`).
+fn check_admin(h: &HeaderMap) -> Result<(), (StatusCode, &'static str)> {
+    let refused = (StatusCode::UNAUTHORIZED, "Authentication required");
+    if env("ADMIN_PASS").is_none() {
+        return Err(refused);
     }
-    let body = Json(json!({"success": false, "message": "Authentication required"}));
-    (StatusCode::UNAUTHORIZED, [(header::WWW_AUTHENTICATE, "Basic realm=\"admin\"")], body).into_response()
+    if has_session(h) {
+        return Ok(());
+    }
+    if !h.contains_key(header::AUTHORIZATION) {
+        return Err(refused);
+    }
+    let mut wrong = FAILURES.lock().unwrap_or_else(|e| e.into_inner());
+    wrong.retain(|t| t.elapsed() < Duration::from_secs(60));
+    if wrong.len() >= MAX_FAILURES {
+        return Err((StatusCode::TOO_MANY_REQUESTS, "Too many wrong passwords. Wait a minute."));
+    }
+    if password_ok(h) {
+        return Ok(());
+    }
+    wrong.push(Instant::now());
+    Err(refused)
+}
+
+async fn admin_only(req: Request, next: Next) -> Response {
+    match check_admin(req.headers()) {
+        Ok(()) => next.run(req).await,
+        Err((code, why)) => (code, Json(json!({"success": false, "message": why}))).into_response(),
+    }
+}
+
+/// The password was already checked by `admin_only`.
+async fn login(headers: HeaderMap) -> Response {
+    let mut raw = [0u8; 32];
+    if getrandom::fill(&mut raw).is_err() {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    let token = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(raw);
+    // Behind a proxy with HTTPS the cookie must never travel unencrypted.
+    let https = headers.get("x-forwarded-proto").is_some_and(|v| v.as_bytes().starts_with(b"https"));
+    let cookie = format!("admin={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={}{}",
+        SESSION_HOURS * 3600, if https { "; Secure" } else { "" });
+    SESSIONS.lock().unwrap_or_else(|e| e.into_inner()).push((token, Instant::now()));
+    ([(header::SET_COOKIE, cookie)], Json(json!({"success": true, "message": "Login successful"}))).into_response()
+}
+
+async fn logout(headers: HeaderMap) -> Response {
+    if let Some(t) = session_token(&headers) {
+        SESSIONS.lock().unwrap_or_else(|e| e.into_inner()).retain(|s| s.0 != t);
+    }
+    ([(header::SET_COOKIE, "admin=; Path=/; Max-Age=0")], Json(json!({"success": true}))).into_response()
+}
+
+async fn admin_page() -> Response {
+    let headers = [
+        (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+        (header::CACHE_CONTROL, "no-store"),
+        (header::X_FRAME_OPTIONS, "DENY"),
+    ];
+    (headers, include_str!("admin.html")).into_response()
+}
+
+async fn admin_rooms(State(h): State<Shared>) -> Json<Value> {
+    let mut rooms = Vec::new();
+    for info in h.info() {
+        let mut players = Vec::new();
+        if let Some(room) = h.room(info.id) {
+            let (reply, rx) = oneshot::channel();
+            if room.tx.send(Cmd::Report { reply }).is_ok() {
+                players = tokio::time::timeout(Duration::from_secs(1), rx).await.ok().and_then(|r| r.ok()).unwrap_or_default();
+            }
+        }
+        rooms.push(json!({"info": info, "players": players}));
+    }
+    Json(json!({"rooms": rooms, "bots": h.bots.load(Relaxed), "max_bots": defly::hub::MAX_BOTS}))
+}
+
+fn order(h: &Hub, room: u32, c: Cmd, done: &str) -> Response {
+    match h.room(room) {
+        Some(r) if r.tx.send(c).is_ok() => message(StatusCode::OK, done),
+        _ => message(StatusCode::NOT_FOUND, "No such room"),
+    }
+}
+async fn close_room(State(h): State<Shared>, Path(room): Path<u32>) -> Response {
+    order(&h, room, Cmd::Stop, "Room closed")
+}
+async fn kick(State(h): State<Shared>, Path((room, id)): Path<(u32, i32)>) -> Response {
+    order(&h, room, Cmd::Kick { id }, "Player removed")
+}
+
+#[derive(Deserialize)]
+struct Announcement {
+    text: String,
+}
+async fn announce(State(h): State<Shared>, Json(a): Json<Announcement>) -> Response {
+    let text = defly::proto::clean(&a.text, 120);
+    if text.is_empty() {
+        return failed("The announcement is empty");
+    }
+    h.announce(&text);
+    message(StatusCode::OK, "Announcement sent")
+}
+
+#[derive(Deserialize)]
+struct BotCount {
+    count: usize,
+}
+async fn set_bots(State(h): State<Shared>, Json(b): Json<BotCount>) -> Response {
+    h.bots.store(b.count.min(defly::hub::MAX_BOTS), Relaxed);
+    message(StatusCode::OK, "Bots changed")
 }
 
 fn message(code: StatusCode, text: impl Into<String>) -> Response {

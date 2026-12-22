@@ -139,6 +139,7 @@ dependencies = [
  "base64",
  "bytes",
  "futures-util",
+ "getrandom",
  "rusqlite",
  "rustc-hash",
  "serde",

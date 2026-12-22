@@ -16,7 +16,4 @@ pnpm start
 
 Then open http://localhost:8000. For client work run `pnpm socket` and `pnpm dev` side by side. Server details: [docs/SERVER.md](docs/SERVER.md).
 
-## To-do
-- Admin dashboard (the admin API exists, there is no page for it)
-- Bots using ML
-- Fix styling of skin preview
+Set `ADMIN_PASS` (see `.env.example`) to use the admin dashboard at http://localhost:8000/admin.

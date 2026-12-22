@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Defly admin</title>
+<style>
+  :root { --bg: #f2f7ff; --card: #fff; --text: #1d1b22; --soft: #66616f; --line: #dcdfe8; --main: #77127b; --accent: #d1a640; --bad: #c62b2b; color-scheme: light dark; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #17161b; --card: #232128; --text: #f0eef4; --soft: #a8a3b3; --line: #3a3742; --main: #b04bb5; --bad: #ff6b6b; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 Arial, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 16px; }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  h1 { font-size: 24px; margin: 8px 0; } h1 span { color: var(--accent); }
+  h2 { font-size: 18px; margin: 0 0 12px; }
+  h3 { font-size: 16px; margin: 0; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .row > .grow { flex: 1 1 180px; min-width: 0; }
+  .item { border-top: 1px solid var(--line); padding: 12px 0; } .item:first-child { border-top: 0; padding-top: 0; } .item:last-child { padding-bottom: 0; }
+  .soft { color: var(--soft); font-size: 14px; }
+  form.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; margin-top: 16px; }
+  label { display: block; font-size: 14px; color: var(--soft); }
+  label.check { display: flex; align-items: center; gap: 8px; color: var(--text); }
+  input, select { width: 100%; min-height: 40px; margin-top: 4px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+  input[type=checkbox] { width: 20px; min-height: 20px; margin: 0; }
+  button, .button { min-height: 40px; padding: 8px 14px; border: 0; border-radius: 6px; background: var(--main); color: #fff; font: inherit; text-decoration: none; cursor: pointer; }
+  button.plain, .button.plain { background: none; color: var(--text); border: 1px solid var(--line); }
+  button.bad { background: none; color: var(--bad); border: 1px solid var(--bad); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+  .scroll { overflow-x: auto; } table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px; }
+  th, td { text-align: left; padding: 6px 12px 6px 0; white-space: nowrap; } th { color: var(--soft); font-weight: normal; } td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; } td:last-child { text-align: right; padding-right: 0; }
+  td button { min-height: 32px; padding: 4px 10px; }
+  code { background: var(--bg); padding: 2px 6px; border-radius: 4px; user-select: all; }
+  #note { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: 90%; padding: 12px 16px; border-radius: 8px; background: #1d1b22; color: #fff; }
+  #note.error { background: #a31d1d; }
+  #login { max-width: 360px; margin: 15vh auto 0; } #login form { display: grid; gap: 12px; }
+  @media (max-width: 480px) { main { padding: 12px 8px; } section { padding: 12px; } table { font-size: 13px; } th, td { padding-right: 7px; } td button { padding: 4px 8px; } }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <section id="login" hidden>
+    <h1>defly<span>.io</span> admin</h1>
+    <form id="login-form">
+      <label>User <input name="user" autocomplete="username" value="admin" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <button>Log in</button>
+    </form>
+  </section>
+
+  <div id="app" hidden>
+    <header><h1>defly<span>.io</span> admin</h1><button class="plain" id="logout">Log out</button></header>
+
+    <section>
+      <h2>Live rooms</h2>
+      <div id="rooms"></div>
+    </section>
+
+    <section>
+      <h2>Message to all players</h2>
+      <form id="announce" class="row"><input class="grow" name="text" maxlength="120" aria-label="Message" required><button>Send</button></form>
+    </section>
+
+    <section>
+      <h2>Bots</h2>
+      <form id="bots" class="row"><label class="grow">Fill FFA rooms up to this many players (0 turns bots off)<input name="count" type="number" min="0" required></label><button>Save</button></form>
+      <p class="soft">Bots leave when people join. This lasts until the server restarts; set <code>BOTS</code> to change the default.</p>
+    </section>
+
+    <section>
+      <h2>Tournaments</h2>
+      <div id="tournaments"></div>
+      <form id="tournament" class="fields">
+        <label>Name <input name="name" maxlength="60" required></label>
+        <label>Starts <input name="starts" type="datetime-local" required></label>
+        <label>Minutes <input name="minutes" type="number" min="1" max="360" value="30" required></label>
+        <label>Mode <select name="mode"><option value="0">FFA</option><option value="1">Team</option></select></label>
+        <label id="teams-field" hidden>Teams <input name="teams" type="number" min="2" max="8" value="2"></label>
+        <label>Start level <input name="start_level" type="number" min="0" max="32" value="0" required></label>
+        <label class="check"><input name="koth" type="checkbox"> Winner holds the centre longest</label>
+        <button>Create tournament</button>
+      </form>
+    </section>
+
+    <section>
+      <h2>Maps</h2>
+      <div id="maps"></div>
+      <div class="row" style="margin-top:16px"><a class="button plain" href="/?map-editor">Open map editor</a><button class="plain" id="upload">Upload map file</button><input id="file" type="file" accept=".txt" hidden></div>
+      <p class="soft">New rooms use the maps assigned to their mode. Without one they use the built-in map.</p>
+    </section>
+  </div>
+</main>
+<div id="note" role="status" hidden></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const MODES = { 0: "FFA", 1: "Team", 2: "Defuse", 4: "1v1" };
+const TAGS = { "": "Not used", "[ffa]": "FFA", "[team]": "Team", "[defuse]": "Defuse", "[1v1]": "1v1" };
+
+/** Creates an element. Text always goes in as text, so names cannot inject HTML. */
+function el(tag, props = {}, ...children) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...children.filter((c) => c != null));
+  return e;
+}
+let noteTimer;
+function note(text, error = false) {
+  $("note").textContent = text;
+  $("note").className = error ? "error" : "";
+  $("note").hidden = false;
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => ($("note").hidden = true), 4000);
+}
+async function api(path, method = "GET", body, headers = {}) {
+  const res = await fetch(path, { method, headers: body ? { ...headers, "Content-Type": "application/json" } : headers, body: body && JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401) show(false);
+  if (!res.ok) throw new Error(data.message || "The server answered with an error");
+  return data;
+}
+/** Runs an action, reports the result and reloads what it changed. */
+async function act(run, then) {
+  try {
+    const r = await run();
+    if (r?.message) note(r.message);
+    await then?.();
+  } catch (e) {
+    note(e.message, true);
+  }
+}
+let timer;
+function show(app) {
+  $("login").hidden = app;
+  $("app").hidden = !app;
+  clearInterval(timer);
+  if (app) {
+    act(loadRooms); act(loadTournaments); act(loadMaps);
+    timer = setInterval(() => { if (!document.hidden) loadRooms().catch(() => {}); }, 3000);
+  }
+}
+
+async function loadRooms() {
+  const { rooms, bots, max_bots } = await api("/api/admin/rooms");
+  const count = $("bots").count;
+  count.max = max_bots;
+  if (document.activeElement !== count) count.value = bots;
+  $("rooms").replaceChildren(...(rooms.length ? rooms.map(room) : [el("p", { className: "soft", textContent: "No open rooms. One opens as soon as somebody plays." })]));
+}
+function room({ info, players }) {
+  const teams = info.mode === 1 || info.mode === 2;
+  const row = (p) => el("tr", {},
+    el("td", { textContent: p.name + (p.alive ? "" : " (out)") }),
+    teams ? el("td", { className: "num", textContent: p.team ? p.team - 1 : "" }) : null,
+    ...[p.level, p.score, p.kills, p.deaths].map((v) => el("td", { className: "num", textContent: v })),
+    el("td", {}, p.bot ? "" : el("button", { className: "bad", textContent: "Kick", onclick: () => confirm(`Remove ${p.name} from this game?`) && act(() => api(`/api/admin/rooms/${info.id}/players/${p.id}`, "DELETE"), loadRooms) })));
+  const heads = ["Name", ...(teams ? ["Team"] : []), "Level", "Score", "Kills", "Deaths", ""];
+  return el("div", { className: "item" },
+    el("div", { className: "row" },
+      el("div", { className: "grow" },
+        el("h3", { textContent: `${MODES[info.mode]} room ${info.id}${info.tournament ? " (tournament)" : ""}` }),
+        el("div", { className: "soft", textContent: `${info.players} of ${info.capacity} players${info.bots ? `, ${info.bots} bots` : ""}, ${(info.mean_tick_us / 1000).toFixed(2)} ms per tick` })),
+      el("button", { className: "bad", textContent: "Close room", onclick: () => confirm("Close this room and disconnect everybody in it?") && act(() => api(`/api/admin/rooms/${info.id}`, "DELETE"), loadRooms) })),
+    players.length ? el("div", { className: "scroll" }, el("table", {},
+      el("thead", {}, el("tr", {}, ...heads.map((h, i) => el("th", { textContent: h, className: i ? "num" : "" })))),
+      el("tbody", {}, ...players.map(row)))) : null);
+}
+
+async function loadTournaments() {
+  const { tournaments } = await api("/api/tournaments");
+  tournaments.sort((a, b) => b.starts_at - a.starts_at);
+  $("tournaments").replaceChildren(...(tournaments.length ? tournaments.map((t) => el("div", { className: "item" },
+    el("div", { className: "row" },
+      el("div", { className: "grow" },
+        el("h3", { textContent: t.name }),
+        el("div", { className: "soft", textContent: `${MODES[t.mode]}, ${new Date(t.starts_at * 1000).toLocaleString()}, ${t.minutes} min, ${t.status}` }),
+        t.status === "finished" ? null : el("div", { className: "soft" }, "Organizer code ", el("code", { textContent: t.organizer_code }))),
+      el("button", { className: "bad", textContent: t.status === "finished" ? "Delete" : "Cancel", onclick: () => confirm(`Remove "${t.name}"${t.status === "finished" ? " and its results" : ""}?`) && act(() => api(`/api/tournaments/${t.code}`, "DELETE"), loadTournaments) })),
+    t.results.length ? el("div", { className: "scroll" }, el("table", {},
+      el("thead", {}, el("tr", {}, ...["Place", "Name", "Kills", "Deaths", "Score", ...(t.koth ? ["Seconds held"] : [])].map((h, i) => el("th", { textContent: h, className: i === 1 ? "" : "num" })))),
+      el("tbody", {}, ...t.results.slice(0, 20).map((r, i) => el("tr", {}, ...[i + 1, r.name, r.kills, r.deaths, r.score, ...(t.koth ? [r.held] : [])].map((v, c) => el("td", { textContent: v, className: c === 1 ? "" : "num" }))))))) : null))
+    : [el("p", { className: "soft", textContent: "No tournaments yet." })]));
+}
+
+const splitName = (name) => { const m = /^\s*(\[(?:ffa|team|defuse|1v1)\])\s*(.*)$/i.exec(name); return m ? [m[1].toLowerCase(), m[2]] : ["", name]; };
+async function loadMaps() {
+  const { maps } = await api("/api/getMaps");
+  $("maps").replaceChildren(...(maps.length ? maps.map((m) => {
+    const [tag, title] = splitName(m.name);
+    const save = (tag, title) => act(async () => { const full = await api(`/api/getMap/${m.id}`); return api("/api/updateMap", "PATCH", { id: m.id, name: `${tag} ${title}`.trim(), data: full.data }); }, loadMaps);
+    const mode = el("select", { ariaLabel: `Mode for ${title}`, onchange: () => save(mode.value, title) }, ...Object.entries(TAGS).map(([value, textContent]) => el("option", { value, textContent, selected: value === tag })));
+    return el("div", { className: "item row" },
+      el("div", { className: "grow", textContent: title }),
+      el("div", { style: "width:120px" }, mode),
+      el("button", { className: "plain", textContent: "Rename", onclick: () => { const n = prompt("New name", title); if (n?.trim()) save(tag, n.trim()); } }),
+      el("button", { className: "plain", textContent: "Download", onclick: () => act(async () => { const full = await api(`/api/getMap/${m.id}`); const a = el("a", { href: URL.createObjectURL(new Blob([full.data], { type: "text/plain" })), download: `${title}.txt` }); a.click(); URL.revokeObjectURL(a.href); }) }),
+      el("button", { className: "bad", textContent: "Delete", onclick: () => confirm(`Delete the map "${title}"? This cannot be undone.`) && act(() => api(`/api/deleteMap/${m.id}`, "DELETE"), loadMaps) }));
+  }) : [el("p", { className: "soft", textContent: "No stored maps." })]));
+}
+
+$("login-form").onsubmit = (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const secret = String.fromCharCode(...new TextEncoder().encode(`${f.user.value}:${f.password.value}`));
+  act(async () => {
+    try { await api("/login", "POST", undefined, { Authorization: `Basic ${btoa(secret)}` }); }
+    catch (err) { throw new Error(err.message === "Authentication required" ? "Wrong user or password. If ADMIN_PASS is not set on the server, the login is off." : err.message); }
+    f.password.value = "";
+    show(true);
+  });
+};
+$("logout").onclick = () => act(async () => { await api("/logout", "POST"); show(false); });
+$("announce").onsubmit = (e) => { e.preventDefault(); act(() => api("/api/admin/announce", "POST", { text: e.target.text.value }), () => e.target.reset()); };
+$("bots").onsubmit = (e) => { e.preventDefault(); act(() => api("/api/admin/bots", "POST", { count: +e.target.count.value }), loadRooms); };
+$("tournament").mode.onchange = (e) => ($("teams-field").hidden = e.target.value !== "1");
+$("tournament").onsubmit = (e) => {
+  e.preventDefault();
+  const f = e.target;
+  act(async () => {
+    await api("/api/tournaments", "POST", { name: f.elements.name.value, mode: +f.mode.value, teams: +f.teams.value, starts_at: Math.floor(new Date(f.starts.value) / 1000), minutes: +f.minutes.value, start_level: +f.start_level.value, koth: f.koth.checked });
+    f.reset(); $("teams-field").hidden = true;
+    return { message: "Tournament created" };
+  }, loadTournaments);
+};
+$("upload").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const file = $("file").files[0];
+  $("file").value = "";
+  if (file) act(async () => api("/api/createMap", "POST", { name: file.name.replace(/\.txt$/i, ""), data: await file.text() }), loadMaps);
+};
+fetch("/api/session").then((r) => show(r.ok), () => show(false));
+</script>
+</body>
+</html>

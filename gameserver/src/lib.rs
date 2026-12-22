@@ -3,6 +3,7 @@
 //! `territory` and `room` hold the simulation and know nothing about sockets;
 //! `modes` adds the per-mode rules, `hub` runs rooms and tournaments.
 
+pub mod bots;
 pub mod consts;
 pub mod geom;
 pub mod hub;

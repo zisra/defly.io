@@ -176,11 +176,11 @@ pub struct Player {
 
 pub struct Bullet {
     id: i32,
-    owner: i32,
+    pub owner: i32,
     creator: i32,
-    p: P,
+    pub p: P,
     last: P,
-    v: P,
+    pub v: P,
     life: i32,
     since: i32,
 }
@@ -208,7 +208,7 @@ const KEEP: (f64, f64) = (LOAD.0 + 10.0, LOAD.1 + 10.0);
 const CULL: (f64, f64) = (KEEP.0 + 15.0, KEEP.1 + 15.0);
 const STREAM_STEP: f64 = 5.0;
 /// Other players are visible, and shown on the minimap, up to this distance.
-const PLAYER_VIEW: f64 = 68.0;
+pub const PLAYER_VIEW: f64 = 68.0;
 
 pub struct World {
     pub cfg: Config,
@@ -264,6 +264,11 @@ impl World {
         };
         w.load_map();
         w
+    }
+
+    /// Makes every random choice repeatable (training and tests).
+    pub fn set_seed(&mut self, seed: u64) {
+        self.seed = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
     }
 
     /// (Re)builds the terrain from the current map.

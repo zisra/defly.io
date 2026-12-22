@@ -24,6 +24,7 @@ rusqlite = { version = "0.37", features = ["bundled"] }
 bytes = "1"
 base64 = "0.22"
 rustc-hash = "2"
+getrandom = "0.3"
 
 [dev-dependencies]
 tokio-tungstenite = "0.28"

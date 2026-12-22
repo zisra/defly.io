@@ -74,16 +74,25 @@ impl Map {
                     }
                 }
                 "KOTH" => m.koth = Some(Rect { x0: num(1)?, y0: num(2)?, x1: num(3)?, y1: num(4)? }),
+                // Written by the map editor: `t` is a bomb spot, `s` the corner of
+                // a 9x9 spawn area (1 blue, 2 red).
+                "t" => m.bombs.push(BombSpot { p: (num(2)?, num(3)?), radius: 6.0 }),
+                "s" => m.spawns.push((int(1)? + 1, (num(2)? + 4.5, num(3)? + 4.5))),
                 "SPAWN" => m.spawns.push((int(1)?, (num(2)?, num(3)?))),
                 "BOMB" => m.bombs.push(BombSpot { p: (num(2)?, num(3)?), radius: num(4).unwrap_or(6.0) }),
                 "d" => m.dots.push(MapDot { id: int(1)?, x: num(2)?, y: num(3)?, owner: int(4).unwrap_or(1) }),
-                "l" => m.lines.push(MapLine { from: int(1)?, to: int(2)?, owner: int(3).unwrap_or(1) }),
+                "l" => m.lines.push(MapLine { from: int(1)?, to: int(2)?, owner: int(3).unwrap_or(0) }),
                 "z" => m.zones.push(t[1..].iter().filter_map(|s| s.parse().ok()).collect()),
                 _ => {}
             }
         }
         if !(20.0..=5000.0).contains(&m.bounds.w) || !(20.0..=5000.0).contains(&m.bounds.h) {
             return Err("map size must be between 20 and 5000".into());
+        }
+        // Walls without an owner belong to whoever owns the tower they start at.
+        let owners: std::collections::HashMap<i32, i32> = m.dots.iter().map(|d| (d.id, d.owner)).collect();
+        for l in m.lines.iter_mut().filter(|l| l.owner == 0) {
+            l.owner = owners.get(&l.from).copied().unwrap_or(1);
         }
         Ok(m)
     }

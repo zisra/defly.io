@@ -2,6 +2,7 @@
 //! puts players into the fullest room with space, opens another room when all
 //! are full, closes empty extras, and runs tournaments in private rooms.
 
+use crate::bots::Crew;
 use crate::consts::*;
 use crate::maps::{Map, Store};
 use crate::room::{Config, Mode, World};
@@ -18,12 +19,33 @@ pub enum Cmd {
     Join { tx: mpsc::Sender<Bytes>, reply: oneshot::Sender<i32> },
     Message { id: i32, data: Bytes },
     Leave { id: i32 },
+    /// Admin: who is playing.
+    Report { reply: oneshot::Sender<Vec<PlayerInfo>> },
+    /// Admin: disconnect a player.
+    Kick { id: i32 },
+    /// Admin: show a line in everybody's chat.
+    Announce { text: String },
     Stop,
+}
+
+#[derive(Serialize)]
+pub struct PlayerInfo {
+    id: i32,
+    name: String,
+    team: i32,
+    level: u8,
+    score: i32,
+    kills: i32,
+    deaths: i32,
+    alive: bool,
+    bot: bool,
 }
 
 #[derive(Default)]
 struct Stats {
+    /// People, not counting bots.
     players: AtomicUsize,
+    bots: AtomicUsize,
     /// Mean and worst tick of the last second, in microseconds.
     mean_us: AtomicU32,
     peak_us: AtomicU32,
@@ -42,9 +64,10 @@ pub struct Room {
 
 #[derive(Serialize)]
 pub struct RoomInfo {
-    id: u32,
+    pub id: u32,
     mode: i32,
     players: usize,
+    bots: usize,
     capacity: usize,
     tournament: Option<String>,
     mean_tick_us: u32,
@@ -152,6 +175,8 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 pub struct Hub {
     rooms: Mutex<Vec<Arc<Room>>>,
     next: AtomicU32,
+    /// FFA rooms are filled with bots up to this many players.
+    pub bots: AtomicUsize,
     pub store: Mutex<Store>,
     pub tournaments: Mutex<Vec<Tournament>>,
 }
@@ -160,6 +185,7 @@ const ARENA: &str = include_str!("../maps/arena.txt");
 const DEFUSE: &str = include_str!("../maps/defuse.txt");
 /// Extra rooms close after being empty this long.
 const EMPTY_SECONDS: u64 = 60;
+pub const MAX_BOTS: usize = 30;
 
 impl Hub {
     pub fn new(store: Store) -> Arc<Self> {
@@ -171,6 +197,7 @@ impl Hub {
         Arc::new(Hub {
             rooms: Mutex::default(),
             next: AtomicU32::new(1),
+            bots: AtomicUsize::new(env_number("BOTS").unwrap_or(8).min(MAX_BOTS)),
             store: Mutex::new(store),
             tournaments: Mutex::new(tournaments),
         })
@@ -193,6 +220,12 @@ impl Hub {
         };
         let maps: Vec<Map> = rows.drain(..).filter_map(|r| {
             Map::parse(&r.name, &r.data).map_err(|e| eprintln!("map {} ignored: {e}", r.id)).ok()
+        }).filter(|m| {
+            let playable = mode != Mode::Defuse || !m.bombs.is_empty();
+            if !playable {
+                eprintln!("map {} ignored: it has no bomb spot", m.name);
+            }
+            playable
         }).collect();
         if !maps.is_empty() {
             return maps;
@@ -246,11 +279,22 @@ impl Hub {
             id: r.id,
             mode: r.mode.id(),
             players: r.stats.players.load(Relaxed),
+            bots: r.stats.bots.load(Relaxed),
             capacity: r.capacity,
             tournament: r.tournament.clone(),
             mean_tick_us: r.stats.mean_us.load(Relaxed),
             peak_tick_us: r.stats.peak_us.load(Relaxed),
         }).collect()
+    }
+
+    pub fn room(&self, id: u32) -> Option<Arc<Room>> {
+        lock(&self.rooms).iter().find(|r| r.id == id).cloned()
+    }
+
+    pub fn announce(&self, text: &str) {
+        for r in lock(&self.rooms).iter() {
+            let _ = r.tx.send(Cmd::Announce { text: text.into() });
+        }
     }
 
     pub fn stop_all(&self) {
@@ -379,20 +423,33 @@ fn ranking(w: &World) -> Vec<Standing> {
 fn run(hub: Arc<Hub>, room: Arc<Room>, cfg: Config, rx: Receiver<Cmd>) {
     println!("room {} open: {:?}{}", room.id, cfg.mode, if room.tournament.is_some() { " (tournament)" } else { "" });
     let mut world = World::new(cfg.clone());
+    let mut crew = Crew::default();
     let step = Duration::from_nanos(1_000_000_000 / TICK_RATE as u64);
     let mut next = Instant::now();
     let mut idle_since = Instant::now();
     let (mut sum, mut peak, mut n) = (0u64, 0u64, 0u64);
     'room: loop {
         // An empty room sleeps until somebody arrives; tournaments keep running.
-        if world.players.is_empty() && room.tournament.is_none() {
+        if people(&world) == 0 && room.tournament.is_none() {
+            if !world.players.is_empty() {
+                (world, crew) = (World::new(cfg.clone()), Crew::default());
+                room.stats.players.store(0, Relaxed);
+                room.stats.bots.store(0, Relaxed);
+            }
             room.stats.mean_us.store(0, Relaxed);
             room.stats.peak_us.store(0, Relaxed);
             match rx.recv_timeout(Duration::from_secs(5)) {
                 Ok(c) => {
-                    world = World::new(cfg.clone());
-                    if !apply(&mut world, c) {
+                    // Admin requests must not keep an empty room open.
+                    let joins = matches!(c, Cmd::Join { .. });
+                    if joins {
+                        (world, crew) = (World::new(cfg.clone()), Crew::default());
+                    }
+                    if !apply(&mut world, &crew, c) {
                         break;
+                    }
+                    if !joins {
+                        continue;
                     }
                     next = Instant::now();
                 }
@@ -405,7 +462,7 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, cfg: Config, rx: Receiver<Cmd>) {
                     let mut rooms = lock(&hub.rooms);
                     if let Ok(c) = rx.try_recv() {
                         drop(rooms);
-                        if !apply(&mut world, c) {
+                        if !apply(&mut world, &crew, c) {
                             break;
                         }
                     } else {
@@ -421,9 +478,14 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, cfg: Config, rx: Receiver<Cmd>) {
         let start = Instant::now();
         let ok = catch_unwind(AssertUnwindSafe(|| {
             while let Ok(c) = rx.try_recv() {
-                if !apply(&mut world, c) {
+                if !apply(&mut world, &crew, c) {
                     return false;
                 }
+            }
+            if world.cfg.mode == Mode::Ffa && room.tournament.is_none() {
+                // Bots make room for people.
+                let wanted = hub.bots.load(Relaxed).saturating_sub(people(&world));
+                crew.tick(&mut world, wanted);
             }
             world.step();
             true
@@ -435,7 +497,7 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, cfg: Config, rx: Receiver<Cmd>) {
                 // A bug in one room must not take the others down: its players
                 // are disconnected and it starts over with a clean world.
                 eprintln!("room {}: tick {} panicked, restarting the room", room.id, world.tick);
-                world = World::new(cfg.clone());
+                (world, crew) = (World::new(cfg.clone()), Crew::default());
             }
         }
         let us = start.elapsed().as_micros() as u64;
@@ -445,9 +507,11 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, cfg: Config, rx: Receiver<Cmd>) {
             room.stats.peak_us.store(peak as u32, Relaxed);
             (sum, peak, n) = (0, 0, 0);
         }
-        room.stats.players.store(world.players.len(), Relaxed);
+        let people = people(&world);
+        room.stats.players.store(people, Relaxed);
+        room.stats.bots.store(crew.len(), Relaxed);
         room.stats.open.store(world.dominant == 0 && world.finished.is_none(), Relaxed);
-        if !world.players.is_empty() {
+        if people > 0 {
             idle_since = Instant::now();
         }
         if world.closed {
@@ -468,8 +532,12 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, cfg: Config, rx: Receiver<Cmd>) {
     println!("room {} closed", room.id);
 }
 
+fn people(w: &World) -> usize {
+    w.players.values().filter(|p| p.net.is_some()).count()
+}
+
 /// Returns false when the room has to stop.
-fn apply(w: &mut World, c: Cmd) -> bool {
+fn apply(w: &mut World, crew: &Crew, c: Cmd) -> bool {
     match c {
         Cmd::Join { tx, reply } => {
             let id = w.connect(Some(tx));
@@ -479,6 +547,26 @@ fn apply(w: &mut World, c: Cmd) -> bool {
         }
         Cmd::Message { id, data } => w.message(id, &data),
         Cmd::Leave { id } => w.leave(id),
+        Cmd::Report { reply } => {
+            let mut all: Vec<PlayerInfo> = w.players.values().filter(|p| !p.name.is_empty()).map(|p| PlayerInfo {
+                id: p.id,
+                name: p.name.clone(),
+                team: p.team,
+                level: p.level,
+                score: p.score,
+                kills: p.kills,
+                deaths: p.deaths,
+                alive: p.alive,
+                bot: crew.has(p.id),
+            }).collect();
+            all.sort_by_key(|p| (p.bot, -p.score, p.id));
+            let _ = reply.send(all);
+        }
+        Cmd::Kick { id } => {
+            w.send(id, World::chat_line(-2, "An admin removed you from this game."));
+            w.leave(id);
+        }
+        Cmd::Announce { text } => w.broadcast(World::chat_line(-2, &text)),
         Cmd::Stop => return false,
     }
     true

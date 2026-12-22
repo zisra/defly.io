@@ -187,7 +187,7 @@ impl World {
         let points: Vec<P> = self.map.spawns.iter().filter(|s| s.0 == team).map(|s| s.1).collect();
         let base = if points.is_empty() { fallback } else { points[(self.rand() * points.len() as f64) as usize] };
         for _ in 0..60 {
-            let p = (base.0 + self.rand() * 12.0 - 6.0, base.1 + self.rand() * 12.0 - 6.0);
+            let p = (base.0 + self.rand() * 9.0 - 4.5, base.1 + self.rand() * 9.0 - 4.5);
             let mut near = Vec::new();
             self.t.lines_in(&Rect::around(p, 1.5, 1.5), &mut near);
             if b.margin(p) > 1.0

@@ -21,6 +21,7 @@ async fn start(port: u16) -> Server {
         .env("PORT", port.to_string())
         .env("DATABASE", dir.join("test.db"))
         .env("ADMIN_PASS", "test-only")
+        .env("BOTS", "0")
         .stdout(Stdio::null())
         .spawn()
         .unwrap();
@@ -238,4 +239,48 @@ async fn admin_needs_the_password_and_tournaments_run() {
     assert_eq!(l[1], 16);
     // Experimental FFA does not exist here.
     assert!(connect_async(format!("ws://127.0.0.1:{p}/3")).await.is_err());
+}
+
+async fn call(port: u16, method: &str, path: &str, extra: &str, body: &str) -> String {
+    let len = body.len();
+    http(port, &format!("{method} {path} HTTP/1.1\r\nHost: x\r\n{extra}\r\nContent-Type: application/json\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n{body}")).await
+}
+
+#[tokio::test]
+async fn admin_session_moderation_and_bots() {
+    let s = start(18106).await;
+    let p = s.1;
+    let basic = "Authorization: Basic YWRtaW46dGVzdC1vbmx5";
+    let out = call(p, "POST", "/login", basic, "").await;
+    let set = out.lines().find(|l| l.to_lowercase().starts_with("set-cookie:")).expect("a cookie").to_string();
+    assert!(set.contains("HttpOnly") && set.contains("SameSite=Strict"), "{set}");
+    let cookie = format!("Cookie: {}", set.split(": ").nth(1).unwrap().split(';').next().unwrap());
+    assert!(call(p, "GET", "/api/session", &cookie, "").await.starts_with("HTTP/1.1 200"));
+    assert!(call(p, "GET", "/api/session", "Cookie: admin=wrong", "").await.starts_with("HTTP/1.1 401"));
+
+    let mut a = Bot::join(p, "0", "anna").await;
+    let id = i32_at(&a.get(2).await, 1);
+    assert!(call(p, "POST", "/api/admin/announce", &cookie, r#"{"text":"hello all"}"#).await.starts_with("HTTP/1.1 200"));
+    let line = a.wait(41, |l| i32_at(l, 1) == -2).await;
+    assert_eq!(line[5], 9);
+
+    // Bots fill the room, and people can tell who is one.
+    call(p, "POST", "/api/admin/bots", &cookie, r#"{"count":3}"#).await;
+    a.wait(29, |m| i32_at(m, 1) != id).await;
+    a.wait(29, |m| i32_at(m, 1) != id).await;
+    let rooms = call(p, "GET", "/api/admin/rooms", &cookie, "").await;
+    assert_eq!(rooms.matches("\"bot\":true").count(), 2, "{rooms}");
+    assert!(rooms.contains("\"name\":\"bot Rotor\"") && rooms.contains("\"players\":1,"), "{rooms}");
+
+    assert!(call(p, "DELETE", &format!("/api/admin/rooms/1/players/{id}"), &cookie, "").await.starts_with("HTTP/1.1 200"));
+    let end = tokio::time::timeout(Duration::from_secs(5), async { while let Some(Ok(m)) = a.ws.next().await { if m.is_close() { break; } } }).await;
+    assert!(end.is_ok(), "a kicked player is disconnected");
+
+    call(p, "POST", "/logout", &cookie, "").await;
+    assert!(call(p, "GET", "/api/session", &cookie, "").await.starts_with("HTTP/1.1 401"));
+    // Guessing passwords gets blocked.
+    for _ in 0..10 {
+        call(p, "POST", "/login", "Authorization: Basic YTpi", "").await;
+    }
+    assert!(call(p, "POST", "/login", basic, "").await.starts_with("HTTP/1.1 429"));
 }
