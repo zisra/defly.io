@@ -1,0 +1,241 @@
+//! End-to-end checks over real WebSockets, reading packets the way the client does.
+use futures_util::{SinkExt, StreamExt};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+use tokio_tungstenite::{connect_async, tungstenite::Message, MaybeTlsStream, WebSocketStream};
+
+struct Server(Child, u16);
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+async fn start(port: u16) -> Server {
+    let dir = std::env::temp_dir().join(format!("defly-test-{port}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let c = Command::new(env!("CARGO_BIN_EXE_defly-server"))
+        .current_dir(&dir)
+        .env("PORT", port.to_string())
+        .env("DATABASE", dir.join("test.db"))
+        .env("ADMIN_PASS", "test-only")
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let s = Server(c, port);
+    for _ in 0..100 {
+        if tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_ok() {
+            return s;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("server did not start");
+}
+
+struct Bot {
+    ws: WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>,
+    seen: Vec<Vec<u8>>,
+}
+fn i32_at(b: &[u8], i: usize) -> i32 {
+    i32::from_be_bytes(b[i..i + 4].try_into().unwrap())
+}
+fn f32_at(b: &[u8], i: usize) -> f32 {
+    f32::from_be_bytes(b[i..i + 4].try_into().unwrap())
+}
+fn text(s: &str) -> Vec<u8> {
+    let u: Vec<u16> = s.encode_utf16().collect();
+    let mut v = vec![u.len() as u8];
+    u.iter().for_each(|c| v.extend(c.to_be_bytes()));
+    v
+}
+
+impl Bot {
+    async fn join(port: u16, path: &str, name: &str) -> Bot {
+        let (ws, _) = connect_async(format!("ws://127.0.0.1:{port}/{path}")).await.unwrap();
+        let mut b = Bot { ws, seen: vec![] };
+        let mut m = vec![1u8];
+        m.extend(text(name));
+        m.extend(text("local-session"));
+        m.extend(1i32.to_be_bytes());
+        m.extend(0i32.to_be_bytes());
+        m.push(5);
+        b.send(m).await;
+        b
+    }
+    async fn send(&mut self, m: Vec<u8>) {
+        self.ws.send(Message::Binary(m.into())).await.unwrap();
+    }
+    async fn input(&mut self, flags: u8, mv: f32, aim: f32, dist: f32) {
+        let mut m = vec![2, flags];
+        m.extend(mv.to_be_bytes());
+        m.extend(aim.to_be_bytes());
+        m.extend(0i16.to_be_bytes());
+        m.extend(dist.to_be_bytes());
+        self.send(m).await;
+    }
+    /// Waits for a packet with this opcode that satisfies `f`.
+    async fn wait(&mut self, op: u8, f: impl Fn(&[u8]) -> bool) -> Vec<u8> {
+        let end = Instant::now() + Duration::from_secs(20);
+        loop {
+            let left = end.saturating_duration_since(Instant::now());
+            let m = tokio::time::timeout(left, self.ws.next()).await
+                .unwrap_or_else(|_| panic!("no packet {op}; saw {:?}", self.ops())).unwrap().unwrap();
+            if let Message::Binary(b) = m {
+                self.seen.push(b.to_vec());
+                if b[0] == op && f(&b) {
+                    return b.to_vec();
+                }
+            }
+        }
+    }
+    async fn get(&mut self, op: u8) -> Vec<u8> {
+        self.wait(op, |_| true).await
+    }
+    fn ops(&self) -> Vec<u8> {
+        self.seen.iter().map(|b| b[0]).filter(|o| *o != 4).collect()
+    }
+}
+
+#[tokio::test]
+async fn ffa_join_build_and_capture() {
+    let s = start(18101).await;
+    let mut a = Bot::join(s.1, "0", "anna").await;
+    let init = a.get(2).await;
+    // The live server's values for the same fields.
+    let live = [1.0, 0.6, 0.3, f32::from_bits(0x3f2d_226f), 0.6, 7.0, 96.0, 48.0, 2.0, 30.0, 70.0, 40.0];
+    for (i, v) in live.iter().enumerate() {
+        assert_eq!(f32_at(&init, 17 + i * 4), *v, "init field {i}");
+    }
+    assert_eq!((f32_at(&init, 9), f32_at(&init, 13), i32_at(&init, 5)), (800.0, 800.0, 0));
+    assert_eq!(&init[83..97], &[8, 8, 8, 8, 8, 6, 8, 6, 0, 1, 2, 3, 4, 5]);
+    // Fly a triangle and drop a tower at every corner, then close it.
+    for dir in [0.0f32, 2.094, 4.189] {
+        a.send(vec![16]).await;
+        a.wait(12, |b| i32_at(b, 1) != 0).await;
+        a.input(2, dir, dir, 0.0).await;
+        tokio::time::sleep(Duration::from_millis(1300)).await;
+        a.input(0, dir, dir, 0.0).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    let z = a.wait(51, |_| true).await;
+    // No old areas, one new one with three walls and roughly 9.4² · √3/4.
+    assert_eq!(z[1..5], [0, 0, 0, 1]);
+    let area = f32_at(&z, 13);
+    assert!((25.0..60.0).contains(&area), "area {area}");
+    assert_eq!(i16::from_be_bytes([z[17], z[18]]), 3);
+    let lb = a.wait(11, |b| i32_at(b, 5) > 0).await;
+    assert_eq!(i32_at(&lb, 5), (area / 4.0) as i32);
+    let level = a.seen.iter().rfind(|b| b[0] == 21).unwrap();
+    assert_eq!(level[1], 1, "area {area} is worth level 1");
+}
+
+#[tokio::test]
+async fn team_choice_and_order() {
+    let s = start(18102).await;
+    let mut a = Bot::join(s.1, "1", "anna").await;
+    let teams = a.get(35).await;
+    assert_eq!((teams[1], teams[2], i32_at(&teams, 3)), (6, 8, 2));
+    a.send([vec![8], 3i32.to_be_bytes().to_vec()].concat()).await;
+    a.get(38).await;
+    assert_eq!(i32_at(a.seen.iter().find(|b| b[0] == 2).unwrap(), 73), 3);
+    let level = a.seen.iter().find(|b| b[0] == 21).unwrap();
+    assert_eq!((level[1], level[6]), (16, 16));
+    // Same order as the live server.
+    let want = [2u8, 36, 21, 29, 12, 11, 38];
+    let ops = a.ops();
+    let at: Vec<usize> = want.iter().map(|o| ops.iter().position(|x| x == o).unwrap_or_else(|| panic!("no {o} in {ops:?}"))).collect();
+    assert!(at.windows(2).all(|w| w[0] < w[1]), "order {ops:?}");
+}
+
+#[tokio::test]
+async fn duel_from_challenge_to_result() {
+    let s = start(18103).await;
+    let mut a = Bot::join(s.1, "4", "anna").await;
+    let ia = i32_at(&a.get(2).await, 1);
+    a.get(60).await;
+    let mut b = Bot::join(s.1, "4", "ben").await;
+    let ib = i32_at(&b.get(2).await, 1);
+    b.get(60).await;
+    b.send([vec![14], ia.to_be_bytes().to_vec()].concat()).await;
+    let c = a.wait(62, |_| true).await;
+    assert_eq!((i32_at(&c, 1), i32_at(&c, 9)), (ib, ib));
+    a.send([vec![15], ib.to_be_bytes().to_vec(), vec![1]].concat()).await;
+    assert_eq!(b.get(63).await[5], 1);
+    let init = b.get(2).await;
+    assert_eq!((i32_at(&init, 5), f32_at(&init, 9), f32_at(&init, 13)), (0, 1640.0, 820.0));
+    assert_eq!(init[83..90], [8, 8, 8, 8, 8, 0, 0]);
+    // 5 s countdown; then b, on the left, flies right while a shoots left at b.
+    tokio::time::sleep(Duration::from_millis(5200)).await;
+    a.input(1, 0.0, std::f32::consts::PI, 5.0).await;
+    let end = Instant::now() + Duration::from_secs(12);
+    b.input(2, 0.0, 0.0, 5.0).await;
+    let d = b.wait(10, |d| i32_at(d, 1) == ib).await;
+    assert!(Instant::now() < end);
+    assert_eq!((d[5], i32_at(&d, 6)), (1, ia), "killed by anna's bullet");
+    let r = b.get(40).await;
+    assert_eq!((i32_at(&r, 1), i32_at(&r, 5), r[9]), (ia, ib, 0));
+    let r = a.get(40).await;
+    assert_eq!(i32_at(&r, 1), ia);
+    // The winner is taken out with the special cause 4.
+    assert_eq!(a.wait(10, |d| i32_at(d, 1) == ia).await[5], 4);
+}
+
+#[tokio::test]
+async fn defuse_buy_and_eliminate() {
+    let s = start(18104).await;
+    let mut a = Bot::join(s.1, "2", "blue").await;
+    a.get(35).await;
+    a.send([vec![8], 2i32.to_be_bytes().to_vec()].concat()).await;
+    a.get(46).await;
+    let mut b = Bot::join(s.1, "2", "red").await;
+    b.get(35).await;
+    b.send([vec![8], 3i32.to_be_bytes().to_vec()].concat()).await;
+    let r = a.wait(44, |r| r[1] == 1).await;
+    assert!((9.0..=10.0).contains(&f32_at(&r, 2)));
+    a.send(vec![11, 2, 0]).await;
+    let m = a.wait(46, |m| m[13] == 2).await;
+    assert_eq!((f32_at(&m, 1), f32_at(&m, 5)), (0.0, 1000.0));
+    let l = a.seen.iter().rfind(|b| b[0] == 21).unwrap();
+    assert_eq!(l[7..14], [8, 2, 0, 244, 0, 0, 0]);
+    let r = a.wait(44, |r| r[1] == 2).await;
+    assert_eq!(f32_at(&r, 2), 180.0);
+    drop(b);
+    let r = a.wait(44, |r| r[1] == 3).await;
+    assert_eq!((r[6], r[7]), (2, 1), "blue wins because red is gone");
+}
+
+async fn http(port: u16, req: &str) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    s.write_all(req.as_bytes()).await.unwrap();
+    let mut out = String::new();
+    s.read_to_string(&mut out).await.unwrap();
+    out
+}
+
+#[tokio::test]
+async fn admin_needs_the_password_and_tournaments_run() {
+    let s = start(18105).await;
+    let p = s.1;
+    for r in ["GET /api/getMaps", "POST /api/createMap", "DELETE /api/deleteMap/1", "GET /api/tournaments", "POST /login"] {
+        let out = http(p, &format!("{r} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")).await;
+        assert!(out.starts_with("HTTP/1.1 401"), "{r}: {out}");
+    }
+    let auth = "Authorization: Basic YWRtaW46dGVzdC1vbmx5";
+    let body = r#"{"name":"Cup a=b","starts_at":0,"minutes":1,"start_level":16}"#;
+    let out = http(p, &format!("POST /api/tournaments HTTP/1.1\r\nHost: x\r\n{auth}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())).await;
+    assert!(out.starts_with("HTTP/1.1 201"), "{out}");
+    let code = out.split("\"code\":\"").nth(1).unwrap()[..8].to_string();
+    let list = http(p, "GET /servers/0.json HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await;
+    let body = list.split("\r\n\r\n").nth(1).unwrap();
+    assert_eq!(body.matches('=').count(), 2, "the client splits at '=': {body}");
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let mut a = Bot::join(p, &format!("0?t={code}"), "anna").await;
+    a.get(2).await;
+    let l = a.get(21).await;
+    assert_eq!(l[1], 16);
+    // Experimental FFA does not exist here.
+    assert!(connect_async(format!("ws://127.0.0.1:{p}/3")).await.is_err());
+}

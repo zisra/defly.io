@@ -1,0 +1,13 @@
+//! Authoritative game server for the defly client.
+//!
+//! `territory` and `room` hold the simulation and know nothing about sockets;
+//! `modes` adds the per-mode rules, `hub` runs rooms and tournaments.
+
+pub mod consts;
+pub mod geom;
+pub mod hub;
+pub mod maps;
+pub mod modes;
+pub mod proto;
+pub mod room;
+pub mod territory;

@@ -1,0 +1,666 @@
+//! Rules that only apply to one game mode: team choice, defuse rounds, duels.
+
+use crate::consts::*;
+use crate::geom::*;
+use crate::proto::*;
+use crate::room::*;
+use crate::territory::Territory;
+use bytes::Bytes;
+use rustc_hash::FxHashMap;
+
+pub const BLUE: i32 = 2;
+pub const RED: i32 = 3;
+
+// Defuse timing and prices. Live values except where noted.
+const BUY_SECONDS: i32 = 10;
+const ROUND_SECONDS: i32 = 180;
+const BOMB_SECONDS: i32 = 60;
+const END_SECONDS: i32 = 5; // assumed
+const LATE_BUY_SECONDS: i32 = 20; // buying still worked 19 s into a round
+const PLANT_SECONDS: i32 = 5; // assumed
+const DEFUSE_SECONDS: i32 = 5; // assumed
+const ROUNDS_PER_SIDE: i32 = 5;
+const START_MONEY: i32 = 1000;
+const MAX_MONEY: i32 = 6000;
+const VEHICLE_COST: [i32; 6] = [0, 2000, 1000, 2000, 3000, 4000];
+/// Speed, bullet speed, range, reload, build range, tower shield, tower health.
+/// 0 and 2 were read from the live game, the others derived from the shop bars.
+const VEHICLE_SKILLS: [[i8; 7]; 6] = [
+    [12, 0, 2, -18, 0, 0, 0],
+    [8, 0, -4, -24, 0, 0, 0],
+    [8, 2, 0, -12, 0, 0, 0],
+    [6, 4, 4, -18, 0, 0, 0],
+    [0, 0, -2, -5, 0, 0, 0],
+    [2, 16, 8, -48, 0, 0, 0],
+];
+const VEHICLE_ACCURACY: [f64; 6] = [1.0, 0.0, 0.6666, 0.8333, 0.5, 0.9666];
+/// Largest random deviation of a vehicle with 0% accuracy (assumed, radians).
+const MAX_DEVIATION: f64 = 0.17;
+/// Items 100..104: helicopter shield, EMP, tower health, tower shield, build range.
+const GEAR_COST: [i32; 5] = [3000, 1000, 2000, 2000, 3000];
+const GEAR_MAX: [u8; 5] = [1, 2, 1, 2, 2];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[repr(u8)]
+pub enum Phase {
+    /// Not enough players; everybody can fly around and practise.
+    #[default]
+    Waiting = 0,
+    Buy = 1,
+    Running = 2,
+    Ended = 3,
+    Planted = 4,
+}
+
+#[derive(Default)]
+pub struct Round {
+    pub phase: Phase,
+    pub until: i32,
+    pub number: i32,
+    started: i32,
+    /// Someone is planting or defusing: (player, spot, tick when done).
+    action: Option<(i32, usize, i32)>,
+    spot: usize,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Gear {
+    pub vehicle: u8,
+    pub shield: u8,
+    items: [u8; 5],
+    pub money: i32,
+    spent: i32,
+    earned: i32,
+}
+
+impl Gear {
+    fn value(&self) -> i32 {
+        VEHICLE_COST[self.vehicle as usize] + (0..5).map(|i| GEAR_COST[i] * self.items[i] as i32).sum::<i32>()
+    }
+    fn skills(&self) -> [i8; 7] {
+        let mut s = VEHICLE_SKILLS[self.vehicle as usize];
+        s[HEALTH] += 2 * self.items[2] as i8;
+        s[SHIELD] += 4 * self.items[3] as i8;
+        s[BUILD] += 4 * self.items[4] as i8;
+        s
+    }
+    fn fresh() -> Self {
+        Gear { money: START_MONEY, ..Default::default() }
+    }
+}
+
+#[derive(Default)]
+pub struct Duel {
+    /// Arena number → (player, player, start tick).
+    pub matches: FxHashMap<usize, (i32, i32, i32)>,
+}
+const ARENA_COLS: usize = 10;
+const ARENA_ROWS: usize = 5;
+/// The client keeps both players frozen for its first 300 ticks (live).
+const DUEL_COUNTDOWN: i32 = 300;
+
+impl World {
+    pub fn tick_mode(&mut self) {
+        match self.cfg.mode {
+            Mode::Defuse => self.tick_defuse(),
+            Mode::Duel => self.tick_duels(),
+            _ => {}
+        }
+    }
+
+    pub fn frozen(&self, p: &Player) -> bool {
+        match self.cfg.mode {
+            Mode::Defuse => self.round.phase == Phase::Buy,
+            Mode::Duel => p.arena.and_then(|a| self.duel.matches.get(&a)).is_none_or(|m| self.tick - m.2 < DUEL_COUNTDOWN),
+            _ => false,
+        }
+    }
+
+    // ---- team choice ----
+
+    fn members(&self, team: i32) -> Vec<i32> {
+        let mut v: Vec<i32> =
+            self.players.values().filter(|p| p.joined && !p.ghost && p.team == team).map(|p| p.id).collect();
+        v.sort_unstable();
+        v
+    }
+
+    fn team_open(&self, team: i32, areas: &FxHashMap<i32, f64>) -> bool {
+        let size = |t: i32| self.members(t).len();
+        let teams = 2..2 + self.cfg.teams as i32;
+        let least = teams.map(size).min().unwrap_or(0);
+        let percent = areas.get(&team).copied().unwrap_or(0.0) / self.map.bounds.area() * 100.0;
+        size(team) < self.cfg.team_size
+            && size(team) < least + 2
+            && percent <= TEAM_JOIN_MAX_PERCENT
+            && (self.dominant == 0 || self.dominant == team)
+    }
+
+    pub fn send_teams(&mut self, id: i32) {
+        let areas = self.areas();
+        let mut w = W::op(35).u8(self.cfg.team_size as u8).u8(self.cfg.teams as u8);
+        for t in 2..2 + self.cfg.teams as i32 {
+            let m = self.members(t);
+            w = w.i32(t)
+                .f32(areas.get(&t).copied().unwrap_or(0.0) / self.map.bounds.area() * 100.0)
+                .u8(self.team_open(t, &areas) as u8)
+                .u8(m.len() as u8);
+            for i in m {
+                w = w.i32(i);
+            }
+        }
+        self.send(id, w.done());
+    }
+
+    pub fn choose_team(&mut self, id: i32, team: i32) {
+        if self.players[&id].joined {
+            return;
+        }
+        if !(2..2 + self.cfg.teams as i32).contains(&team) || !self.team_open(team, &self.areas()) {
+            return self.send_teams(id);
+        }
+        let p = self.players.get_mut(&id).unwrap();
+        p.joined = true;
+        p.team = team;
+        p.gear = Gear::fresh();
+        let name = p.name.clone();
+        self.reset_progress(id, 0);
+        self.announce(id);
+        self.enter(id);
+        if self.cfg.mode == Mode::Defuse {
+            self.apply_gear(id);
+            self.show_round(id);
+            if matches!(self.round.phase, Phase::Ended | Phase::Planted) {
+                self.players.get_mut(&id).unwrap().alive = false;
+                self.spectate(id, 0, None);
+            }
+        }
+        self.send_team(team, W::op(39).str(&format!("{name} joined your team")).done());
+    }
+
+    // ---- defuse ----
+
+    pub fn defuse_spawn(&mut self, id: i32) -> P {
+        let team = self.players[&id].team;
+        let b = self.map.bounds;
+        let fallback = (b.w * if team == BLUE { 0.2 } else { 0.8 }, b.h / 2.0);
+        let points: Vec<P> = self.map.spawns.iter().filter(|s| s.0 == team).map(|s| s.1).collect();
+        let base = if points.is_empty() { fallback } else { points[(self.rand() * points.len() as f64) as usize] };
+        for _ in 0..60 {
+            let p = (base.0 + self.rand() * 12.0 - 6.0, base.1 + self.rand() * 12.0 - 6.0);
+            let mut near = Vec::new();
+            self.t.lines_in(&Rect::around(p, 1.5, 1.5), &mut near);
+            if b.margin(p) > 1.0
+                && near.is_empty()
+                && self.t.zone_at(p, |z| z.owner == MAP_OWNER).is_none()
+                && !self.players.values().any(|o| o.id != id && o.alive && dist(o.p, p) < 2.0)
+            {
+                return p;
+            }
+        }
+        base
+    }
+
+    fn round_packet(&self) -> Bytes {
+        let left = (self.round.until - self.tick).max(0) as f64 / 60.0;
+        W::op(44).u8(self.round.phase as u8).f32(left).done()
+    }
+
+    fn show_round(&mut self, id: i32) {
+        for (i, b) in self.map.bombs.clone().iter().enumerate() {
+            self.send(id, W::op(42).i32(i as i32).f32(b.p.0).f32(b.p.1).f32(b.radius).done());
+        }
+        if self.round.phase == Phase::Waiting {
+            self.send(id, World::chat_line(-2, "Waiting for players in both teams"));
+        } else if self.round.phase != Phase::Ended {
+            self.send(id, self.round_packet());
+        }
+    }
+
+    fn send_money(&mut self, id: i32) {
+        let g = self.players[&id].gear;
+        let b = W::op(46).f32(g.money as f64).f32(g.spent as f64).f32(g.earned as f64).u8(g.vehicle).raw(&g.items).done();
+        self.send(id, b);
+    }
+
+    fn apply_gear(&mut self, id: i32) {
+        let p = self.players.get_mut(&id).unwrap();
+        p.skills = p.gear.skills();
+        p.gear.shield = p.gear.items[0];
+        self.sync_level(id, true);
+        self.send_money(id);
+    }
+
+    fn pay(&mut self, id: i32, amount: i32) {
+        if let Some(p) = self.players.get_mut(&id) {
+            let room = (MAX_MONEY - p.gear.value() - p.gear.money).max(0);
+            let got = amount.min(room);
+            p.gear.money += got;
+            p.gear.earned += got;
+            self.send_money(id);
+        }
+    }
+
+    pub fn reward_kill(&mut self, id: i32) {
+        if self.cfg.mode == Mode::Defuse {
+            self.pay(id, 500);
+        }
+    }
+    pub fn reward_damage(&mut self, id: i32, hp: u8) {
+        if self.cfg.mode == Mode::Defuse {
+            self.pay(id, 10 * hp as i32);
+        }
+    }
+
+    pub fn trade(&mut self, id: i32, item: u8, sell: bool) {
+        let open = match self.round.phase {
+            Phase::Waiting | Phase::Buy => true,
+            Phase::Running => self.tick - self.round.started < LATE_BUY_SECONDS * TICK_RATE,
+            _ => false,
+        };
+        let p = self.players.get_mut(&id).unwrap();
+        if !open || !p.alive {
+            return;
+        }
+        let g = &mut p.gear;
+        let cost = if item < 6 {
+            let new = if sell { 0 } else { item as usize };
+            let cost = VEHICLE_COST[new] - VEHICLE_COST[g.vehicle as usize];
+            if (sell && item != g.vehicle) || cost > g.money {
+                return;
+            }
+            g.vehicle = new as u8;
+            cost
+        } else if (100..105).contains(&item) {
+            let i = item as usize - 100;
+            if sell {
+                if g.items[i] == 0 {
+                    return;
+                }
+                g.items[i] -= 1;
+                -GEAR_COST[i]
+            } else {
+                if g.items[i] >= GEAR_MAX[i] || GEAR_COST[i] > g.money {
+                    return;
+                }
+                g.items[i] += 1;
+                GEAR_COST[i]
+            }
+        } else {
+            return;
+        };
+        g.money -= cost;
+        g.spent += cost;
+        self.apply_gear(id);
+    }
+
+    /// Shot directions relative to the aim: vehicle 1 fires a spread, the others
+    /// deviate at random according to their accuracy.
+    pub fn spread(&mut self, id: i32) -> Vec<f64> {
+        if self.cfg.mode != Mode::Defuse {
+            return vec![0.0];
+        }
+        let v = self.players[&id].gear.vehicle as usize;
+        if v == 1 {
+            return vec![-MAX_DEVIATION, 0.0, MAX_DEVIATION];
+        }
+        let r = self.rand() * 2.0 - 1.0;
+        vec![r * (1.0 - VEHICLE_ACCURACY[v]) * MAX_DEVIATION]
+    }
+
+    pub fn break_gear_shield(&mut self, id: i32) -> bool {
+        let g = &mut self.players.get_mut(&id).unwrap().gear;
+        if g.shield == 0 {
+            return false;
+        }
+        g.shield = 0;
+        g.items[0] = 0;
+        self.send_money(id);
+        true
+    }
+
+    pub fn use_emp(&mut self, id: i32, dir: f64, d: f64) {
+        let g = &mut self.players.get_mut(&id).unwrap().gear;
+        if g.items[1] > 0 {
+            g.items[1] -= 1;
+            self.throw(id, true, dir, d);
+            self.send_money(id);
+        }
+    }
+
+    /// An EMP takes away helicopter shields and superpower charge.
+    pub fn drain(&mut self, id: i32) {
+        let p = self.players.get_mut(&id).unwrap();
+        p.sp_active = false;
+        p.sp_charge = 0.0;
+        if self.cfg.mode == Mode::Defuse {
+            self.break_gear_shield(id);
+        } else {
+            self.send_charge(id);
+        }
+    }
+
+    pub fn drain_towers(&mut self, at: P, owner: i32) {
+        let mut ids = Vec::new();
+        self.t.dots_in(&Rect::around(at, BLAST_RADIUS, BLAST_RADIUS), &mut ids);
+        for i in ids {
+            let d = &self.t.dots[&i];
+            if d.owner != owner && d.owner != MAP_OWNER && dist(d.p, at) <= BLAST_RADIUS {
+                self.t.disable_shield(i);
+            }
+        }
+    }
+
+    fn alive_in(&self, team: i32) -> usize {
+        self.players.values().filter(|p| p.alive && p.team == team).count()
+    }
+
+    fn set_phase(&mut self, phase: Phase, seconds: i32) {
+        self.round.phase = phase;
+        self.round.until = self.tick + seconds * TICK_RATE;
+    }
+
+    /// Resets the map and brings everybody back, switching sides every 5 rounds.
+    pub fn start_round(&mut self) {
+        self.round.number += 1;
+        self.round.action = None;
+        let switch = self.round.number > 1 && (self.round.number - 1) % ROUNDS_PER_SIDE == 0;
+        if switch && self.cfg.maps.len() > 1 {
+            self.map_index = (self.map_index + 1) % self.cfg.maps.len();
+            self.map = self.cfg.maps[self.map_index].clone();
+        }
+        self.load_map();
+        let mut ids: Vec<i32> = self.players.values().filter(|p| p.joined && !p.ghost).map(|p| p.id).collect();
+        ids.sort_unstable();
+        for id in &ids {
+            let p = self.players.get_mut(id).unwrap();
+            if switch {
+                p.team = if p.team == BLUE { RED } else { BLUE };
+                p.gear = Gear::fresh();
+            }
+            p.alive = false;
+            p.gear.spent = 0;
+            p.gear.earned = 0;
+        }
+        self.set_phase(Phase::Buy, BUY_SECONDS);
+        for &id in &ids {
+            self.enter(id);
+            self.apply_gear(id);
+            self.show_round(id);
+        }
+        let left = ROUNDS_PER_SIDE - (self.round.number - 1) % ROUNDS_PER_SIDE;
+        self.broadcast(World::chat_line(0, &format!("Teams will switch in {left} round(s)")));
+        if switch && self.cfg.maps.len() > 1 {
+            let text = format!("The map is now: {}", self.map.name);
+            self.broadcast(World::chat_line(0, &text));
+        }
+    }
+
+    /// Reasons: 0 time ran out, 1 everybody killed, 2 bomb exploded, 3 defused.
+    fn end_round(&mut self, winner: i32, reason: u8) {
+        self.stop_action();
+        self.set_phase(Phase::Ended, END_SECONDS);
+        let b = W::op(44).u8(3).f32(END_SECONDS as f64).u8(winner as u8).u8(reason).done();
+        self.broadcast(b);
+        let bonus = if reason == 2 { 2000 } else { 0 };
+        let ids: Vec<(i32, i32)> = self.players.values().filter(|p| p.joined).map(|p| (p.id, p.team)).collect();
+        for (id, team) in ids {
+            self.pay(id, if team == winner { bonus } else { 1000 });
+        }
+    }
+
+    fn stop_action(&mut self) {
+        if let Some((_, spot, _)) = self.round.action.take() {
+            self.broadcast(W::op(45).u8(1).u8(spot as u8).i32(0).done());
+        }
+    }
+
+    /// The player of `team` who stands still inside a usable bomb spot.
+    fn holder(&self, team: i32, only: Option<usize>) -> Option<(i32, usize)> {
+        let mut ids: Vec<&Player> = self.players.values().filter(|p| {
+            p.alive && p.team == team && !p.input.moving && !p.input.shoot && p.v == (0.0, 0.0)
+        }).collect();
+        // Whoever started keeps going.
+        ids.sort_by_key(|p| (self.round.action.is_none_or(|a| a.0 != p.id), p.id));
+        ids.iter().find_map(|p| {
+            self.map.bombs.iter().enumerate()
+                .find(|(i, b)| only.is_none_or(|o| o == *i) && dist(b.p, p.p) <= b.radius)
+                .map(|(i, _)| (p.id, i))
+        })
+    }
+
+    /// Runs planting or defusing; returns the player who just finished.
+    fn progress(&mut self, team: i32, only: Option<usize>, seconds: i32) -> Option<(i32, usize)> {
+        let holder = self.holder(team, only);
+        if self.round.action.map(|a| (a.0, a.1)) != holder {
+            self.stop_action();
+            if let Some((id, spot)) = holder {
+                self.round.action = Some((id, spot, self.tick + seconds * TICK_RATE));
+                self.broadcast(W::op(45).u8(0).u8(spot as u8).i32(seconds * 1000).done());
+            }
+        }
+        let (id, spot, at) = self.round.action?;
+        if self.tick < at {
+            return None;
+        }
+        self.round.action = None;
+        self.broadcast(W::op(45).u8(2).u8(spot as u8).i32(0).done());
+        Some((id, spot))
+    }
+
+    fn tick_defuse(&mut self) {
+        let over = self.tick >= self.round.until;
+        match self.round.phase {
+            Phase::Waiting => {
+                if !self.members(BLUE).is_empty() && !self.members(RED).is_empty() {
+                    self.round.number = 0;
+                    self.start_round();
+                }
+            }
+            Phase::Buy => {
+                if over {
+                    self.set_phase(Phase::Running, ROUND_SECONDS);
+                    self.round.started = self.tick;
+                    self.broadcast(self.round_packet());
+                }
+            }
+            Phase::Running => {
+                if self.alive_in(RED) == 0 {
+                    self.end_round(BLUE, 1);
+                } else if self.alive_in(BLUE) == 0 {
+                    self.end_round(RED, 1);
+                } else if let Some((id, spot)) = self.progress(RED, None, PLANT_SECONDS) {
+                    self.round.spot = spot;
+                    self.pay(id, 1000);
+                    self.set_phase(Phase::Planted, BOMB_SECONDS);
+                    self.broadcast(self.round_packet());
+                } else if over {
+                    self.end_round(BLUE, 0);
+                }
+            }
+            Phase::Planted => {
+                if self.alive_in(BLUE) == 0 {
+                    self.end_round(RED, 1);
+                } else if let Some((id, _)) = self.progress(BLUE, Some(self.round.spot), DEFUSE_SECONDS) {
+                    self.pay(id, 4000);
+                    self.end_round(BLUE, 3);
+                } else if over {
+                    self.end_round(RED, 2);
+                }
+            }
+            Phase::Ended => {
+                if over {
+                    if self.members(BLUE).is_empty() || self.members(RED).is_empty() {
+                        self.start_round();
+                        self.round.phase = Phase::Waiting;
+                        self.broadcast(World::chat_line(-2, "Waiting for players in both teams"));
+                    } else {
+                        self.start_round();
+                    }
+                }
+            }
+        }
+    }
+
+    /// A dead player loses the vehicle and everything bought.
+    pub fn lose_gear(&mut self, id: i32) {
+        let g = &mut self.players.get_mut(&id).unwrap().gear;
+        *g = Gear { money: g.money, spent: g.spent, earned: g.earned, ..Default::default() };
+    }
+
+    // ---- duels ----
+
+    /// 50 copies of the arena map side by side, as on the live server.
+    pub fn load_arenas(&mut self) {
+        let (w, h) = (self.map.bounds.w, self.map.bounds.h);
+        self.t = Territory::new(Bounds { w: w * ARENA_COLS as f64, h: h * ARENA_ROWS as f64, shape: Shape::Square });
+        for i in 0..ARENA_COLS * ARENA_ROWS {
+            self.t.load(&self.map, ((i % ARENA_COLS) as f64 * w, (i / ARENA_COLS) as f64 * h));
+        }
+    }
+
+    fn arena_center(&self, i: usize) -> P {
+        let b = self.map.bounds;
+        ((i % ARENA_COLS) as f64 * b.w + b.w / 2.0, (i / ARENA_COLS) as f64 * b.h + b.h / 2.0)
+    }
+
+    pub fn duel_spawn(&self, id: i32) -> Option<P> {
+        let a = self.players[&id].arena?;
+        let c = self.arena_center(a);
+        let side = if self.duel.matches.get(&a)?.0 == id { -20.0 } else { 20.0 };
+        Some((c.0 + side, c.1))
+    }
+
+    fn lobby_entry(&self, ids: &[i32]) -> Bytes {
+        let mut w = W::op(60).i32(ids.len() as i32);
+        for i in ids {
+            let p = &self.players[i];
+            w = w.i32(*i).i32(p.kills).i32(p.deaths).u8(p.arena.is_some() as u8);
+        }
+        w.done()
+    }
+
+    pub fn enter_lobby(&mut self, id: i32) {
+        let c = self.arena_center(0);
+        let p = self.players.get_mut(&id).unwrap();
+        p.joined = true;
+        p.p = c;
+        if let Some(n) = p.net.as_mut() {
+            n.base = self.tick - 1000;
+        }
+        self.send_init(id);
+        let mut ids: Vec<i32> = self.players.values().filter(|p| p.joined && p.id != id).map(|p| p.id).collect();
+        for i in &ids {
+            self.send(id, self.meta(&self.players[i]));
+        }
+        self.send(id, self.meta(&self.players[&id]));
+        self.announce(id);
+        let own = self.lobby_entry(&[id]);
+        for i in &ids {
+            self.send(*i, own.clone());
+        }
+        ids.push(id);
+        self.send(id, self.lobby_entry(&ids));
+    }
+
+    pub fn challenge(&mut self, id: i32, to: i32) {
+        let free = |w: &World, i: i32| w.players.get(&i).is_some_and(|p| p.joined && p.arena.is_none());
+        if id == to || !free(self, id) || !free(self, to) {
+            return;
+        }
+        let list = &mut self.players.get_mut(&to).unwrap().challengers;
+        if !list.contains(&id) {
+            list.push(id);
+            self.send_challenges(to, id);
+        }
+    }
+
+    fn send_challenges(&mut self, id: i32, newest: i32) {
+        let list = self.players[&id].challengers.clone();
+        let mut w = W::op(62).i32(newest).i32(list.len() as i32);
+        for c in list {
+            w = w.i32(c);
+        }
+        self.send(id, w.done());
+    }
+
+    pub fn answer(&mut self, id: i32, from: i32, yes: bool) {
+        let p = self.players.get_mut(&id).unwrap();
+        let Some(i) = p.challengers.iter().position(|&c| c == from) else { return };
+        p.challengers.remove(i);
+        let busy = p.arena.is_some();
+        self.send_challenges(id, 0);
+        let ready = !busy && self.players.get(&from).is_some_and(|p| p.arena.is_none());
+        let arena = (0..ARENA_COLS * ARENA_ROWS).find(|a| !self.duel.matches.contains_key(a));
+        let Some(arena) = arena.filter(|_| yes && ready) else {
+            return self.send(from, W::op(63).i32(id).u8(0).done());
+        };
+        self.send(from, W::op(63).i32(id).u8(1).done());
+        self.send(id, W::op(63).i32(from).u8(2).done());
+        self.duel.matches.insert(arena, (from, id, self.tick));
+        for i in [from, id] {
+            let p = self.players.get_mut(&i).unwrap();
+            p.arena = Some(arena);
+            p.challengers.clear();
+            self.reset_progress(i, 0);
+        }
+        self.enter(from);
+        self.enter(id);
+        let b = self.lobby_entry(&[from, id]);
+        self.broadcast(b);
+    }
+
+    fn tick_duels(&mut self) {
+        let done: Vec<(usize, i32, i32)> = self.duel.matches.iter().filter_map(|(a, m)| {
+            let dead = |i: i32| self.players.get(&i).is_none_or(|p| !p.alive);
+            match (dead(m.0), dead(m.1)) {
+                (false, false) => None,
+                (true, true) => Some((*a, 0, m.0)),
+                (true, false) => Some((*a, m.1, m.0)),
+                (false, true) => Some((*a, m.0, m.1)),
+            }
+        }).collect();
+        for (a, winner, loser) in done {
+            self.finish_duel(a, winner, loser, false);
+        }
+    }
+
+    fn finish_duel(&mut self, arena: usize, winner: i32, loser: i32, cancelled: bool) {
+        let Some((a, b, _)) = self.duel.matches.remove(&arena) else { return };
+        let result = W::op(40).i32(winner).i32(loser).u8(cancelled as u8).done();
+        let code = if cancelled { 2 } else if winner == 0 { 1 } else { 0 };
+        for i in [a, b] {
+            self.send(i, result.clone());
+            if self.players.get(&i).is_some_and(|p| p.alive) {
+                self.players.get_mut(&i).unwrap().alive = false;
+                self.broadcast(W::op(10).i32(i).u8(CAUSE_REMOVED).i32(0).f32(0.0).done());
+            }
+            self.wipe(i);
+        }
+        let other = if winner == 0 { if loser == a { b } else { a } } else { winner };
+        self.broadcast(World::chat_line(0, &format!("1v1RESULT/{code}/{loser}/{other}")));
+        for i in [a, b] {
+            if let Some(p) = self.players.get_mut(&i) {
+                p.arena = None;
+            }
+        }
+        let still: Vec<i32> = [a, b].into_iter().filter(|i| self.players.contains_key(i)).collect();
+        let list = self.lobby_entry(&still);
+        self.broadcast(list);
+    }
+
+    pub fn leave_duel(&mut self, id: i32) {
+        if let Some(a) = self.players.get(&id).and_then(|p| p.arena) {
+            if let Some(m) = self.duel.matches.get(&a) {
+                let other = if m.0 == id { m.1 } else { m.0 };
+                self.finish_duel(a, other, id, true);
+            }
+        }
+        if self.players.get(&id).is_some_and(|p| p.joined) {
+            for p in self.players.values_mut() {
+                p.challengers.retain(|c| *c != id);
+            }
+            self.broadcast(W::op(61).i32(id).done());
+        }
+    }
+}
