@@ -94,6 +94,7 @@ async fn main() {
         .route("/servers/{file}", get(server_list))
         .route("/", get(root))
         .route("/{mode}", get(play))
+        .route("/{mode}/{again}", get(play_cached))
         .fallback_service(tower_http::services::ServeDir::new(&dist))
         .layer(
             tower_http::cors::CorsLayer::new()
@@ -396,6 +397,11 @@ async fn root(state: State<Shared>, req: Request<Body>) -> Response {
 async fn play(state: State<Shared>, Path(mode): Path<String>, req: Request<Body>) -> Response {
     let mode = mode.parse().ok().and_then(Mode::from_id);
     entry(state, mode, req).await
+}
+
+/// Browsers may still run a cached client that adds the mode to the address itself.
+async fn play_cached(state: State<Shared>, Path((_, mode)): Path<(String, String)>, req: Request<Body>) -> Response {
+    play(state, Path(mode), req).await
 }
 
 /// `/` and `/<mode>` are sockets for the game and files for everybody else.

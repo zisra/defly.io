@@ -259,6 +259,8 @@ async fn admin_needs_the_password_and_tournaments_run() {
     a.get(2).await;
     let l = a.get(21).await;
     assert_eq!(l[1], 16);
+    // An older client from the browser's cache repeats the mode.
+    Bot::join(p, "0/0", "cached").await.get(2).await;
     // Experimental FFA does not exist here.
     assert!(connect_async(format!("ws://127.0.0.1:{p}/3")).await.is_err());
 }
