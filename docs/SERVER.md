@@ -1,6 +1,6 @@
 # Game server
 
-`gameserver/` is the server, written in Rust. `server/` is the old TypeScript version, kept for reference only.
+`gameserver/` is the server, written in Rust. `server/api/database/main.db` is its default database.
 
 | File | Contents |
 | --- | --- |
@@ -98,7 +98,7 @@ To run a tournament as its organizer, open the home page with `/?streamTourney`,
 
 ## The client is the reference
 
-`src/scripts.js` is the only source of truth for the protocol. The other documents in this folder and the old server in `server/` contain mistakes; where they disagree with `scripts.js`, `scripts.js` is right.
+`src/scripts.js` is the only source of truth for the protocol. The other documents in this folder may contain mistakes; where they disagree with `scripts.js`, `scripts.js` is right.
 
 The client's game logic, controls and packets stay as they are; the server adapts to them. Only the home page, skins and other cosmetics may change. `/servers/<mode>.json` therefore gives each mode its own address (`host/<mode>`), and the running or next tournament as `TR`.
 

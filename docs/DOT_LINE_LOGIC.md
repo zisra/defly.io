@@ -1,10 +1,6 @@
 # Defly.io Dot & Line Mechanics: Comprehensive Specification & Architecture
 
-> **Notice**: This document details the exact client-side (`src/scripts.js`) and server-side (`server/game/building.ts`, `server/game/combat.ts`, `server/game/geometry.ts`) implementation of towers (dots), walls (lines), and territory zones in Defly.io.
-
----
-
-> Paths under `server/` refer to the old TypeScript server, kept for reference. The running server is `gameserver/` (Rust); where they differ, see [SERVER.md](SERVER.md).
+> `src/scripts.js` is the only source of truth; this document was written by reading it and may contain mistakes. The server's side is in `gameserver/src/territory.rs` and `gameserver/src/room.rs`, its measured values in [SERVER.md](SERVER.md). Line numbers of `scripts.js` are approximate.
 
 ## Table of Contents
 
@@ -17,7 +13,6 @@
 7. [Visual Rendering Pipeline (PIXI.js)](#7-visual-rendering-pipeline-pixijs)
 8. [Collision Physics & Combat Interactions](#8-collision-physics--combat-interactions)
 9. [Territory Formation, Splits & Nesting](#9-territory-formation-splits--nesting)
-10. [Architecture & Lifecycle Sequence Diagram](#10-architecture--lifecycle-sequence-diagram)
 
 ---
 
@@ -70,6 +65,8 @@ The game runs at **60 Hz (60 ticks/s)** with an authoritative server. Building a
 | **31** | Server $\to$ Client | `MinimapScanlines`    | $5 + 3 \times S$ bytes    | 96x96 horizontal scanline territory spans.           |
 
 ---
+
+The server never sends 6, 7 and 8: it uses the list versions 49, 50 and 51.
 
 ### 2.2 Detailed Binary Formats
 
@@ -137,7 +134,7 @@ $$\text{Offset} = \min(D_{\text{aim}}, \text{MaxBuildDistance})$$
 $$X_t = \text{clamp}(X_{\text{player}} + \text{Offset} \cdot \cos(\theta), \, R_{\text{dot}}, \, W_{\text{map}} - R_{\text{dot}})$$
 $$Y_t = \text{clamp}(Y_{\text{player}} + \text{Offset} \cdot \sin(\theta), \, R_{\text{dot}}, \, H_{\text{map}} - R_{\text{dot}})$$
 
-Where $R_{\text{dot}} = 0.5$ (`DOT_RADIUS`).
+Where $R_{\text{dot}} = 0.6$ (`DOT_RADIUS`).
 
 ```
                 Helicopter (Xp, Yp)
@@ -169,14 +166,14 @@ The client renders two predictive guides in the animation loop (`src/scripts.js:
 
 | Attribute         | Base Value                    | Skill Affected         | Formula                                                                                  | Max Level               |
 | ----------------- | ----------------------------- | ---------------------- | ---------------------------------------------------------------------------------------- | ----------------------- |
-| **Radius**        | `0.5`                         | Fixed (`DOT_RADIUS`)   | Constant                                                                                 | -                       |
+| **Radius**        | `0.6`                         | Fixed (`DOT_RADIUS`)   | Constant                                                                                 | -                       |
 | **Max HP**        | `1`                           | Skill 6 (Tower Health) | $1 + \min\left(4, \left\lfloor \frac{\text{skills}[6] \times 4}{8} \right\rfloor\right)$ | 5 HP (at Level 8)       |
 | **Shield**        | None (`0.0`)                  | Skill 5 (Tower Shield) | $\text{skills}[5] > 0 \,?\, 1.0 : 0.0$                                                   | Active at Level $\ge 1$ |
 | **Shield Radius** | $1.709 \times R_{\text{dot}}$ | Fixed constant         | Multiplier `1.709089011247097`                                                           | -                       |
 
 ### 4.2 Tower Damage & Shield Mechanics
 
-- **Shield Absorption**: If a tower has an active shield (`shieldAppear === 1.0`), the shield completely absorbs one full projectile hit or explosive blast without decreasing the tower's hitpoints. The shield is stripped (`shieldAppear = 0`), and the server broadcasts Opcode 30 (`DotRepaired`) with shield=0 (`src/scripts.js:2347`, `server/game/combat.ts:184`).
+- **Shield Absorption**: If a tower has an active shield (`shieldAppear === 1.0`), the shield completely absorbs one full projectile hit or explosive blast without decreasing the tower's hitpoints. The shield is stripped (`shieldAppear = 0`), and the server broadcasts Opcode 30 (`DotRepaired`) with shield=0 (`src/scripts.js:2347`).
 - **Health Depletion**: Once the shield is down, each bullet or explosion damage decreases the tower's HP by 1, broadcasting Opcode 22 (`DotDamaged`).
 - **Destruction**: When HP reaches 0:
   1. The server broadcasts Opcode 9 (`DotDestroyed`).
@@ -190,7 +187,7 @@ The client renders two predictive guides in the animation loop (`src/scripts.js:
 Towers positioned inside their owner's territory passively regenerate health and shields:
 
 - Every 60 ticks (1 second), the server inspects all damaged player towers (`hp < maxHP`).
-- If `isPointInPolygon(d.x, d.y, zoneVertices)` is true for a friendly active zone, the tower recovers +1 HP (and its shield if unlocked), broadcasting Opcode 30 (`server/game/world.ts:162`).
+- If `isPointInPolygon(d.x, d.y, zoneVertices)` is true for a friendly active zone, the tower recovers +1 HP (and its shield if unlocked), broadcasting Opcode 30.
 
 ---
 
@@ -198,7 +195,7 @@ Towers positioned inside their owner's territory passively regenerate health and
 
 ### 5.1 The Two-Phase Building State Machine
 
-Building follows an anchor-and-link state machine (`server/game/building.ts:500`):
+Building follows an anchor-and-link state machine:
 
 ```mermaid
 stateDiagram-v2
@@ -216,7 +213,7 @@ stateDiagram-v2
 
 ### 5.2 Chain Building & Snapping
 
-1. **Snapping to Existing Towers**: If the target $(X_t, Y_t)$ is within `DOT_RADIUS` (0.5 units) of an existing tower owned by the player, the build action snaps directly to that tower instead of creating a new one.
+1. **Snapping to Existing Towers**: If the target $(X_t, Y_t)$ is within `DOT_RADIUS` (0.6 units) of an existing tower owned by the player, the build action snaps directly to that tower instead of creating a new one.
 2. **Anchor Advancement**: When a line is successfully linked between `Anchor` and `Destination`, the destination tower immediately becomes the **new active anchor**. This allows players to hold or tap `Spacebar` while flying to lay down continuous walls across the map ("chaining").
 3. **Proximity Protection**: Attempting to build too close to any tower (distance $< \text{DOT\_MIN\_DIST} = 2.0$ units, including the currently anchored tower) produces **Building Error 2** (`"Can't build: too close from existing dot"`). The active anchor remains selected and is never cancelled or disconnected.
 
@@ -347,7 +344,7 @@ $$\text{Width} = \sqrt{(x_2 - x_1)^2 + (y_2 - y_1)^2} - (R_{\text{dot1}} + R_{\t
 
 ### 8.1 Player vs Wall Collision
 
-Player collision behavior depends entirely on wall ownership (`server/game/combat.ts:333`):
+Player collision behavior depends entirely on wall ownership:
 
 1. **Friendly Walls**: **Zero collision**. Friendly helicopters fly completely unobstructed over their own walls and territory.
 2. **Enemy Walls**: **Lethal**. Touching an enemy wall segment ($dist(P, \text{segment}) \le R_{\text{player}} + \text{WALL\_THICKNESS}$) causes the helicopter to immediately explode:
@@ -355,12 +352,12 @@ Player collision behavior depends entirely on wall ownership (`server/game/comba
    - Killer credit: Awarded to the wall owner.
    - Bounty: Wall owner receives **+500 points** and **+500 XP**.
    - Client banner: `"You crashed into [Player]'s wall"`.
-3. **Map / Admin Walls (`ownerId === 1`)**: **Non-lethal physical barrier**. Players slide along map walls without taking damage (`resolveMapWallCollision` in `server/game/building.ts:200`). Dots connected to map walls share the wall collision capsule; solitary unconnected dots do not collide.
+3. **Map / Admin Walls (`ownerId === 1`)**: **Non-lethal physical barrier**. Players slide along map walls without taking damage (`resolveMapWallCollision`). Dots connected to map walls share the wall collision capsule; solitary unconnected dots do not collide.
 
 ### 8.2 Bullet vs Wall Collision
 
 - **Lines are Invulnerable**: Bullets **cannot** damage or destroy wall lines.
-- **Specular Reflection**: When a bullet intersects an enemy wall line segment, it bounces off using standard elastic specular reflection (`server/game/combat.ts:250`):
+- **Specular Reflection**: When a bullet intersects an enemy wall line segment, it bounces off using standard elastic specular reflection:
   $$\vec{v}' = \vec{v} - 2(\vec{v} \cdot \hat{n})\hat{n}$$
   Where $\hat{n}$ is the unit normal vector of the wall segment.
 - **Tower Vulnerability**: Only the endpoint towers can be shot and destroyed. Destroying a tower collapses all walls attached to it.
@@ -405,63 +402,3 @@ The size is the shoelace area of the outline.
 - A loop closed around your own areas replaces them. Only the newly enclosed ground gives points.
 - When the outer area is destroyed, remembered inner loops that are still closed come back.
 - Grey map areas that a player encloses are hidden the same way and return later.
-
----
-
-## 10. Architecture & Lifecycle Sequence Diagram
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Player as Player Helicopter
-    participant Client as PIXI Client (scripts.js)
-    participant Server as WS Server (building.ts)
-    participant Combat as Combat Manager (combat.ts)
-
-    Note over Player,Client: 1. Aiming & Prediction
-    Player->>Client: Move mouse & hold Space
-    Client->>Client: Calculate target point & draw ghost preview (playerLine)
-    Client->>Server: Opcode 16 (BuildRequest)
-
-    Note over Server: 2. Server Validation & Creation
-    Server->>Server: Validate DOT_MIN_DIST, lengthOfLine, & linesIntersect
-    alt Valid First Tower
-        Server->>Server: Create Dot 1 (hp: 1..5, shield: 0/1)
-        Server-->>Client: Opcode 6 (DotCreated)
-        Server-->>Player: Opcode 12 (ActiveAnchorDot = Dot 1)
-    else Valid Line to Dot 2
-        Server->>Server: Create Line (Dot 1 <-> Dot 2)
-        Server-->>Client: Opcode 7 (LineCreated)
-        Server-->>Player: Opcode 12 (ActiveAnchorDot = Dot 2)
-        alt Closes Cycle / Polygon
-            Server->>Server: BFS finds cycle; compute Shoelace Area
-            alt Player Zone Enclosed / Enclosing
-                Server->>Server: Submerge inner zone (no duplicate darkening)
-            end
-            Server-->>Client: Opcode 8 (ZoneCreatedAnimated)
-            Server-->>Client: Opcode 31 (MinimapScanlines)
-        end
-    else Invalid (e.g. crossing enemy line)
-        Server-->>Player: Opcode 5 (BuildingError = 1)
-        Client->>Player: Show "Can't cross enemy lines" banner
-    end
-
-    Note over Combat,Server: 3. Combat & Destruction
-    actor Enemy as Enemy Player
-    Enemy->>Combat: Shoots bullet at Tower
-    Combat->>Combat: Bullet hits Dot (dist <= DOT_RADIUS + BULLET_RADIUS)
-    alt Shield Active
-        Combat->>Combat: Shield absorbs hit; shield = 0
-        Combat-->>Client: Opcode 30 (DotRepaired, shield: 0)
-    else Shield Down
-        Combat->>Combat: HP decreases; hp <= 0
-        Combat-->>Client: Opcode 9 (DotDestroyed)
-        Combat->>Server: destroyDot(dotId)
-        Server->>Server: Delete connected lines & dissolve territory
-        Server-->>Client: Opcode 15 (ZoneRemoveAnimated)
-        opt Intact Submerged Zone Exists
-            Server->>Server: Revive inner zone to active zones
-            Server-->>Client: Opcode 8 (ZoneCreatedAnimated)
-        end
-    end
-```

@@ -1,20 +1,5 @@
 {
   "LOCAL": {
     "uri": "localhost:8000/1"
-  },
-  "EU1": {
-    "uri": "eu6.defly.io:3015"
-  },
-  "TOK1": {
-    "uri": "tok5.defly.io:3015"
-  },
-  "USE1": {
-    "uri": "use9.defly.io:3025"
-  },
-  "USW1": {
-    "uri": "usw6.defly.io:3025"
-  },
-  "TR": {
-    "uri": "use5.defly.io:3008"
   }
 }

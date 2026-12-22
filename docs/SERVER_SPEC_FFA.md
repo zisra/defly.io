@@ -1,8 +1,6 @@
 # Defly.io FFA (Game-Mode 0) Server Specification & Protocol Architecture
 
-> **Notice**: This specification is reverse-engineered directly from the client source code (`src/scripts.js` and `index.html`) of `defly-client`. All packet opcodes, byte offsets, data types, physics equations, and gameplay mechanics documented here are verified against the client implementation.
-
-> The packet layouts below are current. For the measured constants, the other modes and the server itself see [SERVER.md](SERVER.md), which wins where the two differ.
+> `src/scripts.js` is the only source of truth; this document was written by reading it and may contain mistakes. For the game values, the other modes and the server itself see [SERVER.md](SERVER.md), which wins where the two differ.
 
 ---
 
@@ -93,35 +91,9 @@ function writeString(view: DataView, offset: number, str: string): number {
 
 ---
 
-## 2. Server Discovery & Handshake Flow
+## 2. Handshake
 
-### 2.1 Server List Discovery: `GET /servers/0.json`
-
-The client requests `/servers/0.json` (where `0` denotes FFA game mode).
-For local testing, the client expects:
-
-```json
-{
-  "LOCAL": { "uri": "localhost:8000" }
-}
-```
-
-Before joining, the client sends a 3-ping sequence:
-
-1. Client connects WebSocket to `ws://localhost:8000`.
-2. Client sends 1-byte message: `[99]`.
-3. Server echoes 1-byte message: `[99]`.
-4. Client measures RTT and closes socket.
-
-### 2.2 Local Session Connection
-
-When the user clicks "Play":
-
-- The client sets `serverUri = "localhost:8000"` and `sessionId = "local-session"`.
-- Establishes a binary WebSocket connection to `ws://localhost:8000`.
-- On `socket.onopen`, the client transmits **Opcode 1 (Handshake)**.
-
-### 2.3 Handshake Packet: Opcode 1 (Client $\to$ Server)
+### 2.1 Handshake Packet: Opcode 1 (Client $\to$ Server)
 
 Total size: Variable ($3 + 2 \times L_u + 2 \times L_t + 9$ bytes).
 
@@ -665,9 +637,7 @@ Size: 1 byte (`[99]`). Sent periodically by client to calculate RTT latency. Ser
 
 ---
 
-## 5. Game Mechanics & Simulation Rules (FFA Mode)
-
-### 5.1 Player Kinematics
+## 5. Movement
 
 Movement physics in `src/scripts.js` (`DP(z, V)`):
 
@@ -689,104 +659,3 @@ Movement physics in `src/scripts.js` (`DP(z, V)`):
 4. **Position Step & Boundary Clamping**:
    $$x \gets x + \frac{v_x}{60}, \quad y \gets y + \frac{v_y}{60}$$
    Clamped within $[0, \text{mapWidth}]$ and $[0, \text{mapHeight}]$.
-
----
-
-### 5.2 Building Mechanics
-
-1. **Tower Placement Position**:
-   Towers are placed ahead of the helicopter according to Skill 4 (Build Range):
-   $$\text{offset} = \min\left(\text{aimDistance}, \frac{\text{upgrades}[4]}{2}\right)$$
-   $$x_{\text{dot}} = x + \text{offset} \times \cos(\text{aimDir}), \quad y_{\text{dot}} = y + \text{offset} \times \sin(\text{aimDir})$$
-2. **Tower Overlap & Proximity Constraints**:
-   - Must be at least $\text{dotRadius} \times 2$ away from all existing towers.
-   - Must not be placed directly on top of existing lines.
-3. **Connecting Walls**:
-   - If an active anchor tower $D_1$ exists:
-     - Distance $\text{dist}(D_1, D_2)$ must be $\le \text{lengthOfLine}$.
-     - Line segment $(D_1, D_2)$ must NOT intersect any existing enemy wall line.
-   - On placement:
-     - Send Opcode 6 (Dot created)
-     - Send Opcode 7 (Line created)
-     - Update anchor: `ownPlayer = D_2` (Opcode 12)
-
----
-
-### 5.3 Cycle & Territory Detection (Planar Polygon Tracing)
-
-1. Treat the player's network of dots and lines as an undirected planar graph.
-2. When a new edge $(u, v)$ is added:
-   - Perform a Depth-First Search (DFS) or face-tracing to detect if a cycle is completed.
-   - If a closed simple cycle $C = (p_0, p_1, \dots, p_{k-1}, p_0)$ is formed ($k \ge 3$):
-     - Compute polygon area using the **Shoelace Formula**:
-       $$\text{Area} = \frac{1}{2} \left| \sum_{i=0}^{k-1} (x_i y_{i+1} - x_{i+1} y_i) \right|$$
-     - Award Score: $\Delta \text{Score} = \lceil \text{Area} / 4 \rceil$ points.
-     - Broadcast Opcode 8 with the polygon line IDs and side flags.
-     - Rasterize polygon to 96x96 minimap scanlines and broadcast Opcode 31.
-
----
-
-### 5.4 Combat & Collisions
-
-1. **Shooting Projectiles**:
-   - When player has `flags & 1` (`shooting`):
-     - Check reload timer: $\Delta t \ge \text{reloadTicks} \times (1 - \frac{\text{upgrades}[3] \times 0.4}{8})$.
-     - Spawn bullet at $(x, y)$ with velocity:
-       $$s_x = \cos(\text{aimDir}) \times \text{bulletSpeed}, \quad s_y = \sin(\text{aimDir}) \times \text{bulletSpeed}$$
-     - Lifetime: $TV \times (1 + \frac{\text{upgrades}[2] \times 0.5}{8})$ ticks.
-     - Broadcast Opcode 13.
-2. **Bullet Collisions**:
-   - **Bullet vs Tower**: Distance $\le \text{dotRadius} + \text{bulletRadius}$.
-     - Decrement tower HP by 1 (Opcode 22).
-     - Despawn bullet (Opcode 14).
-     - If $\text{HP} \le 0$: Destroy tower (Opcode 9), destroy all connected lines (Opcode 7 / Opcode 15), award killer $+10$ points.
-   - **Bullet vs Wall Line**: Check segment-segment intersection between bullet trajectory and wall line. If intersected, bullet is deflected/destroyed (Opcode 14).
-   - **Bullet vs Player**: Distance $\le \text{playerSize} + \text{bulletRadius}$.
-     - If player has active Shield superpower (`superpower == 3`): shield breaks.
-     - Otherwise: Player dies (`deathCause = 1`), killer receives $+500$ points, victim territory wiped (Opcode 52).
-3. **Player vs Enemy Wall**:
-   - Check if helicopter circle intersects any enemy line segment.
-   - If collision occurs: Player dies (`deathCause = 2`), wall owner credited with kill, victim territory wiped (Opcode 52).
-4. **Player vs Player Collision**:
-   - Distance between two helicopters $\le 2 \times \text{playerSize}$.
-   - Both players explode (`deathCause = 3`).
-
----
-
-### 5.5 XP, Leveling & Skills
-
-- **Max Level**: 32.
-- **Points to Level**:
-  $$\text{XP}_{\text{required}}(L) = 50 + L \times 60$$
-- **XP Sources**:
-  - Territory claimed: $+1$ XP per unit area
-  - Enemy tower destroyed: $+10$ XP
-  - Enemy player killed: $+500$ XP
-- Each level grants $+1$ upgrade point (`upgradePointsToSpend`).
-- **Skills (7 Total, Max 8 per skill)**:
-  1. `0: Player Speed`: Increases $fV$ and $TV$ by up to $+30\%$.
-  2. `1: Bullet Speed`: Increases projectile velocity $zV$ by up to $+40\%$.
-  3. `2: Bullet Range`: Increases projectile lifetime $TV$ by up to $+50\%$.
-  4. `3: Reload Speed`: Reduces firing cooldown by up to $+40\%$.
-  5. `4: Build Range`: Increases max dot placement offset $\frac{\text{upgrades}[4]}{2}$.
-  6. `5: Tower Shield`: Adds regenerating shield hitpoint to towers.
-  7. `6: Tower Health`: Increases tower base HP from 1 up to 5.
-
----
-
-### 5.6 80% Map Dominance & Victory Condition
-
-- Total map area:
-  $$ tD = \begin{cases}
-  \text{mapWidth} \times \text{mapHeight} & (\text{Square}, iV=0) \\
-  \frac{3\sqrt{3}}{2} \left(\frac{\text{mapWidth}}{2}\right)^2 & (\text{Hexagon}, iV=1) \\
-  \pi \times \frac{\text{mapWidth}}{2} \times \frac{\text{mapHeight}}{2} & (\text{Circle}, iV=2)
-  \end{cases}$$
-  $$
-- Map Control $\% = \frac{\text{playerTerritoryArea} \times 100}{tD}$.
-- If player control reaches $\ge 80\%$:
-  - Broadcast Opcode 54 with `playerId`.
-  - The dominant player gains minimap radar visibility of all enemy helicopters.
-  - If the dominant player eliminates all other players:
-    - Broadcast Opcode 40 (Game won celebration).
-    - Server restarts room after 10 seconds.
