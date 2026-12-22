@@ -16,6 +16,7 @@ const BUY_SECONDS: i32 = 10;
 const ROUND_SECONDS: i32 = 180;
 const BOMB_SECONDS: i32 = 60;
 const END_SECONDS: i32 = 5; // assumed
+const VOTE_SECONDS: i32 = 10; // assumed: a longer break while people vote for a map
 const LATE_BUY_SECONDS: i32 = 20; // buying still worked 19 s into a round
 const PLANT_SECONDS: i32 = 5; // assumed
 const DEFUSE_SECONDS: i32 = 5; // assumed
@@ -137,6 +138,9 @@ impl World {
     }
 
     pub fn send_teams(&mut self, id: i32) {
+        if !self.players[&id].joined {
+            self.send_metas(id); // Without them the client lists "Unknown" players.
+        }
         let areas = self.areas();
         let mut w = W::op(35).u8(self.cfg.team_size as u8).u8(self.cfg.teams as u8);
         for t in 2..2 + self.cfg.teams as i32 {
@@ -167,6 +171,9 @@ impl World {
         self.reset_progress(id, 0);
         self.announce(id);
         self.enter(id);
+        if !self.players[&id].joined {
+            return; // No room; the client asks again.
+        }
         if self.cfg.mode == Mode::Defuse {
             self.apply_gear(id);
             self.show_round(id);
@@ -175,6 +182,7 @@ impl World {
                 self.spectate(id, 0, None);
             }
         }
+        self.send_ghosts(W::op(39).str(&format!("{name} joined the game in team #{team}")).done());
         self.send_team(team, W::op(39).str(&format!("{name} joined your team")).done());
     }
 
@@ -362,12 +370,15 @@ impl World {
 
     /// Resets the map and brings everybody back, switching sides every 5 rounds.
     pub fn start_round(&mut self) {
+        self.begin(Phase::Buy);
+    }
+
+    fn begin(&mut self, phase: Phase) {
         self.round.number += 1;
         self.round.action = None;
         let switch = self.round.number > 1 && (self.round.number - 1) % ROUNDS_PER_SIDE == 0;
-        if switch && self.cfg.maps.len() > 1 {
-            self.map_index = (self.map_index + 1) % self.cfg.maps.len();
-            self.map = self.cfg.maps[self.map_index].clone();
+        if switch {
+            self.next_map();
         }
         self.load_map();
         let mut ids: Vec<i32> = self.players.values().filter(|p| p.joined && !p.ghost).map(|p| p.id).collect();
@@ -382,16 +393,24 @@ impl World {
             p.gear.spent = 0;
             p.gear.earned = 0;
         }
-        self.set_phase(Phase::Buy, BUY_SECONDS);
+        self.set_phase(phase, BUY_SECONDS);
         for &id in &ids {
             self.enter(id);
             self.apply_gear(id);
             self.show_round(id);
         }
+        let ghosts: Vec<i32> = self.players.values().filter(|p| p.ghost).map(|p| p.id).collect();
+        for id in ghosts {
+            self.show_world(id);
+            self.show_round(id);
+        }
+        if phase == Phase::Waiting {
+            return;
+        }
         let left = ROUNDS_PER_SIDE - (self.round.number - 1) % ROUNDS_PER_SIDE;
         self.broadcast(World::chat_line(0, &format!("Teams will switch in {left} round(s)")));
         if switch && self.cfg.maps.len() > 1 {
-            let text = format!("The map is now: {}", self.map.name);
+            let text = format!("The map is now: {}", self.map.title());
             self.broadcast(World::chat_line(0, &text));
         }
     }
@@ -399,8 +418,10 @@ impl World {
     /// Reasons: 0 time ran out, 1 everybody killed, 2 bomb exploded, 3 defused.
     fn end_round(&mut self, winner: i32, reason: u8) {
         self.stop_action();
-        self.set_phase(Phase::Ended, END_SECONDS);
-        let b = W::op(44).u8(3).f32(END_SECONDS as f64).u8(winner as u8).u8(reason).done();
+        let vote = self.round.number % ROUNDS_PER_SIDE == 0 && self.open_vote();
+        let seconds = if vote { VOTE_SECONDS } else { END_SECONDS };
+        self.set_phase(Phase::Ended, seconds);
+        let b = W::op(44).u8(3).f32(seconds as f64).u8(winner as u8).u8(reason).done();
         self.broadcast(b);
         let bonus = if reason == 2 { 2000 } else { 0 };
         let ids: Vec<(i32, i32)> = self.players.values().filter(|p| p.joined).map(|p| (p.id, p.team)).collect();
@@ -491,9 +512,7 @@ impl World {
             Phase::Ended => {
                 if over {
                     if self.members(BLUE).is_empty() || self.members(RED).is_empty() {
-                        self.start_round();
-                        self.round.phase = Phase::Waiting;
-                        self.broadcast(World::chat_line(-2, "Waiting for players in both teams"));
+                        self.begin(Phase::Waiting);
                     } else {
                         self.start_round();
                     }
@@ -602,6 +621,7 @@ impl World {
             let p = self.players.get_mut(&i).unwrap();
             p.arena = Some(arena);
             p.challengers.clear();
+            self.send_challenges(i, 0); // Clears the list on their screen.
             self.reset_progress(i, 0);
         }
         self.enter(from);
@@ -657,8 +677,11 @@ impl World {
             }
         }
         if self.players.get(&id).is_some_and(|p| p.joined) {
-            for p in self.players.values_mut() {
-                p.challengers.retain(|c| *c != id);
+            // Before packet 61, while the client still knows the name.
+            let asked: Vec<i32> = self.players.values().filter(|p| p.challengers.contains(&id)).map(|p| p.id).collect();
+            for i in asked {
+                self.players.get_mut(&i).unwrap().challengers.retain(|c| *c != id);
+                self.send_challenges(i, 0);
             }
             self.broadcast(W::op(61).i32(id).done());
         }

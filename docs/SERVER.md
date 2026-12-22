@@ -4,7 +4,7 @@
 
 | File | Contents |
 | --- | --- |
-| `consts.rs` | Every constant; `live` marks values read from defly.io |
+| `consts.rs` | Every constant; `live` marks values seen on defly.io |
 | `territory.rs` | Towers, walls and areas ([rules](DOT_LINE_LOGIC.md#9-territory-formation-splits--nesting)) |
 | `room.rs` | One game: movement, bullets, superpowers, what each client sees |
 | `modes.rs` | Team choice, defuse rounds and shop, duels |
@@ -66,7 +66,11 @@ The dashboard does all of this; the commands are for scripts. Needs the admin lo
 curl -u admin:PASSWORD -H "Content-Type: application/json" -d '{"name":"Friday Cup","mode":0,"starts_at":1798300800,"minutes":30,"start_level":16,"koth":false}' http://localhost:8000/api/tournaments
 ```
 
+Optional fields: `teams` and `team_names`, `team_colors` (1-12), `skins` (1-25; the only ones allowed), `hide_positions` (no other players on the minimap) and `hide_names`.
+
 The reply holds the join `code` and an `organizer_code`. The next tournament is announced through `/servers/0.json`, and its private room opens at the start time (`/0?t=CODE`). The ranking is kills minus deaths, or seconds holding the centre with `koth`. `GET /api/tournaments` lists results; `DELETE /api/tournaments/CODE` cancels one.
+
+To run a tournament as its organizer, open the home page with `/?streamTourney`, press Join and enter the `organizer_code`. You join as an invisible observer: O follows the next player, R the leader, H shows the teams and N starts a new game.
 
 ## Measured on defly.io
 
@@ -84,9 +88,9 @@ The reply holds the join `code` and an `organizer_code`. The next tournament is 
 | Inactivity | 120 s |
 | Defuse | $1000 start, $6000 cap, 10 s shop, 180 s round, 60 s bomb |
 
-## Not confirmed
+## Best guesses
 
-These follow the client or the old server, because the live game did not show them: shield strength per skill point, exact reload, speed and range gain per skill point, most vehicle stats, strength of defuse gear, plant and defuse time (5 s), pay after a lost round, XP for territory, and merging of areas.
+`src/scripts.js` does not contain these values, and the live game did not show them: XP per level and for territory, shield strength and tower health per skill point, bullet speed, range and reload gain per point, vehicle stats beyond the bars in the shop, plant and defuse time (5 s), pay after a lost round, length of a map vote (10 s), and merging of areas. The meaning of organizer commands 2, 5 and 6 is inferred from the client's key names.
 
 ## Tests
 
@@ -94,4 +98,14 @@ These follow the client or the old server, because the live game did not show th
 
 ## The client is the reference
 
+`src/scripts.js` is the only source of truth for the protocol. The other documents in this folder and the old server in `server/` contain mistakes; where they disagree with `scripts.js`, `scripts.js` is right.
+
 The client's game logic, controls and packets stay as they are; the server adapts to them. Only the home page, skins and other cosmetics may change. `/servers/<mode>.json` therefore gives each mode its own address (`host/<mode>`), and the running or next tournament as `TR`.
+
+## Protocol coverage
+
+The server answers every packet the client can send: 1, 2, 4 to 16, 99 and 128 with commands 1, 2, 5, 6 and 8. The client never sends organizer commands 3, 4 and 7.
+
+It sends every packet the client understands, except four. 6, 7, 8 and 20 describe a single tower, wall or area; the server uses the list versions 49, 50 and 51, which carry the same data. The short form of 51 is unused for the same reason.
+
+`gameserver/tests/protocol.rs` checks packet layouts and the rarer flows: no free spawn place, minimap changes, map votes, tournament looks and organizer commands.

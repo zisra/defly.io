@@ -92,6 +92,13 @@ pub enum BuildError {
     RouteTooLong = 6,
 }
 
+impl BuildError {
+    /// The client knows the messages 1 to 5.
+    pub fn code(self) -> u8 {
+        if self == BuildError::RouteTooLong { BuildError::TooLong as u8 } else { self as u8 }
+    }
+}
+
 pub struct Territory {
     pub bounds: Bounds,
     pub dots: FxHashMap<i32, Dot>,

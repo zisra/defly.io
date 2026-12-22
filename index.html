@@ -1046,6 +1046,8 @@
                                             <div></div>
                                         </div>
                                     </button>
+                                    <!-- The client fills these from the server list's event. -->
+                                    <div id="event-placeholder" hidden></div>
                                     <div
                                         id="tourney-countdown"
                                         title="Click here to play the Tournament game (once the countdown reaches 0)"
@@ -1329,6 +1331,24 @@
             </div>
         </div>
 
+        <div id="event-popup">
+            <div
+                class="fade"
+                onclick="document.getElementById('event-popup').style.display='none';"
+            ></div>
+            <div class="box">
+                <div id="event-title" class="title"></div>
+                <div id="event-content" class="content"></div>
+                <button
+                    type="button"
+                    class="button"
+                    onclick="document.getElementById('event-popup').style.display='none';"
+                    lang="en"
+                >
+                    Close
+                </button>
+            </div>
+        </div>
         <div id="choose-team-popup">
             <div class="fade"></div>
             <div class="box">

@@ -2249,6 +2249,51 @@ body.dark-theme #homepage .content .middle-box #homepage-loaded {
     filter: blur(15px);
     pointer-events: none;
 }
+#homepage .event {
+    margin-top: 12px;
+    color: var(--white);
+    font-size: 14px;
+}
+#homepage .event a {
+    cursor: pointer;
+    text-decoration: underline;
+}
+#event-popup {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+}
+#event-popup .fade {
+    position: absolute;
+    inset: 0;
+    background-color: rgba(0, 0, 0, 0.5);
+}
+#event-popup .box {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    box-sizing: border-box;
+    width: min(420px, calc(100vw - 32px));
+    padding: 24px;
+    border-radius: 8px;
+    background-color: var(--white);
+    color: #333;
+    text-align: center;
+}
+#event-popup .title {
+    font-weight: 700;
+    font-size: 20px;
+}
+#event-popup .title .date {
+    display: block;
+    font-weight: 400;
+    font-size: 14px;
+}
+#event-popup .content {
+    margin: 16px 0;
+}
 #choose-team-popup {
     display: table-row;
     text-align: center;

@@ -40,9 +40,16 @@ pub struct Map {
 }
 
 impl Map {
+    /// The name without its `[mode]` tag.
+    pub fn title(&self) -> &str {
+        let s = self.name.as_str();
+        s.strip_prefix('[').and_then(|s| s.split_once(']')).map_or(s, |x| x.1).trim()
+    }
+
     pub fn empty(name: &str, w: f64, h: f64) -> Self {
         Map {
-            name: name.into(),
+            // The client puts map names into its page as they are.
+            name: name.replace(['<', '>', '&', '"'], ""),
             bounds: Bounds { w, h, shape: Shape::Square },
             koth: None,
             dots: vec![],
@@ -89,6 +96,7 @@ impl Map {
         if !(20.0..=5000.0).contains(&m.bounds.w) || !(20.0..=5000.0).contains(&m.bounds.h) {
             return Err("map size must be between 20 and 5000".into());
         }
+        m.bombs.truncate(2); // The client only knows spots A and B.
         // Walls without an owner belong to whoever owns the tower they start at.
         let owners: std::collections::HashMap<i32, i32> = m.dots.iter().map(|d| (d.id, d.owner)).collect();
         for l in m.lines.iter_mut().filter(|l| l.owner == 0) {

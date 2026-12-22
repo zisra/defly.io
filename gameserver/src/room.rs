@@ -43,6 +43,20 @@ impl Mode {
     }
 }
 
+/// Client features that events can switch on.
+#[derive(Clone, Debug, Default)]
+pub struct Extras {
+    /// Hides everybody else on the minimap.
+    pub hide_positions: bool,
+    /// Hides the names of players who stand still.
+    pub hide_names: bool,
+    /// Everybody flies one of these skins.
+    pub skins: Vec<u8>,
+    pub team_names: Vec<String>,
+    /// Numbers in the client's color list, from 1.
+    pub team_colors: Vec<u8>,
+}
+
 #[derive(Clone, Debug)]
 pub struct Config {
     pub mode: Mode,
@@ -56,6 +70,7 @@ pub struct Config {
     /// Rank by time spent holding the centre instead of kills minus deaths.
     pub koth: bool,
     pub organizer_code: Option<String>,
+    pub extras: Extras,
 }
 
 impl Config {
@@ -66,7 +81,7 @@ impl Config {
             Mode::Defuse => (16, 2, 8, 0),
             Mode::Duel => (100, 0, 0, MAX_LEVEL),
         };
-        Config { mode, maps, capacity, teams, team_size, start_level, duration: None, koth: false, organizer_code: None }
+        Config { mode, maps, capacity, teams, team_size, start_level, duration: None, koth: false, organizer_code: None, extras: Extras::default() }
     }
 }
 
@@ -82,6 +97,10 @@ pub struct Net {
     center: P,
     streamed: Option<P>,
     dirty: bool,
+    /// Has received the init packet at least once.
+    in_world: bool,
+    /// The minimap as this client shows it: an owner per cell.
+    minimap: Vec<i32>,
     pub closed: bool,
 }
 
@@ -97,6 +116,8 @@ impl Net {
             center: (0.0, 0.0),
             streamed: None,
             dirty: true,
+            in_world: false,
+            minimap: Vec::new(),
             closed: false,
         }
     }
@@ -172,6 +193,8 @@ pub struct Player {
     pub challengers: Vec<i32>,
     /// Arena number while in a duel.
     pub arena: Option<usize>,
+    /// Index of the map this player wants next.
+    vote: Option<usize>,
 }
 
 pub struct Bullet {
@@ -230,6 +253,10 @@ pub struct World {
     pub closed: bool,
     pub hold: FxHashMap<i32, i32>,
     minimap_dirty: FxHashSet<i32>,
+    /// Maps (by index) that can be voted for right now.
+    pub ballot: Vec<usize>,
+    /// Tick at which the current game began.
+    started: i32,
     pub round: Round,
     pub duel: Duel,
     seed: u64,
@@ -258,6 +285,8 @@ impl World {
             closed: false,
             hold: FxHashMap::default(),
             minimap_dirty: FxHashSet::default(),
+            ballot: Vec::new(),
+            started: 0,
             round: Round::default(),
             duel: Duel::default(),
             seed,
@@ -328,6 +357,13 @@ impl World {
             }
         }
     }
+    pub fn send_ghosts(&mut self, b: Bytes) {
+        for p in self.players.values_mut().filter(|p| p.ghost) {
+            if let Some(n) = p.net.as_mut() {
+                n.send(b.clone());
+            }
+        }
+    }
     fn near(&mut self, at: P, b: Bytes) {
         for p in self.players.values_mut() {
             if let Some(n) = p.net.as_mut() {
@@ -353,7 +389,7 @@ impl World {
             max_score: 0, max_area: 0.0, kills: 0, deaths: 0, sp: -1, sp_active: false,
             sp_charge: 0.0, sp_left: 0, teleport: None, clone: None, anchor: 0,
             last_shot: -1000, last_build: -1000, last_input: self.tick, last_chat: -1000,
-            spectate: 0, aim_sent: (0, false), gear: Default::default(), challengers: Vec::new(), arena: None,
+            spectate: 0, aim_sent: (0, false), gear: Default::default(), challengers: Vec::new(), arena: None, vote: None,
         });
         id
     }
@@ -370,6 +406,7 @@ impl World {
         p.name = if name.is_empty() { "Player".into() } else { name };
         p.skin = skin.max(1);
         p.badge = badge;
+        self.send_extras(id);
         match self.cfg.mode {
             Mode::Ffa => {
                 self.players.get_mut(&id)?.joined = true;
@@ -381,6 +418,30 @@ impl World {
             Mode::Duel => self.enter_lobby(id),
         }
         Some(())
+    }
+
+    /// Event skins and team looks. The client only takes team names and colors
+    /// before it has seen the first team list.
+    fn send_extras(&mut self, id: i32) {
+        let join = |v: &[u8], by: &str| v.iter().map(u8::to_string).collect::<Vec<_>>().join(by);
+        let x = self.cfg.extras.clone();
+        if !x.skins.is_empty() {
+            self.send(id, W::op(64).str(&join(&x.skins, " ")).done());
+        }
+        if self.cfg.mode == Mode::Team && !x.team_colors.is_empty() {
+            self.send(id, W::op(57).str(&join(&x.team_colors, "-")).done());
+        }
+        if self.cfg.mode == Mode::Team && !x.team_names.is_empty() {
+            self.send(id, W::op(59).str(&x.team_names.join(";")).done());
+        }
+    }
+
+    /// Names, skins and teams of everybody in the game.
+    pub fn send_metas(&mut self, id: i32) {
+        let metas: Vec<Bytes> = self.players.values().filter(|p| p.joined).map(|p| self.meta(p)).collect();
+        for m in metas {
+            self.send(id, m);
+        }
     }
 
     /// Gives a player the level that `xp` buys, with every point unspent.
@@ -401,7 +462,7 @@ impl World {
         W::op(29).i32(p.id).str(&p.name).i32(p.skin).i32(self.owner_team(p)).u8(p.badge).done()
     }
     fn owner_team(&self, p: &Player) -> i32 {
-        if self.cfg.mode.teams() { p.team } else { -1 }
+        if p.ghost || self.cfg.mode.teams() { p.team } else { -1 }
     }
     /// Tells everybody else who this is; the player learns it after the init packet.
     pub fn announce(&mut self, id: i32) {
@@ -416,12 +477,19 @@ impl World {
     /// Puts a joined player into the world and sends the full opening sequence.
     pub fn enter(&mut self, id: i32) {
         let blocked = self.dominant != 0 && self.owner_id(id) != self.dominant;
-        let at = self.spawn_point(id);
+        let at = self.spawn_point(id).filter(|_| !blocked);
         let tick = self.tick;
-        let playing = at.is_some() && !blocked;
-        let at = at.unwrap_or_else(|| self.map.bounds.center());
         let Some(p) = self.players.get_mut(&id) else { return };
-        p.alive = playing;
+        let Some(at) = at else {
+            // Packet 1 makes the client try again: a newcomer reconnects or picks
+            // the team again, a dead player asks to respawn.
+            p.alive = false;
+            if p.net.as_ref().is_some_and(|n| !n.in_world) {
+                p.joined = false;
+            }
+            return self.send(id, Bytes::from_static(&[1]));
+        };
+        p.alive = true;
         p.p = at;
         p.v = (0.0, 0.0);
         p.input = Input::default();
@@ -439,28 +507,29 @@ impl World {
             n.center = at;
         }
         self.send_init(id);
-        self.send_minimap(id);
+        self.send_minimap(id, true);
         self.sync_level(id, false);
-        if self.players[&id].level >= SUPERPOWER_LEVEL {
+        if self.cfg.mode != Mode::Defuse && self.players[&id].level >= SUPERPOWER_LEVEL {
             self.send(id, Bytes::from_static(&[23]));
         }
-        let metas: Vec<Bytes> = self.players.values().filter(|p| p.joined).map(|p| self.meta(p)).collect();
-        for m in metas {
-            self.send(id, m);
-        }
+        self.send_metas(id);
         self.stream(id);
         self.send(id, W::op(12).i32(0).done());
         self.send_leaderboard(Some(id));
         self.send_respawn_level(id);
-        if blocked {
-            self.send(id, Bytes::from_static(&[55]));
-            self.spectate(id, 0, None);
-        }
     }
 
     pub fn send_init(&mut self, id: i32) {
         if let Some(k) = self.map.koth {
             self.send(id, W::op(56).f32(k.x0).f32(k.y0).f32(k.x1).f32(k.y1).done());
+        }
+        let walls = self.has_walls();
+        let x = &self.cfg.extras;
+        // Bit 1 keeps minimap updates off the walls.
+        let flags = x.hide_positions as u8 | (walls as u8) << 1 | (x.hide_names as u8) << 2;
+        let p = self.players.get_mut(&id).unwrap();
+        if let Some(n) = p.net.as_mut() {
+            n.in_world = true;
         }
         let p = &self.players[&id];
         let b = self.map.bounds;
@@ -471,9 +540,9 @@ impl World {
             .f32(PLAYER_SIZE).f32(DOT_RADIUS).f32(BULLET_RADIUS).f32(PLAYER_RADIUS).f32(WALL_WIDTH)
             .f32(MAX_SPEED).f32(ACCELERATION).f32(FRICTION).f32(MIN_DOT_DISTANCE).f32(LINE_LENGTH)
             .f32(VIEW_WIDTH).f32(VIEW_HEIGHT).f32(p.p.0).f32(p.p.1)
-            .i32(if self.cfg.mode.teams() { p.team } else { 0 })
+            .i32(if p.ghost || self.cfg.mode.teams() { p.team } else { 0 })
             .i32(b.shape as i32)
-            .u8(1).u8(0)
+            .u8(1).u8(flags)
             .raw(&self.caps())
             .u8(SUPERPOWERS.len() as u8).raw(&SUPERPOWERS)
             .u8(SUPERPOWER_TIMES.len() as u8);
@@ -493,8 +562,12 @@ impl World {
             self.leave_duel(id);
         }
         let Some(p) = self.players.remove(&id) else { return };
-        if self.cfg.mode == Mode::Ffa && p.joined {
+        let ffa = self.cfg.mode == Mode::Ffa && p.joined && !p.ghost;
+        if ffa || self.cfg.mode.teams() && p.alive {
             self.broadcast(W::op(10).i32(id).u8(CAUSE_LEFT).i32(0).f32(0.0).done());
+        }
+        self.unfollow(id); // After packet 10, which leaves the camera where they were.
+        if ffa {
             self.wipe(id);
         }
     }
@@ -586,6 +659,9 @@ impl World {
                 let shoot = flags & 1 != 0;
                 p.input = Input { shoot, moving: flags & 2 != 0, move_dir, aim, dist: d };
                 p.last_input = tick;
+                if p.ghost && p.input.moving {
+                    p.spectate = 0; // The client lets go of the camera by itself.
+                }
                 self.send(id, Bytes::from_static(&[3]));
                 if self.can_act(id) {
                     self.link_under_cursor(id);
@@ -595,7 +671,11 @@ impl World {
                 let skin = r.i32().unwrap_or(0);
                 let over = self.dominant != 0 && self.dominant != self.owner_id(id);
                 let p = self.players.get_mut(&id)?;
-                if p.joined && !p.alive && !p.ghost && !over && matches!(self.cfg.mode, Mode::Ffa | Mode::Team) {
+                if p.joined && !p.alive && !p.ghost && over {
+                    self.send(id, Bytes::from_static(&[55]));
+                    return None;
+                }
+                if p.joined && !p.alive && !p.ghost && matches!(self.cfg.mode, Mode::Ffa | Mode::Team) {
                     if skin > 0 {
                         p.skin = skin;
                     }
@@ -641,10 +721,11 @@ impl World {
                 let text = clean(&r.str()?, 100);
                 if !text.is_empty() && tick - p.last_chat >= TICK_RATE && (p.joined || p.ghost) {
                     p.last_chat = tick;
-                    let team = p.team;
+                    let (team, ghost) = (p.team, p.ghost);
                     let b = Self::chat_line(id, &text);
-                    if self.cfg.mode.teams() {
-                        self.send_team(team, b);
+                    if self.cfg.mode.teams() && !ghost {
+                        self.send_team(team, b.clone());
+                        self.send_ghosts(b);
                     } else {
                         self.broadcast(b);
                     }
@@ -658,6 +739,12 @@ impl World {
                 let (dir, target) = (r.u8()?, r.i32());
                 if !p.alive {
                     self.spectate(id, dir, target);
+                }
+            }
+            13 => {
+                let map = r.u8()? as usize;
+                if p.joined && self.ballot.contains(&map) {
+                    p.vote = Some(map);
                 }
             }
             14 if self.cfg.mode == Mode::Duel => {
@@ -681,28 +768,54 @@ impl World {
     /// Organizer tools used by the client's tournament mode.
     fn organize(&mut self, id: i32, cmd: u8, code: &str) {
         if cmd == 1 && self.cfg.organizer_code.as_deref().is_some_and(|c| !c.is_empty() && c == code) {
-            let owner = self.owner_id(id);
-            if !self.cfg.mode.teams() {
+            if self.players[&id].joined && !self.cfg.mode.teams() {
+                let owner = self.owner_id(id);
+                self.broadcast(W::op(52).i32(owner).done());
                 self.wipe(owner);
             }
             let p = self.players.get_mut(&id).unwrap();
             (p.ghost, p.alive, p.joined) = (true, false, true);
+            p.team = MAP_OWNER; // The client lets this team fly through walls.
             p.p = self.map.bounds.center();
-            if let Some(n) = p.net.as_mut() {
-                n.base = self.tick;
-                n.forget();
-            }
-            self.send_init(id);
-            self.send_minimap(id);
+            self.announce(id);
+            self.show_world(id);
         }
         if self.players.get(&id).is_none_or(|p| !p.ghost) {
             return;
         }
         match cmd {
-            5 | 8 if self.cfg.mode.teams() => self.send_teams(id),
+            // Sent by a key, and 3 s after the followed player is gone.
+            2 => self.spectate(id, 0, None),
+            // Sent every minute, to move the camera on to the action.
+            5 => {
+                let now = self.players[&id].spectate;
+                let best = self.players.values().filter(|p| p.alive && p.id != now)
+                    .max_by_key(|p| (p.score, -p.id)).map(|p| p.id);
+                if best.is_some() {
+                    self.spectate(id, 0, best);
+                }
+            }
             6 if self.cfg.mode == Mode::Defuse => self.start_round(),
+            6 => self.new_game(),
+            8 if self.cfg.mode.teams() => self.send_teams(id),
             _ => {}
         }
+    }
+
+    /// (Re)sends everything to an organizer.
+    pub fn show_world(&mut self, id: i32) {
+        let tick = self.tick;
+        let p = self.players.get_mut(&id).unwrap();
+        p.spectate = 0;
+        if let Some(n) = p.net.as_mut() {
+            n.base = tick;
+            n.forget();
+        }
+        self.send_init(id);
+        self.send_minimap(id, true);
+        self.send_metas(id);
+        self.stream(id);
+        self.send_leaderboard(Some(id));
     }
 
     /// Alive and not held in place by a countdown.
@@ -758,6 +871,7 @@ impl World {
         let owner = self.owner_of(p);
         let (hp, shield) = (dot_health(p.skills[HEALTH] as i32), dot_shield(p.skills[SHIELD] as i32));
         let anchor = if self.t.dots.contains_key(&p.anchor) { p.anchor } else { 0 };
+        self.send_aim(id, None, Some(at));
 
         if let Some(dot) = self.own_dot_near(owner, at, DOT_SELECT_RADIUS) {
             self.t.repair(dot, hp, shield);
@@ -770,7 +884,7 @@ impl World {
                     self.set_anchor(id, dot);
                 }
                 Err(e) => {
-                    self.send(id, W::op(5).u8(e as u8).done());
+                    self.send(id, W::op(5).u8(e.code()).done());
                     if e == BuildError::TooLong {
                         self.set_anchor(id, dot);
                     }
@@ -779,13 +893,13 @@ impl World {
             return;
         }
         if let Err(e) = self.t.can_place(at) {
-            return self.send(id, W::op(5).u8(e as u8).done());
+            return self.send(id, W::op(5).u8(e.code()).done());
         }
         let plan = (anchor != 0).then(|| self.t.route(anchor, None, at, owner));
         let dot = self.t.add_dot(owner, id, at, hp, shield, tick);
         match plan {
             Some(Ok(steps)) => self.lay(owner, id, anchor, steps, dot),
-            Some(Err(e)) => self.send(id, W::op(5).u8(e as u8).done()),
+            Some(Err(e)) => self.send(id, W::op(5).u8(e.code()).done()),
             None => {}
         }
         self.set_anchor(id, dot);
@@ -911,7 +1025,8 @@ impl World {
 
     // ---- movement ----
 
-    fn drive(p: &mut P, v: &mut P, moving: bool, dir: f64, f: f64, t: &Territory, near: &mut Vec<i32>) {
+    #[allow(clippy::too_many_arguments)]
+    fn drive(p: &mut P, v: &mut P, moving: bool, dir: f64, f: f64, solid: bool, t: &Territory, near: &mut Vec<i32>) {
         let last = *p;
         if moving {
             v.0 += dir.cos() * ACCELERATION * f * DT;
@@ -927,7 +1042,7 @@ impl World {
             *v = (v.0 / s * max, v.1 / s * max);
         }
         *p = t.bounds.clamp((p.0 + v.0 * DT, p.1 + v.1 * DT));
-        if v.0 == 0.0 && v.1 == 0.0 {
+        if !solid || v.0 == 0.0 && v.1 == 0.0 {
             return;
         }
         // Helicopters slide along map walls, pushed back exactly as the client predicts.
@@ -950,10 +1065,19 @@ impl World {
     fn move_players(&mut self) {
         let mut near = Vec::new();
         let frozen: FxHashSet<i32> = self.players.values().filter(|p| self.frozen(p)).map(|p| p.id).collect();
+        let at: FxHashMap<i32, P> = if self.players.values().any(|p| p.ghost) {
+            self.players.values().filter(|p| p.alive).map(|p| (p.id, p.p)).collect()
+        } else {
+            FxHashMap::default()
+        };
         for p in self.players.values_mut() {
             if p.ghost {
-                let s = if p.input.moving { MAX_SPEED * 4.0 * DT } else { 0.0 };
-                p.p = self.t.bounds.clamp((p.p.0 + p.input.move_dir.cos() * s, p.p.1 + p.input.move_dir.sin() * s));
+                let i = p.input;
+                match at.get(&p.spectate) {
+                    // Stays with the followed player, to take over from there.
+                    Some(at) => (p.p, p.v) = (*at, (0.0, 0.0)),
+                    None => Self::drive(&mut p.p, &mut p.v, i.moving, i.move_dir, 1.0, false, &self.t, &mut near),
+                }
                 continue;
             }
             if !p.alive || frozen.contains(&p.id) || p.teleport.is_some() {
@@ -962,11 +1086,11 @@ impl World {
             let boost = if p.sp_active && p.sp == SP_SPEED { 1.5 } else { 1.0 };
             let f = speed_factor(p.skills[SPEED] as i32).max(0.1) * boost;
             let i = p.input;
-            Self::drive(&mut p.p, &mut p.v, i.moving, i.move_dir, f, &self.t, &mut near);
+            Self::drive(&mut p.p, &mut p.v, i.moving, i.move_dir, f, true, &self.t, &mut near);
             if let Some(c) = p.clone.as_mut() {
                 // The clone flies along while its owner shoots and away otherwise.
                 let dir = if i.shoot { i.move_dir } else { i.move_dir + std::f64::consts::PI };
-                Self::drive(&mut c.p, &mut c.v, i.moving, dir, f, &self.t, &mut near);
+                Self::drive(&mut c.p, &mut c.v, i.moving, dir, f, true, &self.t, &mut near);
             }
         }
     }
@@ -1142,8 +1266,12 @@ impl World {
         let Some(c) = self.players.get_mut(&id).and_then(|p| p.clone.take()) else { return };
         self.broadcast(W::op(10).i32(c.id).u8(cause).i32(by).f32(0.0).done());
         if by != 0 {
-            self.award(by, KILL_SCORE);
+            self.award(by, self.kill_score());
         }
+    }
+
+    fn kill_score(&self) -> i32 {
+        if self.cfg.mode == Mode::Defuse { DEFUSE_KILL_SCORE } else { KILL_SCORE }
     }
 
     pub fn award(&mut self, id: i32, points: i32) {
@@ -1211,10 +1339,11 @@ impl World {
             w = w.i32(credit);
         }
         self.broadcast(w.done());
+        self.unfollow(id);
         if credit != id && cause != CAUSE_COLLISION {
             if let Some(k) = self.players.get_mut(&credit) {
                 k.kills += 1;
-                self.award(credit, KILL_SCORE);
+                self.award(credit, self.kill_score());
                 self.reward_kill(credit);
             }
         }
@@ -1353,7 +1482,7 @@ impl World {
             Some(t) if t > 0 && self.players.get(&t).is_some_and(|p| p.alive) => t,
             _ => {
                 let mut ids: Vec<i32> = self.players.values()
-                    .filter(|p| p.alive && (!self.cfg.mode.teams() || me.team == p.team))
+                    .filter(|p| p.alive && (!self.cfg.mode.teams() || me.ghost || me.team == p.team))
                     .map(|p| p.id).collect();
                 ids.sort_unstable();
                 if ids.is_empty() {
@@ -1367,14 +1496,27 @@ impl World {
         };
         self.players.get_mut(&id).unwrap().spectate = next;
         self.send(id, W::op(28).i32(next).done());
-        self.send_aim(next, Some(id));
+        self.send_aim(next, Some(id), None);
     }
 
-    /// Shows spectators where the player they follow is aiming.
-    fn send_aim(&mut self, target: i32, only: Option<i32>) {
+    /// Tells everybody who follows `target` that there is nothing left to follow.
+    fn unfollow(&mut self, target: i32) {
+        for p in self.players.values_mut().filter(|p| p.spectate == target) {
+            p.spectate = 0;
+            if let Some(n) = p.net.as_mut() {
+                n.send(W::op(28).i32(0).done());
+            }
+        }
+    }
+
+    /// Shows spectators where the player they follow is aiming, or building.
+    fn send_aim(&mut self, target: i32, only: Option<i32>, at: Option<P>) {
+        if !self.players.values().any(|p| !p.alive && p.spectate == target) {
+            return;
+        }
         let Some(t) = self.players.get(&target) else { return };
-        let nan = f32::NAN.to_be_bytes();
-        let b = W::op(58).i32(target).f32(t.input.aim).f32(t.input.dist).u8(t.input.shoot as u8).raw(&nan).raw(&nan).done();
+        let at = at.unwrap_or((f64::NAN, f64::NAN));
+        let b = W::op(58).i32(target).f32(t.input.aim).f32(t.input.dist).u8(t.input.shoot as u8).f32(at.0).f32(at.1).done();
         for p in self.players.values_mut() {
             if !p.alive && p.spectate == target && only.is_none_or(|o| o == p.id) {
                 if let Some(n) = p.net.as_mut() {
@@ -1414,8 +1556,9 @@ impl World {
         if self.tick % 30 == 0 {
             let owners = std::mem::take(&mut self.minimap_dirty);
             for &id in &ids {
-                if self.players.get(&id).is_some_and(|p| p.ghost || owners.contains(&self.owner_of(p))) {
-                    self.send_minimap(id);
+                let hit = |p: &Player| p.ghost && !owners.is_empty() || owners.contains(&self.owner_of(p));
+                if self.players.get(&id).is_some_and(|p| (p.joined || p.ghost) && hit(p)) {
+                    self.send_minimap(id, false);
                 }
             }
         }
@@ -1438,7 +1581,7 @@ impl World {
         }
         let s = (self.tick, p.input.shoot);
         self.players.get_mut(&id).unwrap().aim_sent = s;
-        self.send_aim(id, None);
+        self.send_aim(id, None, None);
     }
 
     fn drop_idle(&mut self, ids: &[i32]) {
@@ -1494,7 +1637,9 @@ impl World {
                     self.unload(&zone);
                 }
                 Event::DotRemoved { dot, bullet } => {
-                    self.broadcast(W::op(9).i32(dot.id).i32(bullet).done());
+                    // The last part is for clients that do not know the tower.
+                    let w = W::op(9).i32(dot.id).i32(bullet).i32(dot.owner).f32(dot.p.0).f32(dot.p.1);
+                    self.broadcast(w.done());
                     self.touch(Rect::around(dot.p, 0.0, 0.0));
                     for id in self.players.values().filter(|p| p.anchor == dot.id).map(|p| p.id).collect::<Vec<_>>() {
                         self.set_anchor(id, 0);
@@ -1553,7 +1698,7 @@ impl World {
         if !(p.joined || p.ghost) {
             return;
         }
-        let watched = self.players.get(&p.spectate).filter(|_| !p.alive && !p.ghost).map(|t| t.p);
+        let watched = self.players.get(&p.spectate).filter(|_| !p.alive).map(|t| t.p);
         let own = p.alive || p.ghost || p.net.as_ref().is_some_and(|n| n.streamed.is_none());
         let at = watched.or(own.then_some(p.p));
         let Some(mut n) = self.players.get_mut(&id).and_then(|p| p.net.take()) else { return };
@@ -1681,6 +1826,11 @@ impl World {
             });
             let mut w = W::op(4).i32(tick - n.base).i16(0);
             let mut count = 0i16;
+            if p.ghost {
+                // The camera of an organizer hangs on their own invisible helicopter.
+                w = w.i32(p.id).f32(p.p.0).f32(p.p.1).f32(p.v.0).f32(p.v.1).f32(p.input.aim).u8(255);
+                count += 1;
+            }
             for s in seen {
                 w = w.raw(&s.rec);
                 count += 1;
@@ -1776,10 +1926,13 @@ impl World {
         }
         let rivals = self.players.values().filter(|p| p.alive && self.owner_of(p) != top).count();
         let others = self.players.values().filter(|p| p.joined && !p.ghost && self.owner_of(p) != top).count();
-        let time_up = self.cfg.duration.is_some_and(|d| self.tick >= d);
+        let time_up = self.cfg.duration.is_some_and(|d| self.tick - self.started >= d);
         if top != 0 && rivals == 0 && others > 0 || time_up {
             self.finished = Some(self.tick + RESTART_TICKS);
             self.broadcast(W::op(40).i32(RESTART_TICKS).done());
+            if self.cfg.duration.is_none() {
+                self.open_vote();
+            }
         }
     }
 
@@ -1790,15 +1943,60 @@ impl World {
             self.closed = true;
             return;
         }
-        self.finished = None;
-        self.dominant = 0;
-        self.hold.clear();
         let people: Vec<i32> = self.players.values().filter(|p| p.net.is_some() && (p.joined || p.ghost)).map(|p| p.id).collect();
         for id in people {
             self.send(id, Bytes::from_static(&[98]));
             self.leave(id);
         }
+        self.new_game();
+    }
+
+    /// Lets everybody vote for the next map, when there is a choice.
+    pub fn open_vote(&mut self) -> bool {
+        let n = self.cfg.maps.len();
+        if n < 2 {
+            return false;
+        }
+        // The next maps in the rotation, the current one last.
+        self.ballot = (1..=n).map(|i| (self.map_index + i) % n).filter(|i| *i < 256).take(6).collect();
+        for p in self.players.values_mut() {
+            p.vote = None;
+        }
+        let mut w = W::op(48).u8(self.ballot.len() as u8);
+        for i in &self.ballot {
+            w = w.u8(*i as u8).str(self.cfg.maps[*i].title());
+        }
+        self.broadcast(w.done());
+        true
+    }
+
+    /// Switches to the map with the most votes; a tie or no vote at all follows
+    /// the rotation.
+    pub fn next_map(&mut self) {
+        let votes = |i: usize| self.players.values().filter(|p| p.vote == Some(i)).count();
+        let best = self.ballot.iter().enumerate()
+            .max_by_key(|(place, map)| (votes(**map), std::cmp::Reverse(*place))).map(|x| *x.1);
+        self.map_index = best.unwrap_or((self.map_index + 1) % self.cfg.maps.len().max(1));
+        self.ballot.clear();
+        if let Some(m) = self.cfg.maps.get(self.map_index) {
+            self.map = m.clone();
+        }
+    }
+
+    /// Clears the map and lets everybody start over.
+    fn new_game(&mut self) {
+        if !self.ballot.is_empty() {
+            self.next_map();
+        }
+        self.finished = None;
+        self.dominant = 0;
+        self.started = self.tick;
+        self.hold.clear();
         self.load_map();
+        let ghosts: Vec<i32> = self.players.values().filter(|p| p.ghost).map(|p| p.id).collect();
+        for id in ghosts {
+            self.show_world(id);
+        }
         let ids: Vec<i32> = self.players.values().filter(|p| p.joined && !p.ghost).map(|p| p.id).collect();
         for &id in &ids {
             let p = self.players.get_mut(&id).unwrap();
@@ -1812,44 +2010,87 @@ impl World {
 
     // ---- minimap ----
 
-    /// Own territory as 96x96 scanlines; maps with grey walls and organizers get
-    /// the variant that carries owners.
-    pub fn send_minimap(&mut self, id: i32) {
+    /// Cells of the minimap, sized like the client sizes its canvas.
+    fn minimap_size(&self, everyone: bool) -> (usize, usize) {
+        let (n, b) = (if everyone { MINIMAP_ORGANIZER } else { MINIMAP }, self.t.bounds);
+        let short = |a: f64, b: f64| (n / b * a).ceil() as usize;
+        if b.w > b.h {
+            (n as usize, short(b.h, b.w))
+        } else if b.h > b.w {
+            (short(b.w, b.h), n as usize)
+        } else {
+            (n as usize, n as usize)
+        }
+    }
+
+    /// Shows a player their own territory and the map's walls, and an organizer
+    /// everything. After the first time only the changes are sent, and lost
+    /// ground flashes on the client.
+    pub fn send_minimap(&mut self, id: i32, full: bool) {
         let p = &self.players[&id];
-        let owner = self.owner_of(p);
-        let everyone = p.ghost;
-        let walls = self.t.zones.values().any(|z| z.owner == MAP_OWNER);
-        let mut rows: Vec<(i32, u8, u8, u8)> = Vec::new();
-        for z in self.t.zones.values() {
-            if everyone || z.owner == owner || z.owner == MAP_OWNER {
-                scanlines(z.owner, &z.poly, self.t.bounds, &mut rows);
+        if p.net.is_none() {
+            return;
+        }
+        let (owner, everyone) = (self.owner_of(p), p.ghost);
+        let (gw, gh) = self.minimap_size(everyone);
+        let mut zones: Vec<&Zone> =
+            self.t.zones.values().filter(|z| everyone || z.owner == owner || z.owner == MAP_OWNER).collect();
+        // Walls on top, then smaller areas over larger ones.
+        zones.sort_unstable_by(|a, b| {
+            (a.owner == MAP_OWNER).cmp(&(b.owner == MAP_OWNER)).then(b.area.total_cmp(&a.area)).then(a.id.cmp(&b.id))
+        });
+        let walls = zones.last().is_some_and(|z| z.owner == MAP_OWNER);
+        let mut now = vec![0i32; gw * gh];
+        for z in zones {
+            paint(&mut now, gw, gh, self.t.bounds, z.owner, &z.poly);
+        }
+        let old = self.players.get_mut(&id).and_then(|p| p.net.as_mut()).map(|n| std::mem::take(&mut n.minimap)).unwrap_or_default();
+        if full || old.len() != now.len() {
+            let named = walls || everyone;
+            let mut w = W::op(if named { 37 } else { 36 });
+            for (o, y, a, b) in runs(&now, gw) {
+                if named {
+                    w = w.i32(o);
+                }
+                w = w.u8(y).u8(a).u8(b);
+            }
+            self.send(id, w.done());
+        } else {
+            let diff = |keep: &dyn Fn(i32, i32) -> i32| -> Vec<i32> {
+                old.iter().zip(&now).map(|(a, b)| if a == b { 0 } else { keep(*a, *b) }).collect()
+            };
+            let mut won = runs(&diff(&|_, b| b), gw);
+            won.sort_unstable();
+            for part in won.chunk_by(|a, b| a.0 == b.0) {
+                let mut w = W::op(31).i32(part[0].0);
+                for (_, y, a, b) in part {
+                    w = w.u8(*y).u8(*a).u8(*b);
+                }
+                self.send(id, w.done());
+            }
+            let lost = runs(&diff(&|_, b| (b == 0) as i32), gw);
+            if !lost.is_empty() {
+                // A negative player id clears the cells and flashes for that player.
+                let mut w = W::op(31).i32(if everyone { 0 } else { -id });
+                for (_, y, a, b) in lost {
+                    w = w.u8(y).u8(a).u8(b);
+                }
+                self.send(id, w.done());
             }
         }
-        rows.sort_unstable();
-        let mut merged: Vec<(i32, u8, u8, u8)> = Vec::with_capacity(rows.len());
-        for r in rows {
-            match merged.last_mut() {
-                Some(m) if m.0 == r.0 && m.1 == r.1 && r.2 as i32 <= m.3 as i32 + 1 => m.3 = m.3.max(r.3),
-                _ => merged.push(r),
-            }
+        if let Some(n) = self.players.get_mut(&id).and_then(|p| p.net.as_mut()) {
+            n.minimap = now;
         }
-        let mut w = W::op(if walls || everyone { 37 } else { 36 });
-        for (o, y, a, b) in merged {
-            if walls || everyone {
-                w = w.i32(o);
-            }
-            w = w.u8(y).u8(a).u8(b);
-        }
-        self.send(id, w.done());
     }
 }
 
-fn scanlines(owner: i32, poly: &[P], b: Bounds, out: &mut Vec<(i32, u8, u8, u8)>) {
-    let n = MINIMAP as f64;
-    let pts: Vec<P> = poly.iter().map(|p| (p.0 / b.w * n, p.1 / b.h * n)).collect();
+/// Fills the cells of a polygon.
+fn paint(cells: &mut [i32], gw: usize, gh: usize, b: Bounds, owner: i32, poly: &[P]) {
+    let (w, h) = (gw as f64, gh as f64);
+    let pts: Vec<P> = poly.iter().map(|p| (p.0 / b.w * w, p.1 / b.h * h)).collect();
     let r = Rect::of(&pts);
     let mut xs: Vec<f64> = Vec::new();
-    for y in (r.y0.floor().max(0.0) as usize)..=(r.y1.ceil().min(n - 1.0) as usize) {
+    for y in (r.y0.floor().max(0.0) as usize)..=(r.y1.ceil().min(h - 1.0) as usize) {
         let mid = y as f64 + 0.5;
         xs.clear();
         for i in 0..pts.len() {
@@ -1860,10 +2101,25 @@ fn scanlines(owner: i32, poly: &[P], b: Bounds, out: &mut Vec<(i32, u8, u8, u8)>
         }
         xs.sort_by(f64::total_cmp);
         for s in xs.as_chunks::<2>().0 {
-            let c = |v: f64| v.clamp(0.0, n - 1.0) as u8;
-            out.push((owner, y as u8, c(s[0].floor()), c(s[1].ceil())));
+            let c = |v: f64| v.clamp(0.0, w - 1.0) as usize;
+            cells[y * gw + c(s[0].floor())..=y * gw + c(s[1].ceil())].fill(owner);
         }
     }
+}
+
+/// Cells as scanlines: value, row, first and last column.
+fn runs(cells: &[i32], gw: usize) -> Vec<(i32, u8, u8, u8)> {
+    let mut out = Vec::new();
+    for (y, row) in cells.chunks(gw).enumerate() {
+        let mut x = 0;
+        for part in row.chunk_by(|a, b| a == b) {
+            if part[0] != 0 {
+                out.push((part[0], y as u8, x as u8, (x + part.len() - 1) as u8));
+            }
+            x += part.len();
+        }
+    }
+    out
 }
 
 /// Reflects a bullet off a wall with the client's own formula, so that both

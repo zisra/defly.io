@@ -5,7 +5,7 @@
 use crate::bots::Crew;
 use crate::consts::*;
 use crate::maps::{Map, Store};
-use crate::room::{Config, Mode, World};
+use crate::room::{Config, Extras, Mode, World};
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -115,6 +115,21 @@ pub struct Tournament {
     #[serde(default)]
     pub koth: bool,
     #[serde(default)]
+    pub team_names: Vec<String>,
+    /// Numbers in the client's color list: 1 blue, 2 red, 3 dark green, 4 orange,
+    /// 5 purple, 6 sky blue, 7 green, 8 pink, 9 yellow, 10 rose, 11 lime, 12 turquoise.
+    #[serde(default)]
+    pub team_colors: Vec<u8>,
+    /// Everybody flies one of these skins (client skin numbers).
+    #[serde(default)]
+    pub skins: Vec<u8>,
+    /// Hides other players on the minimap.
+    #[serde(default)]
+    pub hide_positions: bool,
+    /// Hides the names of players who stand still.
+    #[serde(default)]
+    pub hide_names: bool,
+    #[serde(default)]
     pub organizer_code: String,
     #[serde(default)]
     pub status: Status,
@@ -143,6 +158,19 @@ impl Tournament {
         }
         if !(1..=360).contains(&self.minutes) || self.start_level > MAX_LEVEL {
             return Err("minutes must be 1-360 and start_level 0-32".into());
+        }
+        // The client puts team names into its page as they are and splits at `;`.
+        for n in &mut self.team_names {
+            *n = crate::proto::clean(&n.replace(['<', '>', '&', '"', ';'], ""), 20);
+        }
+        if !self.team_names.is_empty() && (self.team_names.len() != self.teams || self.team_names.iter().any(|n| n.is_empty())) {
+            return Err("give every team a name, or none".into());
+        }
+        if !self.team_colors.is_empty() && self.team_colors.len() != self.teams || self.team_colors.iter().any(|c| !(1..=12).contains(c)) {
+            return Err("give every team a color from 1 to 12, or none".into());
+        }
+        if self.skins.len() > 40 || self.skins.iter().any(|s| !(1..=25).contains(s)) {
+            return Err("skins must be numbers from 1 to 25".into());
         }
         self.code = random_code();
         self.organizer_code = random_code() + &random_code();
@@ -358,6 +386,13 @@ impl Hub {
             cfg.start_level = t.start_level;
             cfg.duration = Some(t.minutes * 60 * TICK_RATE);
             cfg.koth = t.koth;
+            cfg.extras = Extras {
+                hide_positions: t.hide_positions,
+                hide_names: t.hide_names,
+                skins: t.skins.clone(),
+                team_names: t.team_names.clone(),
+                team_colors: t.team_colors.clone(),
+            };
             cfg.organizer_code = Some(t.organizer_code.clone());
             self.open(&mut lock(&self.rooms), cfg, Some(t.code));
         }
@@ -403,7 +438,8 @@ fn ranking(w: &World) -> Vec<Standing> {
         let key = w.owner_of(p);
         let i = keys.iter().position(|k| *k == key).unwrap_or_else(|| {
             keys.push(key);
-            let name = if w.cfg.mode.teams() { format!("Team {}", key - 1) } else { p.name.clone() };
+            let named = w.cfg.extras.team_names.get((key - 2).max(0) as usize);
+            let name = if !w.cfg.mode.teams() { p.name.clone() } else { named.cloned().unwrap_or(format!("Team {}", key - 1)) };
             out.push(Standing { name, players: vec![], kills: 0, deaths: 0, score: 0, held: w.hold.get(&key).copied().unwrap_or(0) });
             out.len() - 1
         });

@@ -903,7 +903,8 @@ function bl() {
   z.onreadystatechange = () => {
     if (z.readyState == 4 && z.status == 200) {
       try {
-        var V = z.responseText.split("=");
+        // The server list, then lines such as "event={...}"
+        var V = z.responseText.split(/[\n=](?=event=)/);
         regions = JSON.parse(V[0]);
         if (!regions.LOCAL) {
           throw new Error("no server in the list");
@@ -918,10 +919,10 @@ function bl() {
               L.date ||= new Date(parseInt(L.ts)).toLocaleString();
               var W = new Date(L.ts ? parseInt(L.ts) : L.date).getTime();
               var g = Date.now();
-              var q = W - g;
+              var untilStart = W - g;
               var m = L.duration || 1;
               var h = document.getElementById("event-placeholder");
-              if (h && q >= -86400000) {
+              if (h && untilStart >= -86400000) {
                 var U = document.createElement("div");
                 U.className = "event";
                 U.innerHTML =
@@ -940,7 +941,7 @@ function bl() {
                   L.details,
                 );
               }
-              if (h && q >= m * -3600000) {
+              if (h && untilStart >= m * -3600000) {
                 var t = () => {
                   var z = Date.now();
                   var V = W - z;

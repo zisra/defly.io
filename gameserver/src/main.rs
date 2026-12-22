@@ -96,6 +96,7 @@ async fn main() {
         .route("/{mode}", get(play))
         .route("/{mode}/{again}", get(play_cached))
         .fallback_service(tower_http::services::ServeDir::new(&dist))
+        .layer(middleware::from_fn(cache_rules))
         .layer(
             tower_http::cors::CorsLayer::new()
                 .allow_origin(tower_http::cors::Any)
@@ -397,6 +398,24 @@ async fn root(state: State<Shared>, req: Request<Body>) -> Response {
 async fn play(state: State<Shared>, Path(mode): Path<String>, req: Request<Body>) -> Response {
     let mode = mode.parse().ok().and_then(Mode::from_id);
     entry(state, mode, req).await
+}
+
+/// Built files have a hash in their name and never change. Pages and lists must
+/// be checked every time: an old page asks for scripts that a deploy removed.
+async fn cache_rules(req: Request<Body>, next: middleware::Next) -> Response {
+    let path = req.uri().path();
+    let rule = if path.starts_with("/assets/") {
+        "public, max-age=31536000, immutable"
+    } else if path.starts_with("/img/") {
+        "public, max-age=3600"
+    } else {
+        "no-cache"
+    };
+    let mut res = next.run(req).await;
+    if res.status().is_success() || res.status() == StatusCode::NOT_MODIFIED {
+        res.headers_mut().entry(header::CACHE_CONTROL).or_insert(header::HeaderValue::from_static(rule));
+    }
+    res
 }
 
 /// Browsers may still run a cached client that adds the mode to the address itself.

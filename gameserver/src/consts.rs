@@ -51,6 +51,8 @@ pub const XP_THRESHOLDS: [i32; 33] = [
 ];
 
 pub const KILL_SCORE: i32 = 500; // live
+/// The client shows "+1000" for a kill in defuse.
+pub const DEFUSE_KILL_SCORE: i32 = 1000;
 pub const DOT_SCORE: i32 = 10; // live
 /// Radius of the blast that clears a dead player's team towers: level * 25/16 (live).
 pub const BLAST_PER_LEVEL: f64 = 1.5625;
@@ -81,7 +83,9 @@ pub const EMP_FUSE: i32 = 90;
 
 pub const MAP_OWNER: i32 = 1;
 pub const SHIELD_CYCLE: i32 = 300;
-pub const MINIMAP: usize = 96;
+/// Cells along the longer side of the minimap; organizers have a finer one.
+pub const MINIMAP: f64 = 96.0;
+pub const MINIMAP_ORGANIZER: f64 = 256.0;
 
 pub fn speed_factor(level: i32) -> f64 {
     1.0 + level as f64 * 0.3 / 8.0

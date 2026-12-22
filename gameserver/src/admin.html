@@ -78,8 +78,10 @@
         <label>Minutes <input name="minutes" type="number" min="1" max="360" value="30" required></label>
         <label>Mode <select name="mode"><option value="0">FFA</option><option value="1">Team</option></select></label>
         <label id="teams-field" hidden>Teams <input name="teams" type="number" min="2" max="8" value="2"></label>
+        <label id="names-field" hidden>Team names (optional) <input name="team_names" maxlength="160" placeholder="Foxes, Owls"></label>
         <label>Start level <input name="start_level" type="number" min="0" max="32" value="0" required></label>
         <label class="check"><input name="koth" type="checkbox"> Winner holds the centre longest</label>
+        <label class="check"><input name="hide_positions" type="checkbox"> Hide other players on the minimap</label>
         <button>Create tournament</button>
       </form>
     </section>
@@ -212,13 +214,14 @@ $("login-form").onsubmit = (e) => {
 $("logout").onclick = () => act(async () => { await api("/logout", "POST"); show(false); });
 $("announce").onsubmit = (e) => { e.preventDefault(); act(() => api("/api/admin/announce", "POST", { text: e.target.text.value }), () => e.target.reset()); };
 $("bots").onsubmit = (e) => { e.preventDefault(); act(() => api("/api/admin/bots", "POST", { count: +e.target.count.value }), loadRooms); };
-$("tournament").mode.onchange = (e) => ($("teams-field").hidden = e.target.value !== "1");
+$("tournament").mode.onchange = (e) => ($("teams-field").hidden = $("names-field").hidden = e.target.value !== "1");
 $("tournament").onsubmit = (e) => {
   e.preventDefault();
   const f = e.target;
   act(async () => {
-    await api("/api/tournaments", "POST", { name: f.elements.name.value, mode: +f.mode.value, teams: +f.teams.value, starts_at: Math.floor(new Date(f.starts.value) / 1000), minutes: +f.minutes.value, start_level: +f.start_level.value, koth: f.koth.checked });
-    f.reset(); $("teams-field").hidden = true;
+    await api("/api/tournaments", "POST", { name: f.elements.name.value, mode: +f.mode.value, teams: +f.teams.value, starts_at: Math.floor(new Date(f.starts.value) / 1000), minutes: +f.minutes.value, start_level: +f.start_level.value, koth: f.koth.checked, hide_positions: f.hide_positions.checked,
+      team_names: f.mode.value === "1" ? f.team_names.value.split(",").map((n) => n.trim()).filter(Boolean) : [] });
+    f.reset(); $("teams-field").hidden = $("names-field").hidden = true;
     return { message: "Tournament created" };
   }, loadTournaments);
 };
