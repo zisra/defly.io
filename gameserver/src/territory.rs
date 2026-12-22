@@ -191,14 +191,14 @@ impl Territory {
 
     /// A tower's shield only runs while it is part of a complete area.
     pub fn shield_active(&self, d: &Dot, tick: i32) -> bool {
-        if d.shield <= 0.0 || d.weak {
+        let in_area = || d.lines.iter().any(|l| self.lines.get(l).is_some_and(|l| l.left != 0 || l.right != 0));
+        if d.shield <= 0.0 || d.weak || !in_area() {
             return false;
         }
         if d.owner == MAP_OWNER {
             return true;
         }
         ((tick - d.created).rem_euclid(SHIELD_CYCLE) as f64) < d.shield * SHIELD_CYCLE as f64
-            && d.lines.iter().any(|l| self.lines.get(l).is_some_and(|l| l.left != 0 || l.right != 0))
     }
 
     pub fn area_of(&self, owner: i32) -> f64 {
@@ -785,7 +785,9 @@ impl Territory {
         for d in &map.dots {
             let id = self.id();
             let p = (d.x + offset.0, d.y + offset.1);
-            self.insert_dot(id, d.owner, d.owner, p, 1, 1.0, 0);
+            // Only grey towers come with a shield; bases of teams have none.
+            let shield = if d.owner == MAP_OWNER { 1.0 } else { 0.0 };
+            self.insert_dot(id, d.owner, d.owner, p, 1, shield, 0);
             ids.insert(d.id, id);
         }
         for l in &map.lines {
@@ -829,7 +831,8 @@ impl Territory {
             assert!((signed_area(&z.poly) - z.area).abs() < 1e-6, "area of {}", z.id);
             for (i, &(l, s)) in z.lines.iter().enumerate() {
                 let line = self.lines.get(&l).unwrap_or_else(|| panic!("zone {} uses dead line {l}", z.id));
-                assert_eq!(if s == 1 { line.right } else { line.left }, z.id, "side of line {l}");
+                // The grey areas of a map may overlap.
+                assert!(z.owner == MAP_OWNER || if s == 1 { line.right } else { line.left } == z.id, "side of line {l}");
                 let (a, b) = if s == 1 { (line.a, line.b) } else { (line.b, line.a) };
                 assert_eq!((a, b), (z.dots[i], z.dots[(i + 1) % z.dots.len()]), "path of {}", z.id);
             }

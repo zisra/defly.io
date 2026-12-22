@@ -5,6 +5,7 @@
 use crate::consts::*;
 use crate::geom::*;
 use crate::room::{World, PLAYER_VIEW};
+use rustc_hash::FxHashMap;
 
 /// Speeds reach the network divided by this, as in training.
 const SPEED_SCALE: f64 = 7.0;
@@ -19,6 +20,12 @@ pub const PARAMS: usize = LAYER1 + LAYER2 + 7;
 
 /// Ticks between two decisions (10 per second, about human).
 const THINK: i32 = 6;
+/// A person who has not seen a bot for this long gets one sent.
+const LONELY_TICKS: i32 = 3 * TICK_RATE;
+/// How long a bot keeps looking for that person.
+const VISIT_TICKS: i32 = 6 * TICK_RATE;
+/// The most bots a room gets, however large the map is.
+pub const MAX_BOTS: usize = 100;
 const RESPAWN_TICKS: i32 = 120;
 
 pub type Obs = [f32; INPUTS];
@@ -63,6 +70,10 @@ pub struct Brain {
     died: Option<i32>,
     enemy: Option<(P, P)>,
     tower: Option<P>,
+    /// The way to a person it should show up at.
+    visit: Option<P>,
+    /// An enemy wall is so close that only the network may steer.
+    danger: bool,
 }
 
 fn sub(a: P, b: P) -> P {
@@ -71,7 +82,7 @@ fn sub(a: P, b: P) -> P {
 
 impl Brain {
     pub fn new(id: i32) -> Self {
-        Brain { id, start: 0, anchor: 0, chain: 0, died: None, enemy: None, tower: None }
+        Brain { id, start: 0, anchor: 0, chain: 0, died: None, enemy: None, tower: None, visit: None, danger: false }
     }
 
     /// Everything the network knows, relative to the bot and scaled to about -1..1.
@@ -126,6 +137,7 @@ impl Brain {
             .filter(|l| l.owner != owner)
             .map(|l| sub(closest_on_segment(p.p, l.pa, l.pb), p.p))
             .min_by(|a, b| a.0.hypot(a.1).total_cmp(&b.0.hypot(b.1)));
+        self.danger = wall.is_some_and(|r| r.0.hypot(r.1) < 5.0);
         if let Some(r) = wall {
             (o[16], o[17], o[18]) = (r.0 / 10.0, r.1 / 10.0, (-r.0.hypot(r.1) / 3.0).exp());
         }
@@ -194,7 +206,11 @@ impl Brain {
         let id = self.id;
         let p = &w.players[&id];
         let speed = bullet_speed(w.cfg.s.bullet_speed, p.skills[BULLET_SPD] as i32);
-        let (go, dir) = ((a[0] as f64).hypot(a[1] as f64) > 0.15, (a[1] as f64).atan2(a[0] as f64));
+        let visit = self.visit.filter(|_| !self.danger);
+        let (go, dir) = match visit {
+            Some(v) => (true, v.1.atan2(v.0)),
+            None => ((a[0] as f64).hypot(a[1] as f64) > 0.15, (a[1] as f64).atan2(a[0] as f64)),
+        };
         // It shoots at a helicopter or a tower and learns how far to lead.
         let target = match (self.enemy, self.tower) {
             (Some((r, v)), t) if a[7] > 0.0 || t.is_none() => {
@@ -213,7 +229,7 @@ impl Brain {
         // Builds right below itself.
         m.extend(0.01f32.to_be_bytes());
         w.message(id, &m);
-        if a[6] > 0.0 {
+        if a[6] > 0.0 && visit.is_none() {
             w.message(id, &[16]);
         }
         let p = &w.players[&id];
@@ -286,11 +302,15 @@ pub struct Crew {
     policy: Policy,
     brains: Vec<Brain>,
     joined: usize,
+    /// When each person last had a bot on the screen.
+    seen: FxHashMap<i32, i32>,
+    /// Person, bot on its way to them, and when it gives up.
+    visits: Vec<(i32, i32, i32)>,
 }
 
 impl Default for Crew {
     fn default() -> Self {
-        Crew { policy: Policy::trained(), brains: Vec::new(), joined: 0 }
+        Crew { policy: Policy::trained(), brains: Vec::new(), joined: 0, seen: FxHashMap::default(), visits: Vec::new() }
     }
 }
 
@@ -305,23 +325,91 @@ impl Crew {
         self.brains.iter().any(|b| b.id == id)
     }
 
-    /// Keeps `wanted` bots in the room, changing by at most one every second.
+    /// How many players a map should have when `players` fit an open field of 800x800.
+    pub fn scaled(players: usize, w: &World) -> usize {
+        let open = (w.t.bounds.area() - w.t.area_of(MAP_OWNER)).max(0.0);
+        match players {
+            0 => 0,
+            n => ((n as f64 * open / (800.0 * 800.0)).round() as usize).clamp(4.min(n), MAX_BOTS),
+        }
+    }
+
+    /// Looks for the person who has waited longest for a bot and sends them the
+    /// closest one. Without any around, returns the person and a place just
+    /// outside of their screen for a new one, ahead of them if they are flying.
+    fn lonely(&mut self, w: &mut World) -> Option<(i32, P)> {
+        let people: Vec<(i32, P, P)> = w.players.values().filter(|p| p.alive && !self.has(p.id)).map(|p| (p.id, p.p, p.v)).collect();
+        self.seen.retain(|id, _| people.iter().any(|p| p.0 == *id));
+        // Whoever has waited longest comes first.
+        let mut longest: Option<(i32, i32, P, P)> = None;
+        for (id, at, v) in people {
+            let screen = Rect::around(at, VIEW_WIDTH / 2.0, VIEW_HEIGHT / 2.0);
+            let on_screen = self.brains.iter().any(|b| w.players.get(&b.id).is_some_and(|b| b.alive && screen.has(b.p)));
+            let last = self.seen.entry(id).or_insert(w.tick - LONELY_TICKS);
+            if on_screen {
+                *last = w.tick;
+            } else if w.tick - *last >= LONELY_TICKS && !self.visits.iter().any(|v| v.0 == id) && longest.is_none_or(|l| *last < l.0) {
+                longest = Some((*last, id, at, v));
+            }
+        }
+        let (_, id, at, v) = longest?;
+        let close = self.brains.iter().filter_map(|b| w.players.get(&b.id))
+            .filter(|b| b.alive && !self.visits.iter().any(|v| v.1 == b.id))
+            .map(|b| (dist(b.p, at), b.id)).min_by(|a, b| a.0.total_cmp(&b.0));
+        if let Some((_, bot)) = close.filter(|c| c.0 < 60.0) {
+            self.visits.push((id, bot, w.tick + VISIT_TICKS));
+            return None;
+        }
+        (0..10).find_map(|i| {
+            let ahead = if i < 5 && v.0.hypot(v.1) > 1.0 { v.1.atan2(v.0) + (w.rand() - 0.5) * 0.8 } else { w.rand() * std::f64::consts::TAU };
+            let (s, c) = ahead.sin_cos();
+            let edge = (VIEW_WIDTH / 2.0 / c.abs().max(1e-6)).min(VIEW_HEIGHT / 2.0 / s.abs().max(1e-6)) + 6.0;
+            let p = (at.0 + c * edge, at.1 + s * edge);
+            (w.t.bounds.margin(p) > 10.0 && w.t.zone_at(p, |_| true).is_none()).then_some((id, p))
+        })
+    }
+
+    /// Takes the least successful bot that nobody has near them.
+    fn unseen(&self, w: &World) -> Option<usize> {
+        let far = |at: P| w.players.values().all(|p| !p.alive || self.has(p.id) || dist(p.p, at) > 2.0 * VIEW_WIDTH);
+        (0..self.brains.len()).filter_map(|i| Some((i, w.players.get(&self.brains[i].id)?)))
+            .filter(|(_, p)| !p.alive || far(p.p)).min_by_key(|(_, p)| p.score).map(|(i, _)| i)
+    }
+
+    /// Keeps `wanted` bots in the room and brings some to people who see none.
     pub fn tick(&mut self, w: &mut World, wanted: usize) {
         self.brains.retain(|b| w.players.contains_key(&b.id));
-        if w.tick % TICK_RATE == 0 {
+        // A new room fills up quickly; leaving takes longer, as land disappears with a bot.
+        let lonely = if w.tick % 30 == 0 { self.lonely(w) } else { None };
+        if lonely.is_some() && self.brains.len() >= wanted {
+            if let Some(i) = self.unseen(w) {
+                let b = self.brains.remove(i);
+                w.leave(b.id);
+            }
+        }
+        if w.tick % 6 == 0 && self.brains.len() < wanted || w.tick % TICK_RATE == 0 {
             if self.brains.len() < wanted {
+                w.wish = lonely.map(|l| l.1);
                 let id = w.connect(None);
                 // The prefix keeps it honest: everybody sees who is a bot.
                 let name = format!("bot {}", NAMES[self.joined % NAMES.len()]);
                 w.message(id, &hello(&name, 1));
                 self.joined += 1;
                 self.brains.push(Brain::new(id));
+                if let Some((person, _)) = lonely {
+                    self.visits.push((person, id, w.tick + VISIT_TICKS));
+                }
             } else if self.brains.len() > wanted {
                 let b = self.brains.remove(0);
                 w.leave(b.id);
             }
         }
+        self.visits.retain(|v| w.tick < v.2);
         for b in &mut self.brains {
+            let at = |id: i32| w.players.get(&id).filter(|p| p.alive).map(|p| p.p);
+            b.visit = self.visits.iter().find(|v| v.1 == b.id).and_then(|v| Some(sub(at(v.0)?, at(b.id)?)))
+                // Close enough to be seen well.
+                .filter(|d| d.0.abs() > VIEW_WIDTH / 4.0 || d.1.abs() > VIEW_HEIGHT / 4.0);
             b.play(w, self.policy.likes(), |o| self.policy.run(o));
         }
     }

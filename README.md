@@ -6,14 +6,18 @@ Needs Node 22.5+, pnpm and Rust 1.88+.
 pnpm install
 ```
 
-```bash
-pnpm build && pnpm build-server
-```
+Start everything, with the client reloading as you edit it, at http://localhost:5173:
 
 ```bash
-pnpm start
+pnpm dev
 ```
 
-Then open http://localhost:8000. For client work run `pnpm socket` and `pnpm dev` side by side. Server details: [docs/SERVER.md](docs/SERVER.md).
+Or build everything and start it like the live site, at http://localhost:8000:
 
-Set `ADMIN_PASS` (see `.env.example`) to use the admin dashboard at http://localhost:8000/admin.
+```bash
+pnpm serve
+```
+
+`pnpm start` only starts what is already built (Railway uses this), and `pnpm test` runs the server's tests. Server details: [docs/SERVER.md](docs/SERVER.md).
+
+Set `ADMIN_PASS` (see `.env.example`) to use the admin dashboard at `/admin`.

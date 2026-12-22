@@ -2,6 +2,7 @@
 
 use crate::consts::*;
 use crate::geom::*;
+use crate::maps::{MapDot, MapLine, Spawn};
 use crate::proto::*;
 use crate::room::*;
 use crate::territory::Territory;
@@ -191,21 +192,21 @@ impl World {
         let team = self.players[&id].team;
         let b = self.map.bounds;
         let fallback = (b.w * if team == BLUE { 0.2 } else { 0.8 }, b.h / 2.0);
-        let points: Vec<P> = self.map.spawns.iter().filter(|s| s.0 == team).map(|s| s.1).collect();
-        let base = if points.is_empty() { fallback } else { points[(self.rand() * points.len() as f64) as usize] };
-        for _ in 0..60 {
-            let p = (base.0 + self.rand() * 9.0 - 4.5, base.1 + self.rand() * 9.0 - 4.5);
-            let mut near = Vec::new();
-            self.t.lines_in(&Rect::around(p, 1.5, 1.5), &mut near);
-            if b.margin(p) > 1.0
-                && near.is_empty()
+        let spot = self.map.spawns.iter().copied().find(|s| s.team == team)
+            .unwrap_or(Spawn { team, center: fallback, direction: if team == BLUE { 1 } else { 0 } });
+        let mut near = Vec::new();
+        let places = (0..16).map(|n| spot.place(n)).chain([spot.center]);
+        for p in places {
+            self.t.lines_in(&Rect::around(p, 1.0, 1.0), &mut near);
+            if b.margin(p) > 0.8
+                && near.iter().all(|l| dist_to_segment(p, self.t.lines[l].pa, self.t.lines[l].pb) > 0.8)
                 && self.t.zone_at(p, |z| z.owner == MAP_OWNER).is_none()
                 && !self.players.values().any(|o| o.id != id && o.alive && dist(o.p, p) < 2.0)
             {
                 return p;
             }
         }
-        base
+        spot.center
     }
 
     fn round_packet(&self) -> Bytes {
@@ -427,7 +428,7 @@ impl World {
         let left = sides - (self.round.number - 1) % sides;
         self.broadcast(World::chat_line(0, &format!("Teams will switch in {left} round(s)")));
         if map && self.cfg.maps.len() > 1 {
-            let text = format!("The map is now: {}", self.map.title());
+            let text = format!("The map is now: {}", self.map.name);
             self.broadcast(World::chat_line(0, &text));
         }
     }
@@ -553,8 +554,18 @@ impl World {
     pub fn load_arenas(&mut self) {
         let (w, h) = (self.map.bounds.w, self.map.bounds.h);
         self.t = Territory::new(Bounds { w: w * ARENA_COLS as f64, h: h * ARENA_ROWS as f64, shape: Shape::Square });
+        let mut map = self.map.for_teams(0);
+        // Closes arenas whose map has no walls along its border.
+        let corners = [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)];
+        if !corners.iter().all(|c| map.dots.iter().any(|d| dist((d.x, d.y), *c) < 0.5)) {
+            let first = map.dots.iter().map(|d| d.id).max().unwrap_or(0) + 1;
+            for (i, c) in (0..).zip(corners) {
+                map.dots.push(MapDot { id: first + i, x: c.0, y: c.1, owner: MAP_OWNER });
+                map.lines.push(MapLine { from: first + i, to: first + (i + 1) % 4, owner: MAP_OWNER });
+            }
+        }
         for i in 0..ARENA_COLS * ARENA_ROWS {
-            self.t.load(&self.map, ((i % ARENA_COLS) as f64 * w, (i / ARENA_COLS) as f64 * h));
+            self.t.load(&map, ((i % ARENA_COLS) as f64 * w, (i / ARENA_COLS) as f64 * h));
         }
     }
 
@@ -565,9 +576,9 @@ impl World {
 
     pub fn duel_spawn(&self, id: i32) -> Option<P> {
         let a = self.players[&id].arena?;
-        let c = self.arena_center(a);
-        let side = if self.duel.matches.get(&a)?.0 == id { -20.0 } else { 20.0 };
-        Some((c.0 + side, c.1))
+        let p = self.map.duel_spawns()[(self.duel.matches.get(&a)?.0 != id) as usize];
+        let (c, mid) = (self.arena_center(a), self.map.bounds.center());
+        Some((c.0 - mid.0 + p.0, c.1 - mid.1 + p.1))
     }
 
     fn lobby_entry(&self, ids: &[i32]) -> Bytes {

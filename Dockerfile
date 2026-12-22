@@ -5,7 +5,7 @@ RUN npm install -g pnpm@10
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm run build
+RUN pnpm run build:client
 
 # Game server (gcc compiles the bundled SQLite)
 FROM rust:1-slim-bookworm AS server
@@ -21,5 +21,4 @@ WORKDIR /app
 COPY package.json ./
 COPY --from=server /app/gameserver/target/release/defly-server ./gameserver/target/release/
 COPY --from=client /app/dist ./dist
-COPY server/api/database/main.db ./server/api/database/main.db
 CMD ["pnpm", "start"]

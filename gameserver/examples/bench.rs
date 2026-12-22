@@ -1,4 +1,5 @@
 //! Load test of one room, without sockets: `cargo run --release --example bench`.
+//! With ids of library maps as arguments, 100 players play on each of them.
 //! Bots fly, shoot and build all the time, and every bot has a real client queue
 //! so that visibility, packet building and sending are part of the measurement.
 use defly::maps::Map;
@@ -16,8 +17,14 @@ fn handshake(name: &str) -> Vec<u8> {
 
 fn main() {
     println!("{:>7} {:>7} {:>6} {:>10} {:>9} {:>9} {:>12}", "players", "towers", "areas", "mean µs", "p99 µs", "max µs", "KB/s/player");
-    for bots in [50usize, 100, 200] {
-        let mut w = World::new(Config::new(Mode::Ffa, vec![Map::empty("bench", 800.0, 800.0)]));
+    let maps: Vec<Map> = std::env::args().skip(1).map(|id| defly::library::get(&id).unwrap_or_else(|| panic!("no map {id}"))).collect();
+    let mut rooms: Vec<(usize, Map)> = maps.into_iter().map(|m| (100, m)).collect();
+    if rooms.is_empty() {
+        rooms.extend([50, 100, 200].map(|n| (n, Map::empty("open field", 800.0, 800.0))));
+    }
+    for (bots, map) in rooms {
+        println!("{}", map.name);
+        let mut w = World::new(Config::new(Mode::Ffa, vec![map]));
         let mut rx = Vec::new();
         let mut ids = Vec::new();
         for i in 0..bots {

@@ -1,7 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const page = $("page");
 const MODES = { 0: "FFA", 1: "Team", 2: "Defuse", 4: "1v1" };
-const TAGS = { "": "Not used", "[ffa]": "FFA", "[team]": "Team", "[defuse]": "Defuse", "[1v1]": "1v1" };
 const SKILLS = ["Player speed", "Bullet speed", "Bullet range", "Reload speed", "Build range", "Tower shield", "Tower health"];
 const POWERS = ["Dual fire", "Speed boost", "Clone", "Shield", "Flashbang", "Teleport", "Grenade"];
 // The numbers, names and shades of the client.
@@ -20,7 +19,7 @@ function el(tag, props = {}, ...children) {
   return e;
 }
 const soft = (text) => el("p", { className: "soft" }, text);
-const button = (text, className, onclick) => el("button", { type: "button", className, onclick }, text);
+const button = (text, className, onclick, ariaLabel) => el("button", { type: "button", className, onclick, ...(ariaLabel && { ariaLabel }) }, text);
 const count = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -117,20 +116,20 @@ function settingsForm(mode, defaults, draft, changed, skip = []) {
     if (same(v, defaults[key])) delete draft[key]; else draft[key] = v;
     rows[key].mark();
     // These lists have one entry per team.
-    if (key === "TEAM_COUNT" || key === "TEAM_COLORS") for (const k of ["TEAM_NAMES", "TEAM_COLORS", "MAX_TEAM_PLAYER_PERCENTAGE"]) if (k !== key) rows[k]?.draw();
+    if (key === "TEAM_COUNT" || key === "TEAM_COLORS") for (const k of ["TEAM_NAMES", "TEAM_COLORS", "MAX_TEAM_PLAYER_PERCENTAGE", "MAP_FILE"]) if (k !== key) rows[k]?.draw();
     changed();
   };
   const groups = new Map();
   for (const f of schema.fields.filter((f) => f.modes.includes(mode) && !skip.includes(f.key))) {
     const reset = button("Reset", "small quiet", () => { delete draft[f.key]; set(f.key, defaults[f.key]); rows[f.key].draw(); });
     const control = el("div", { className: "control", role: "group", ariaLabel: f.label });
-    const wide = ["skills", "powers", "times", "text", "percents", "names", "colors", "skins"].includes(f.kind.type);
+    const wide = ["skills", "powers", "times", "text", "maps", "percents", "names", "colors", "skins"].includes(f.kind.type);
     const row = el("div", { className: `setting ${wide ? "wide" : f.kind.type === "bool" ? "toggle" : ""}`, title: f.key },
       el("div", {}, el("div", { className: "name" }, el("span", {}, f.label), reset), f.help && soft(f.help)), control);
     row.words = `${f.label} ${f.help} ${f.key} ${f.group}`.toLowerCase();
     rows[f.key] = {
       mark: () => { const c = f.key in draft; row.classList.toggle("changed", c); reset.hidden = !c; },
-      draw: () => { control.replaceChildren(...[CONTROLS[f.kind.type](f, value(f.key), (v) => set(f.key, v), value)].flat()); rows[f.key].mark(); },
+      draw: () => { control.replaceChildren(...[CONTROLS[f.kind.type](f, value(f.key), (v) => set(f.key, v), value, mode, (key, v) => { set(key, v); rows[key].draw(); })].flat()); rows[f.key].mark(); },
     };
     rows[f.key].draw();
     if (!groups.has(f.group)) groups.set(f.group, el("section", {}, el("h2", {}, f.group)));
@@ -158,6 +157,29 @@ function perTeam(get, make) {
   return el("div", { className: "cells" }, range(1, get("TEAM_COUNT")).map((t, i) => make(i, COLORS[(colors[i] ?? t) - 1][0])));
 }
 const CONTROLS = {
+  maps: (f, v, set, get, mode, setOther) => {
+    const draw = (list) => { set(list); box.replaceChildren(...content(list)); };
+    const content = (list) => {
+      const chosen = list.map(findMap).filter(Boolean);
+      // What the chosen maps are made for, but the settings do not provide.
+      const teams = mode === 1 ? Math.max(0, ...chosen.map((m) => m.teams)) : 0;
+      const hints = [
+        teams > get("TEAM_COUNT") && ["Some bases stay empty: a chosen map has them for " + teams + " teams.", `Use ${teams} teams`, () => setOther("TEAM_COUNT", teams)],
+        mode < 2 && !get("KOTH_MODE") && chosen.some((m) => m.koth) && ["A chosen map marks a hill, but King of the hill is off.", "Turn it on", () => { setOther("KOTH_MODE", true); box.replaceChildren(...content(list)); }],
+      ].filter(Boolean);
+      return [
+        chosen.length > 0
+          ? el("div", { className: "maps small" }, chosen.map((m) => el("div", { className: "card" }, preview(m), el("span", { className: "title" }, m.title),
+              button("×", "remove", () => draw(list.filter((id) => id !== m.id)), `Remove ${m.title}`))))
+          : soft({ 2: "None chosen, so Crossing is played.", 4: "None chosen, so Arena is played." }[mode] ?? "None chosen, so the open field is played."),
+        el("div", {}, button("Choose maps", "", () => chooseMaps(mode, list, f.kind.max, draw))),
+        ...hints.map(([text, label, run]) => el("div", { className: "actions" }, soft(text), button(label, "small", run))),
+      ];
+    };
+    const box = el("div", { className: "chosen" });
+    box.append(...content(v));
+    return box;
+  },
   int: (f, v, set) => [number(f, v, set, { min: f.kind.min, max: f.kind.max, step: 1 }), el("span", { className: "unit" }, f.kind.unit)],
   number: (f, v, set) => [number(f, v, set, { min: f.kind.min, max: f.kind.max, step: "any" }), el("span", { className: "unit" }, f.kind.unit)],
   bool: (f, v, set) => el("input", { type: "checkbox", className: "switch", checked: v, ariaLabel: f.label, onchange: (e) => set(e.target.checked) }),
@@ -228,7 +250,7 @@ const markNav = () => document.querySelector('nav a[href="#settings"]').classLis
 
 async function settings() {
   const here = visit;
-  schema = await api("/api/admin/settings");
+  [schema] = await Promise.all([api("/api/admin/settings"), loadAtlas()]);
   if (here !== visit) return;
   const draw = () => {
     const info = modeInfo(mode);
@@ -266,7 +288,7 @@ async function settings() {
 // ---- tournaments ----
 
 async function tournaments() {
-  schema ??= await api("/api/admin/settings");
+  [schema] = await Promise.all([api("/api/admin/settings"), loadAtlas()]);
   const list = el("div");
   const form = el("div", { hidden: true });
   const open = button("New tournament", "primary", () => { form.hidden = !form.hidden; if (!form.hidden) newTournament(form, load); });
@@ -322,49 +344,123 @@ function newTournament(box, load) {
 
 // ---- maps ----
 
-const splitName = (name) => { const m = /^\s*(\[(?:ffa|team|defuse|1v1)\])\s*(.*)$/i.exec(name); return m ? [m[1].toLowerCase(), m[2]] : ["", name]; };
-/** A small drawing of the walls. */
-function sketch(data) {
-  const c = el("canvas", { className: "map", width: 112, height: 112 });
-  const size = (k) => +(new RegExp(`^MAP_${k}\\s+(\\S+)`, "m").exec(data)?.[1] ?? 800);
-  const scale = 104 / Math.max(size("WIDTH"), size("HEIGHT"));
-  const [dx, dy] = [(112 - size("WIDTH") * scale) / 2, (112 - size("HEIGHT") * scale) / 2];
-  const dots = {};
-  const g = c.getContext("2d");
-  g.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--soft");
-  g.lineWidth = 2;
-  for (const line of data.split("\n")) {
-    const [kind, a, b, d] = line.trim().split(/\s+/);
-    if (kind === "d") dots[a] = [dx + b * scale, dy + d * scale];
-    if (kind === "l" && dots[a] && dots[b]) { g.beginPath(); g.moveTo(...dots[a]); g.lineTo(...dots[b]); g.stroke(); }
-  }
-  return c;
-}
-async function maps() {
-  const list = el("div");
-  const load = async () => {
-    const all = (await api("/api/getMaps")).maps;
-    list.replaceChildren(...(all.length ? all.map((m) => mapItem(m, load)) : [el("p", { className: "empty" }, "No stored maps.")]));
+let atlas = [];
+const loadAtlas = async () => {
+  atlas = (await api("/api/admin/maps")).maps.sort((a, b) => a.library - b.library || a.title.localeCompare(b.title, "en", { numeric: true }));
+};
+const findMap = (id) => atlas.find((m) => m.id === id);
+const mapUrl = (m, what) => `/api/admin/maps/${encodeURIComponent(m.id)}/${what}`;
+const preview = (m) => el("img", { src: mapUrl(m, "preview"), alt: "", loading: "lazy", draggable: false });
+const facts = (m) => [`${m.width}×${m.height}${["", " hexagon", " circle"][m.shape]}`, m.teams > 0 && `${m.teams} teams`, m.koth && "hill", m.bombs > 0 && "bombs"].filter(Boolean).join(", ");
+const KINDS = {
+  All: () => true,
+  "Team bases": (m) => m.teams > 0,
+  "King of the hill": (m) => m.koth,
+  Defuse: (m) => m.bombs > 0,
+  "1v1": (m) => m.modes.includes(4),
+  "My maps": (m) => !m.library,
+};
+
+/** Search, kinds and a grid of maps. `card` makes the entry of a map. */
+function mapBrowser(all, card) {
+  let kind = "All";
+  const kinds = Object.keys(KINDS).filter((k) => k === "All" || (all.some(KINDS[k]) && !all.every(KINDS[k])));
+  const cards = all.map((m) => [m, card(m), `${m.title} ${m.id}`.toLowerCase()]);
+  const search = el("input", { type: "search", placeholder: "Find a map", ariaLabel: "Find a map", oninput: () => draw() });
+  const none = el("p", { className: "empty", hidden: true }, "No map matches.");
+  const bar = el("div", { className: "kinds" });
+  const draw = () => {
+    const words = search.value.trim().toLowerCase().split(/\s+/);
+    let shown = 0;
+    for (const [m, e, text] of cards) shown += !(e.hidden = !KINDS[kind](m) || !words.every((w) => text.includes(w)));
+    none.hidden = shown > 0;
+    bar.replaceChildren(...kinds.map((k) => el("button", { type: "button", className: "chip", ariaPressed: k === kind, onclick: () => { kind = k; draw(); } }, k)));
   };
-  const file = el("input", { type: "file", accept: ".txt", hidden: true, onchange: () => {
-    const f = file.files[0];
-    if (f) act(async () => api("/api/createMap", "POST", { name: f.name.replace(/\.txt$/i, ""), data: await f.text() }), load);
+  draw();
+  return el("div", { className: "browser" }, el("div", { className: "filters" }, search, kinds.length > 1 && bar), el("div", { className: "maps" }, cards.map((c) => c[1])), none);
+}
+function dialog(title, ...content) {
+  const d = el("dialog", { ariaLabel: title, onclose: () => d.remove(), onclick: (e) => { if (e.target === d) d.close(); } });
+  d.append(el("div", { className: "sheet" }, el("div", { className: "top" }, el("h2", { className: "grow" }, title), button("×", "quiet close", () => d.close(), "Close")), ...content));
+  document.body.append(d);
+  d.showModal();
+  return d;
+}
+/** Lets the admin pick the maps of a mode; the number shows the order. */
+function chooseMaps(mode, list, max, done) {
+  let chosen = list.filter(findMap);
+  const cards = {};
+  const status = el("span", { className: "grow soft" });
+  const mark = () => {
+    for (const [id, c] of Object.entries(cards)) {
+      const n = chosen.indexOf(id) + 1;
+      c.ariaPressed = n > 0;
+      c.querySelector(".order").textContent = n || "";
+    }
+    status.textContent = chosen.length ? `${count(chosen.length, "map")} chosen${chosen.length > 1 ? ", played in this order" : ""}` : "None chosen";
+  };
+  const browser = mapBrowser(atlas.filter((m) => m.modes.includes(mode)), (m) => (cards[m.id] = el("button", { type: "button", className: "card", onclick: () => {
+    if (chosen.includes(m.id)) chosen = chosen.filter((id) => id !== m.id);
+    else if (chosen.length < max) chosen.push(m.id);
+    else note(`At most ${max} maps`, true);
+    mark();
+  } }, preview(m), el("span", { className: "order" }), el("span", { className: "title" }, m.title), el("span", { className: "soft" }, facts(m)))));
+  mark();
+  const d = dialog(`Maps for ${MODES[mode]}`, browser, el("div", { className: "bottom" }, status,
+    button("Clear", "quiet", () => { chosen = []; mark(); }),
+    button("Use these maps", "primary", () => { d.close(); done(chosen); })));
+}
+
+const mapsOf = (mode) => modeInfo(mode).changes.MAP_FILE ?? modeInfo(mode).defaults.MAP_FILE;
+async function maps() {
+  const box = el("div");
+  const load = async () => {
+    [schema] = await Promise.all([api("/api/admin/settings"), loadAtlas()]);
+    box.replaceChildren(mapBrowser(atlas, (m) => {
+      const used = m.modes.filter((id) => mapsOf(id).includes(m.id)).map((id) => MODES[id]);
+      return el("button", { type: "button", className: "card", onclick: () => mapDetails(m, load) }, preview(m), el("span", { className: "title" }, m.title),
+        el("span", { className: "soft" }, facts(m)), used.length > 0 && el("span", { className: "used" }, `Used in ${used.join(", ")}`));
+    }));
+  };
+  const file = el("input", { type: "file", accept: ".txt", multiple: true, hidden: true, onchange: () => {
+    const files = [...file.files];
     file.value = "";
+    if (files.length) act(async () => {
+      for (const f of files) {
+        try { await api("/api/createMap", "POST", { name: f.name.replace(/\.txt$/i, ""), data: await f.text() }); }
+        catch (e) { throw new Error(`${f.name}: ${/UNIQUE/.test(e.message) ? "this map is already stored" : e.message}`); }
+      }
+      return { message: `${count(files.length, "map")} uploaded` };
+    }).then(() => act(load));
   } });
-  page.replaceChildren(head("Maps", el("div", { className: "actions" }, button("Upload file", "", () => file.click()), el("a", { className: "button", href: "/?map-editor" }, "Open map editor"), file)),
-    el("p", { className: "soft" }, "Modes with several maps take turns. A mode without a map uses its built-in one."), list);
+  page.replaceChildren(head("Maps", el("div", { className: "actions" }, button("Upload files", "", () => file.click()), el("a", { className: "button", href: "/?map-editor" }, "Open map editor"), file)), box);
   await load();
 }
-function mapItem(m, load) {
-  const [tag, title] = splitName(m.name);
-  const save = (tag, title) => act(() => api("/api/updateMap", "PATCH", { id: m.id, name: `${tag} ${title}`.trim(), data: m.data }), load);
-  const pick = el("select", { ariaLabel: `Mode for ${title}`, onchange: () => save(pick.value, title) }, Object.entries(TAGS).map(([value, name]) => el("option", { value, selected: value === tag }, name)));
-  return el("div", { className: "item" }, el("div", { className: "actions" }, sketch(m.data),
-    el("h2", { className: "grow" }, title),
-    el("div", {}, pick),
-    button("Rename", "small", () => { const n = prompt("New name", title); if (n?.trim()) save(tag, n.trim()); }),
-    button("Download", "small", () => { const a = el("a", { href: URL.createObjectURL(new Blob([m.data], { type: "text/plain" })), download: `${title}.txt` }); a.click(); URL.revokeObjectURL(a.href); }),
-    button("Delete", "small bad", () => confirm(`Delete the map "${title}"? This cannot be undone.`) && act(() => api(`/api/deleteMap/${m.id}`, "DELETE"), load))));
+function mapDetails(m, load) {
+  const use = (mode, on) => {
+    const list = mapsOf(mode).filter((id) => id !== m.id);
+    if (on) list.push(m.id);
+    return act(async () => {
+      await api(`/api/admin/settings/${mode}`, "PUT", { changes: { ...modeInfo(mode).changes, MAP_FILE: list } });
+      if (drafts[mode]) drafts[mode].MAP_FILE = list;
+      return { message: on ? `${MODES[mode]} plays ${m.title} from the next game on` : `Taken out of ${MODES[mode]}` };
+    }, load);
+  };
+  const file = async () => (await fetch(mapUrl(m, "file"))).text();
+  const d = dialog(m.title, el("div", { className: "details" }, preview(m), el("div", {},
+    soft(`${facts(m)}, ${count(m.towers, "tower")}`),
+    el("h3", {}, "Play in"),
+    m.modes.map((mode) => {
+      const box = el("input", { type: "checkbox", className: "switch", checked: mapsOf(mode).includes(m.id), onchange: async () => { await use(mode, box.checked); box.checked = mapsOf(mode).includes(m.id); } });
+      return el("label", { className: "row" }, MODES[mode], box);
+    }),
+    el("div", { className: "actions" },
+      el("a", { className: "button small", href: mapUrl(m, "file"), download: `${m.library ? m.id : m.title}.txt` }, "Download"),
+      !m.library && button("Rename", "small", () => {
+        const name = prompt("New name", m.title)?.trim();
+        if (name) act(async () => api("/api/updateMap", "PATCH", { id: m.id, name, data: await file() }), async () => { d.close(); await load(); });
+      }),
+      !m.library && button("Delete", "small bad", () => confirm(`Delete the map "${m.title}"? This cannot be undone.`) && act(() => api(`/api/deleteMap/${m.id}`, "DELETE"), async () => { d.close(); await load(); }))))));
 }
 
 // ---- frame ----
@@ -378,6 +474,7 @@ async function open() {
   for (const a of document.querySelectorAll("nav a")) a.hash === `#${name}` ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
   clearInterval(timer);
   page.replaceChildren();
+  document.querySelectorAll("dialog").forEach((d) => d.close());
   scrollTo(0, 0);
   await act(async () => {
     const reload = await PAGES[name]();

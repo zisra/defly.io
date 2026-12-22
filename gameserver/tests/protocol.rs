@@ -126,7 +126,7 @@ fn a_destroyed_tower_tells_where_it_was() {
 
 #[test]
 fn maps_are_voted_for() {
-    let maps = ["[ffa] One", "[ffa] Two", "[ffa] <Three>"].map(|n| field(n, 200.0, 200.0)).to_vec();
+    let maps = ["One", "Two", "<Three>"].map(|n| field(n, 200.0, 200.0)).to_vec();
     let mut w = World::new(Config::new(Mode::Ffa, maps));
     let mut a = Client::join(&mut w, "a");
     let mut b = Client::join(&mut w, "b");
@@ -146,10 +146,10 @@ fn maps_are_voted_for() {
     w.message(a.id, &[13, 2]);
     w.message(b.id, &[13, 99]); // Not on the ballot.
     w.next_map();
-    assert_eq!(w.map.title(), "Three");
+    assert_eq!(w.map.name, "Three");
     w.open_vote();
     w.next_map();
-    assert_eq!(w.map.title(), "One", "without votes the rotation goes on");
+    assert_eq!(w.map.name, "One", "without votes the rotation goes on");
 }
 
 #[test]

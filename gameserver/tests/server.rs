@@ -292,7 +292,7 @@ async fn admin_session_moderation_and_bots() {
     let set = call(p, "PUT", "/api/admin/settings/0", &cookie, r#"{"changes":{"BOTS":3,"PLAYER_COUNT":7}}"#).await;
     assert!(set.starts_with("HTTP/1.1 200"), "{set}");
     let bad = call(p, "PUT", "/api/admin/settings/0", &cookie, r#"{"changes":{"BOTS":300}}"#).await;
-    assert!(bad.starts_with("HTTP/1.1 400") && bad.contains("from 0 to 30"), "{bad}");
+    assert!(bad.starts_with("HTTP/1.1 400") && bad.contains("from 0 to 100"), "{bad}");
     a.wait(29, |m| i32_at(m, 1) != id).await;
     a.wait(29, |m| i32_at(m, 1) != id).await;
     let rooms = call(p, "GET", "/api/admin/rooms", &cookie, "").await;
@@ -310,4 +310,50 @@ async fn admin_session_moderation_and_bots() {
         call(p, "POST", "/login", "Authorization: Basic YTpi", "").await;
     }
     assert!(call(p, "POST", "/login", basic, "").await.starts_with("HTTP/1.1 429"));
+}
+
+/// Sends JSON with the test login and returns the whole answer.
+async fn ask(port: u16, line: &str, body: &str) -> String {
+    http(port, &format!("{line} HTTP/1.1\r\nHost: x\r\nAuthorization: Basic YWRtaW46dGVzdC1vbmx5\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())).await
+}
+
+#[tokio::test]
+async fn maps_are_listed_chosen_and_forgotten() {
+    let s = start(18111).await;
+    let p = s.1;
+    for r in ["/api/admin/maps", "/api/admin/maps/arena/preview", "/api/admin/maps/arena/file"] {
+        let out = http(p, &format!("GET {r} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")).await;
+        assert!(out.starts_with("HTTP/1.1 401"), "{r}: {out}");
+    }
+    let list = ask(p, "GET /api/admin/maps", "").await;
+    assert_eq!(list.matches("\"library\":true").count(), 142);
+    let svg = ask(p, "GET /api/admin/maps/defuse-camerons%20map/preview", "").await;
+    assert!(!svg.starts_with("HTTP/1.1 500"), "{svg}");
+    let svg = ask(p, "GET /api/admin/maps/map-defuse-castle/preview", "").await;
+    assert!(svg.contains("image/svg+xml") && svg.contains("<svg"), "{}", &svg[..300]);
+    assert!(ask(p, "GET /api/admin/maps/nothing/preview", "").await.starts_with("HTTP/1.1 404"));
+    assert!(ask(p, "GET /api/admin/maps/..%2F..%2FCargo.toml/file", "").await.starts_with("HTTP/1.1 404"));
+
+    // Maps must exist and have what the mode needs.
+    for (mode, id) in [(0, "nothing"), (0, "map-defuse-castle"), (2, "dragon"), (4, "dragon")] {
+        let out = ask(p, &format!("PUT /api/admin/settings/{mode}"), &format!(r#"{{"changes":{{"MAP_FILE":["{id}"]}}}}"#)).await;
+        assert!(out.starts_with("HTTP/1.1 400"), "{mode} {id}: {out}");
+    }
+    let out = ask(p, "PUT /api/admin/settings/0", r#"{"changes":{"MAP_FILE":["dragon","arena"],"BOTS":0}}"#).await;
+    assert!(out.starts_with("HTTP/1.1 200"), "{out}");
+
+    // The map editor names the mode in front of the name.
+    let out = ask(p, "POST /api/createMap", r#"{"name":"[ffa] Mine","data":"MAP_WIDTH 90\nMAP_HEIGHT 70\nd 1 10 10"}"#).await;
+    assert!(out.starts_with("HTTP/1.1 20"), "{out}");
+    let list = ask(p, "GET /api/admin/maps", "").await;
+    assert!(list.contains("\"title\":\"Mine\""), "the tag is gone");
+    let id = list.split("\"library\":false").next().unwrap().rsplit("\"id\":\"").next().unwrap().split('"').next().unwrap().to_string();
+    let ffa = |all: &str| all.contains(&format!(r#""MAP_FILE":["dragon","arena","{id}"]"#));
+    assert!(ffa(&ask(p, "GET /api/admin/settings", "").await), "added to the maps of FFA");
+    assert!(ask(p, &format!("DELETE /api/deleteMap/{id}"), "").await.starts_with("HTTP/1.1 200"));
+    let all = ask(p, "GET /api/admin/settings", "").await;
+    assert!(!ffa(&all) && all.contains(r#""MAP_FILE":["dragon","arena"]"#));
+
+    let mut a = Bot::join(p, "0", "anna").await;
+    a.get(2).await;
 }

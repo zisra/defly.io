@@ -215,6 +215,8 @@ pub struct World {
     pub cfg: Config,
     /// Changed settings, used from the next game on.
     pub next: Option<Config>,
+    /// Where the next player should start, if there is room.
+    pub wish: Option<P>,
     pub map: Map,
     pub map_index: usize,
     pub t: Territory,
@@ -253,6 +255,7 @@ impl World {
             map,
             cfg,
             next: None,
+            wish: None,
             map_index: 0,
             players: FxHashMap::default(),
             bullets: Vec::new(),
@@ -289,7 +292,8 @@ impl World {
             let used = self.t.last_id();
             self.t = Territory::new(self.map.bounds);
             self.t.skip_ids(used);
-            self.t.load(&self.map, (0.0, 0.0));
+            let teams = if self.cfg.mode.teams() { self.cfg.s.team_count } else { 0 };
+            self.t.load(&self.map.for_teams(teams), (0.0, 0.0));
         }
         (self.t.max_line, self.t.min_gap) = (self.cfg.s.max_wall_length, self.cfg.s.min_tower_distance);
         self.bullets.clear();
@@ -605,9 +609,15 @@ impl World {
         };
         let b = self.map.bounds;
         let (mut dots, mut lines) = (Vec::new(), Vec::new());
+        let wish = self.wish.take();
         for attempt in 0..400 {
             // Relax the distances when the map is crowded.
-            let ease = if attempt < 200 { 1.0 } else if attempt < 300 { 0.5 } else { 0.15 };
+            let ease = match attempt {
+                0..150 => 1.0,
+                150..250 => 0.5,
+                250..300 if !home.is_empty() => 0.0, // Bases may stand side by side.
+                _ => 0.15,
+            };
             let far = self.cfg.s.min_spawn_distance_to_player * ease;
             let wall = (self.cfg.s.min_spawn_distance_to_line * ease).max(WALL_WIDTH + PLAYER_RADIUS);
             let at_home = !home.is_empty() && attempt < 300;
@@ -618,10 +628,12 @@ impl World {
                     continue;
                 }
                 p
+            } else if let Some(p) = wish.filter(|_| attempt < 30) {
+                (p.0 + self.rand() * 16.0 - 8.0, p.1 + self.rand() * 16.0 - 8.0)
             } else {
                 (self.rand() * b.w, self.rand() * b.h)
             };
-            if b.margin(p) < 4.0 {
+            if b.margin(p) < if at_home { WALL_WIDTH + PLAYER_RADIUS } else { 4.0 } {
                 continue;
             }
             let near = Rect::around(p, 4.0, 4.0);
@@ -630,7 +642,11 @@ impl World {
             let blocked = !dots.is_empty() && !at_home
                 || lines.iter().any(|l| {
                     let l = &self.t.lines[l];
-                    l.owner != owner && dist_to_segment(p, l.pa, l.pb) < if l.owner == MAP_OWNER { 4.0 } else { wall }
+                    l.owner != owner && dist_to_segment(p, l.pa, l.pb) < match l.owner {
+                        MAP_OWNER if at_home => WALL_WIDTH + PLAYER_RADIUS,
+                        MAP_OWNER => 4.0,
+                        _ => wall,
+                    }
                 })
                 || self.t.zone_at(p, |z| z.owner != owner).is_some()
                 || self.players.values().any(|o| o.alive && self.owner_of(o) != owner && dist(o.p, p) < far);
@@ -2041,7 +2057,7 @@ impl World {
         }
         let mut w = W::op(48).u8(self.ballot.len() as u8);
         for i in &self.ballot {
-            w = w.u8(*i as u8).str(self.cfg.maps[*i].title());
+            w = w.u8(*i as u8).str(&self.cfg.maps[*i].name);
         }
         self.broadcast(w.done());
         true

@@ -7,6 +7,7 @@ pub mod bots;
 pub mod consts;
 pub mod geom;
 pub mod hub;
+pub mod library;
 pub mod maps;
 pub mod modes;
 pub mod proto;

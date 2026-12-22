@@ -50,6 +50,9 @@ async fn main() {
     load_env();
     let port: u16 = env("PORT").and_then(|p| p.parse().ok()).unwrap_or(8000);
     let db = env("DATABASE").unwrap_or_else(|| "server/api/database/main.db".into());
+    if let Some(folder) = std::path::Path::new(&db).parent() {
+        let _ = std::fs::create_dir_all(folder); // Opening the database reports what is wrong.
+    }
     let store = Store::open(&db).unwrap_or_else(|e| {
         eprintln!("cannot open the map database {db}: {e}");
         std::process::exit(1);
@@ -74,6 +77,8 @@ async fn main() {
         .route("/api/updateMap", patch(update_map))
         .route("/api/getMap/{id}", get(get_map))
         .route("/api/deleteMap/{id}", delete(delete_map))
+        .route("/api/admin/maps", get(map_infos))
+        .route("/api/admin/maps/{id}/{what}", get(map_part))
         .route("/api/tournaments", get(list_tournaments).post(create_tournament))
         .route("/api/tournaments/{code}", delete(delete_tournament))
         .route("/login", post(login))
@@ -310,11 +315,6 @@ async fn set_settings(State(h): State<Shared>, Path(mode): Path<i32>, Json(n): J
     }
 }
 
-/// Lets the rooms know about new, changed or deleted maps.
-fn maps_changed(h: &Hub) {
-    MODES.iter().for_each(|m| h.refresh(*m));
-}
-
 fn message(code: StatusCode, text: impl Into<String>) -> Response {
     (code, Json(json!({"message": text.into()}))).into_response()
 }
@@ -332,6 +332,27 @@ struct MapBody {
 
 fn store(h: &Hub) -> std::sync::MutexGuard<'_, Store> {
     h.store.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// What the map picker shows.
+async fn map_infos(State(h): State<Shared>) -> Response {
+    match tokio::task::spawn_blocking(move || h.map_infos()).await {
+        Ok(m) => Json(json!({"maps": m})).into_response(),
+        Err(e) => failed(e),
+    }
+}
+/// The picture of a map (`preview`) or its text (`file`).
+async fn map_part(State(h): State<Shared>, Path((id, what)): Path<(String, String)>) -> Response {
+    let library = defly::library::text(&id).is_some();
+    if what == "file" {
+        let own = || store(&h).get(id.parse().ok()?).ok()?.map(|m| m.data);
+        let text = defly::library::text(&id).map(String::from).or_else(own);
+        return text.map_or_else(|| message(StatusCode::NOT_FOUND, "No such map"), |t| t.into_response());
+    }
+    let svg = tokio::task::spawn_blocking(move || h.map(&id).map(|m| m.svg())).await.ok().flatten();
+    let Some(svg) = svg.filter(|_| what == "preview") else { return message(StatusCode::NOT_FOUND, "No such map") };
+    let keep = if library { "private, max-age=86400" } else { "no-cache" };
+    ([(header::CONTENT_TYPE, "image/svg+xml"), (header::CACHE_CONTROL, keep)], svg).into_response()
 }
 
 async fn get_maps(State(h): State<Shared>) -> Response {
@@ -354,7 +375,9 @@ async fn create_map(State(h): State<Shared>, Json(b): Json<MapBody>) -> Response
     let done = store(&h).add(&b.name, &b.data);
     match done {
         Ok(id) => {
-            maps_changed(&h);
+            if let Err(e) = h.apply_tag(id) {
+                return failed(format!("The map is stored, but not in use. {e}"));
+            }
             Json(json!({"message": "Map created successfully", "id": id})).into_response()
         }
         Err(e) => failed(e),
@@ -369,7 +392,10 @@ async fn update_map(State(h): State<Shared>, Json(b): Json<MapBody>) -> Response
     let done = store(&h).update(id, &b.name, &b.data);
     match done {
         Ok(true) => {
-            maps_changed(&h);
+            if let Err(e) = h.apply_tag(id) {
+                return failed(e);
+            }
+            MODES.iter().for_each(|m| h.refresh(*m));
             Json(json!({"message": "Map updated successfully", "id": id})).into_response()
         }
         Ok(false) => message(StatusCode::NOT_FOUND, "No such map"),
@@ -380,7 +406,7 @@ async fn delete_map(State(h): State<Shared>, Path(id): Path<i64>) -> Response {
     let done = store(&h).delete(id);
     match done {
         Ok(true) => {
-            maps_changed(&h);
+            h.forget_map(id);
             Json(json!({"message": "Map deleted successfully", "id": id})).into_response()
         }
         Ok(false) => message(StatusCode::NOT_FOUND, "No such map"),

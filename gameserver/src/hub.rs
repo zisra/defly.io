@@ -2,8 +2,9 @@
 //! puts players into the fullest room with space, opens another room when all
 //! are full, closes empty extras, and runs tournaments in private rooms.
 
-use crate::bots::Crew;
+use crate::bots::{Crew, MAX_BOTS};
 use crate::consts::*;
+use crate::library::Info;
 use crate::maps::{Map, Store};
 use crate::room::{Config, Mode, World};
 use crate::settings::{Settings, Values};
@@ -202,11 +203,8 @@ pub struct Hub {
     pub tournaments: Mutex<Vec<Tournament>>,
 }
 
-const ARENA: &str = include_str!("../maps/arena.txt");
-const DEFUSE: &str = include_str!("../maps/defuse.txt");
 /// Extra rooms close after being empty this long.
 const EMPTY_SECONDS: u64 = 60;
-const MAX_BOTS: usize = 30;
 /// Time between the warning and the end of a room.
 const RETIRE_SECONDS: u64 = 10;
 
@@ -233,6 +231,11 @@ impl Hub {
             tournaments: Mutex::new(tournaments),
         };
         hub.bots.store(hub.settings(Mode::Ffa).bots, Relaxed);
+        for r in lock(&hub.store).all().unwrap_or_default().iter().filter(|r| r.name.trim_start().starts_with('[')).map(|r| r.id).collect::<Vec<_>>() {
+            if let Err(e) = hub.apply_tag(r) {
+                eprintln!("map {r}: {e}");
+            }
+        }
         Arc::new(hub)
     }
 
@@ -240,7 +243,7 @@ impl Hub {
     pub fn defaults(&self, mode: Mode) -> Settings {
         let mut s = Settings::defaults(mode);
         if mode == Mode::Ffa {
-            s.bots = env_number("BOTS").unwrap_or(8).min(MAX_BOTS);
+            s.bots = env_number("BOTS").unwrap_or(30).min(MAX_BOTS);
         }
         s
     }
@@ -265,6 +268,7 @@ impl Hub {
     /// Replaces the changed settings of a mode. Running games keep the old ones
     /// until they end; `restart` ends them after a short warning.
     pub fn configure(&self, mode: Mode, v: &Values, restart: bool) -> Result<(), String> {
+        self.check_maps(mode, v)?;
         let mut kept = Settings::changes(mode, v)?;
         if let Some(b) = v.get("BOTS") {
             // Compared with the environment's default instead of the built-in one.
@@ -296,38 +300,84 @@ impl Hub {
         }
     }
 
-    /// Stored maps whose name starts with `[ffa]`, `[team]`, `[defuse]` or
-    /// `[1v1]` replace the built-in map of that mode.
-    fn maps(&self, mode: Mode, s: &Settings) -> Vec<Map> {
-        let tag = match mode {
-            Mode::Ffa => "[ffa]",
-            Mode::Team => "[team]",
-            Mode::Defuse => "[defuse]",
-            Mode::Duel => "[1v1]",
-        };
+    /// A map of the library or a stored one.
+    pub fn map(&self, id: &str) -> Option<Map> {
+        crate::library::get(id).or_else(|| {
+            let r = lock(&self.store).get(id.parse().ok()?).ok()??;
+            Map::parse(&r.name, &r.data).map_err(|e| eprintln!("map {id} ignored: {e}")).ok()
+        })
+    }
+    /// All maps, stored ones first.
+    pub fn map_infos(&self) -> Vec<Info> {
         let rows = lock(&self.store).all().unwrap_or_default();
-        let mut rows: Vec<_> = if let (Mode::Ffa, Some(i)) = (mode, env_number("MAP_INDEX")) {
-            rows.into_iter().skip(i).take(1).collect()
-        } else {
-            rows.into_iter().filter(|r| r.name.to_lowercase().starts_with(tag)).collect()
-        };
-        let maps: Vec<Map> = rows.drain(..).filter_map(|r| {
-            Map::parse(&r.name, &r.data).map_err(|e| eprintln!("map {} ignored: {e}", r.id)).ok()
-        }).filter(|m| {
-            let playable = mode != Mode::Defuse || !m.bombs.is_empty();
-            if !playable {
-                eprintln!("map {} ignored: it has no bomb spot", m.name);
-            }
-            playable
-        }).collect();
+        let own = rows.iter().rev().filter_map(|r| Some(Info::new(&r.id.to_string(), false, &Map::parse(&r.name, &r.data).ok()?)));
+        own.chain(crate::library::infos().iter().cloned()).collect()
+    }
+
+    /// The maps a mode plays with these settings.
+    fn maps(&self, mode: Mode, s: &Settings) -> Vec<Map> {
+        let mut ids = s.map_file.clone();
+        if let (Mode::Ffa, true, Some(i)) = (mode, ids.is_empty(), env_number("MAP_INDEX")) {
+            ids.extend(lock(&self.store).all().unwrap_or_default().get(i).map(|r| r.id.to_string()));
+        }
+        let maps: Vec<Map> = ids.iter().filter_map(|id| self.map(id)).filter(|m| m.suits(mode)).collect();
         if !maps.is_empty() {
             return maps;
         }
-        vec![match mode {
-            Mode::Defuse => Map::parse("Crossing", DEFUSE).expect("built-in map"),
-            Mode::Duel => Map::parse("Arena", ARENA).expect("built-in map"),
-            _ => Map::open_field(s.map_size, s.map_shape),
-        }]
+        let spare = |id| vec![crate::library::get(id).expect("in the library")];
+        match mode {
+            Mode::Defuse => spare("crossing"),
+            Mode::Duel => spare("arena"),
+            _ => vec![Map::open_field(s.map_size, s.map_shape)],
+        }
+    }
+
+    /// Says which of the chosen maps cannot be played in a mode.
+    fn check_maps(&self, mode: Mode, v: &Values) -> Result<(), String> {
+        for id in v.get("MAP_FILE").and_then(|m| m.as_array()).into_iter().flatten().filter_map(|x| x.as_str()) {
+            let m = self.map(id).ok_or_else(|| format!("Maps: there is no map {id}"))?;
+            if !m.suits(mode) {
+                return Err(format!("Maps: {} cannot be played in this mode", m.name));
+            }
+        }
+        Ok(())
+    }
+
+    /// The map editor names a mode with a tag like `[ffa]`: takes the tag off and
+    /// adds the map to that mode. Maps saved by older versions still have tags.
+    pub fn apply_tag(&self, id: i64) -> Result<(), String> {
+        let Some(r) = lock(&self.store).get(id).map_err(|e| e.to_string())? else { return Ok(()) };
+        let lower = r.name.trim_start().to_lowercase();
+        let Some((mode, tag)) = [(Mode::Ffa, "[ffa]"), (Mode::Team, "[team]"), (Mode::Defuse, "[defuse]"), (Mode::Duel, "[1v1]")]
+            .into_iter().find(|t| lower.starts_with(t.1)) else { return Ok(()) };
+        let name = r.name.trim_start()[tag.len()..].trim();
+        let name = if name.is_empty() { "Untitled" } else { name };
+        lock(&self.store).update(id, name, &r.data).map_err(|e| e.to_string())?;
+        let mut v = self.changes(mode);
+        let list = v.entry("MAP_FILE").or_insert_with(|| json!([]));
+        if let Some(l) = list.as_array_mut().filter(|l| !l.contains(&json!(id.to_string()))) {
+            l.push(json!(id.to_string()));
+        }
+        self.configure(mode, &v, false)
+    }
+
+    /// Takes a deleted map out of the modes that used it.
+    pub fn forget_map(&self, id: i64) {
+        for mode in [Mode::Ffa, Mode::Team, Mode::Defuse, Mode::Duel] {
+            let mut v = self.changes(mode);
+            let Some(l) = v.get_mut("MAP_FILE").and_then(|l| l.as_array_mut()) else { continue };
+            let n = l.len();
+            l.retain(|x| *x != json!(id.to_string()));
+            if l.len() == n {
+                continue;
+            }
+            if l.is_empty() {
+                v.remove("MAP_FILE");
+            }
+            if let Err(e) = self.configure(mode, &v, false) {
+                eprintln!("cannot take map {id} out of a mode: {e}");
+            }
+        }
     }
 
     fn open(self: &Arc<Self>, rooms: &mut Vec<Arc<Room>>, cfg: Config, tournament: Option<String>) -> Arc<Room> {
@@ -404,6 +454,7 @@ impl Hub {
 
     pub fn add_tournament(&self, t: Tournament) -> Result<Tournament, String> {
         let t = t.check()?;
+        self.check_maps(t.mode(), &t.settings)?;
         lock(&self.tournaments).push(t.clone());
         self.save();
         Ok(t)
@@ -589,7 +640,7 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, mut cfg: Config, rx: Receiver<Cmd>) {
             }
             if world.cfg.mode == Mode::Ffa && room.tournament.is_none() {
                 // Bots make room for people.
-                let wanted = hub.bots.load(Relaxed).saturating_sub(people(&world));
+                let wanted = Crew::scaled(hub.bots.load(Relaxed), &world).saturating_sub(people(&world));
                 crew.tick(&mut world, wanted);
             }
             world.step();

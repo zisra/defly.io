@@ -215,7 +215,7 @@ fn pit() -> Map {
     Map::parse("pit", text).unwrap()
 }
 fn file(f: &str) -> Map {
-    Map::parse(f, &std::fs::read_to_string(format!("maps/{f}.txt")).unwrap()).unwrap()
+    Map::parse(f, &std::fs::read_to_string(format!("maps/library/{f}.txt")).unwrap()).unwrap()
 }
 
 #[test]

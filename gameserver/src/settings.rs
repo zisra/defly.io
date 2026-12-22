@@ -14,6 +14,8 @@ pub type Values = serde_json::Map<String, Value>;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub struct Settings {
+    /// Ids of the maps that take turns; none means the open field.
+    pub map_file: Vec<String>,
     pub player_count: usize,
     pub bots: usize,
     pub map_size: f64,
@@ -88,6 +90,8 @@ pub enum Kind {
     Number { min: f64, max: f64, step: f64, unit: &'static str },
     Bool,
     Text { max: usize },
+    /// Ids of maps, in the order they are played.
+    Maps { max: usize },
     Choice { options: &'static [&'static str] },
     /// Experience points; the dashboard also shows the level they buy.
     Xp,
@@ -140,7 +144,7 @@ const fn num(min: f64, max: f64, step: f64, unit: &'static str) -> Kind {
 /// In the order the dashboard shows them.
 pub const FIELDS: &[Field] = &[
     field("Players", "PLAYER_COUNT", "Players per room", "Another room opens when all are full.", int(2, 300, ""), SOLO),
-    field("Players", "BOTS", "Fill up with bots", "Bots join until the room has this many players. 0 turns them off.", int(0, 30, "players"), FFA),
+    field("Players", "BOTS", "Fill up with bots", "Bots join until a field of 800×800 has this many players. Larger maps get more, smaller ones fewer. 0 turns them off.", int(0, 100, "players"), FFA),
     field("Players", "RESPAWN_XP", "Starting XP", "The least XP a player has after joining or respawning.", Kind::Xp, LEVELS),
     field("Players", "MIN_SPAWN_DISTANCE_TO_PLAYER", "Spawn distance to enemies", "Shrinks by itself when the map is too crowded.", num(0.0, 200.0, 1.0, "units"), OPEN),
     field("Players", "MIN_SPAWN_DISTANCE_TO_LINE", "Spawn distance to enemy walls", "Shrinks by itself when the map is too crowded.", num(0.0, 200.0, 1.0, "units"), OPEN),
@@ -161,7 +165,8 @@ pub const FIELDS: &[Field] = &[
     field("Teams", "DISABLE_JOIN_LOG", "Hide join and leave messages", "", Kind::Bool, TEAMS),
     field("Teams", "DEFUSE_DISABLE_TEAM_BALANCING", "Do not balance teams", "Otherwise players move to the smaller team between rounds.", Kind::Bool, DEFUSE),
 
-    field("Map", "MAP_SIZE", "Size of the open field", "Maps from the editor have their own size.", num(60.0, 5000.0, 10.0, "units"), OPEN),
+    field("Map", "MAP_FILE", "Maps", "Several maps take turns, and players vote for the next one.", Kind::Maps { max: 40 }, ALL),
+    field("Map", "MAP_SIZE", "Size of the open field", "Maps have their own size.", num(60.0, 5000.0, 10.0, "units"), OPEN),
     field("Map", "MAP_SHAPE", "Shape of the open field", "", Kind::Choice { options: &["Square", "Hexagon", "Circle"] }, OPEN),
     field("Map", "SEND_WALLS_MINIMAP", "Show map walls on the minimap", "", Kind::Bool, WORLD),
     field("Map", "DISABLE_TEAMMATES_POSITIONS", "Hide players on the minimap", "Also saves bandwidth in large teams.", Kind::Bool, WORLD),
@@ -241,6 +246,16 @@ impl Field {
                 json!(v.as_f64().filter(|n| (min..=max).contains(n)).ok_or_else(|| bad(&format!("a number from {min} to {max}")))?)
             }
             Kind::Text { max } => json!(clean(v.as_str().ok_or_else(|| bad("a text is needed"))?, max)),
+            Kind::Maps { max } => {
+                let mut ids: Vec<&str> = Vec::new();
+                for x in list(max)? {
+                    let id = x.as_str().ok_or_else(|| bad("names are needed"))?;
+                    if !ids.contains(&id) {
+                        ids.push(id);
+                    }
+                }
+                json!(ids)
+            }
             Kind::Times { min, max } => {
                 let n = list(7)?.iter()
                     .map(|x| x.as_f64().filter(|n| (min..=max).contains(n)).ok_or_else(|| bad(&format!("numbers from {min} to {max}"))))
@@ -303,6 +318,11 @@ impl Settings {
     pub fn defaults(mode: Mode) -> Self {
         let (duel, defuse) = (mode == Mode::Duel, mode == Mode::Defuse);
         Settings {
+            map_file: match mode {
+                Mode::Defuse => crate::library::DEFUSE_MAPS.iter().map(|m| m.to_string()).collect(),
+                Mode::Duel => vec!["arena".into()],
+                _ => vec![],
+            },
             player_count: 100,
             bots: 0,
             map_size: 800.0,

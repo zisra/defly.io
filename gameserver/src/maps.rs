@@ -4,7 +4,7 @@
 //! `KOTH x1 y1 x2 y2`, `SPAWN team x y`, `BOMB id x y radius`,
 //! `d id x y [owner]`, `l from to [owner]`, `z dot dot dot...`.
 
-use crate::geom::{Bounds, Rect, Shape, P};
+use crate::geom::{signed_area, Bounds, Rect, Shape, P};
 use crate::settings::Values;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
@@ -28,6 +28,28 @@ pub struct BombSpot {
     pub radius: f64,
 }
 
+/// Where a team starts: a 9x9 area with 16 places in a 4x4 grid.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Spawn {
+    pub team: i32,
+    pub center: P,
+    /// Which side the first places are on, as numbered by the map editor.
+    pub direction: i32,
+}
+impl Spawn {
+    /// The place with this number, exactly as the map editor draws it.
+    pub fn place(&self, n: usize) -> P {
+        let (row, column) = ((n % 4) as f64 * 3.0, (n / 4 % 4) as f64 * 3.0);
+        let (x, y) = match self.direction {
+            1 => (9.0 - column, row),
+            2 => (row, column),
+            3 => (row, 9.0 - column),
+            _ => (column, row),
+        };
+        (self.center.0 - 4.5 + x, self.center.1 - 4.5 + y)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Map {
     pub name: String,
@@ -36,18 +58,29 @@ pub struct Map {
     pub dots: Vec<MapDot>,
     pub lines: Vec<MapLine>,
     pub zones: Vec<Vec<i32>>,
-    pub spawns: Vec<(i32, P)>,
+    pub spawns: Vec<Spawn>,
     pub bombs: Vec<BombSpot>,
 }
 
 impl Map {
-    /// The name without its `[mode]` tag.
-    pub fn title(&self) -> &str {
-        let s = self.name.as_str();
-        s.strip_prefix('[').and_then(|s| s.split_once(']')).map_or(s, |x| x.1).trim()
+    /// The map as a mode with this many teams sees it. Bases of teams that do not
+    /// play are left out; colors that no team can have are decoration.
+    pub fn for_teams(&self, teams: usize) -> Map {
+        let mut m = self.clone();
+        for d in m.dots.iter_mut().filter(|d| !(1..=13).contains(&d.owner)) {
+            d.owner = 1;
+        }
+        m.dots.retain(|d| d.owner <= teams as i32 + 1);
+        let kept: std::collections::HashSet<i32> = m.dots.iter().map(|d| d.id).collect();
+        for l in m.lines.iter_mut().filter(|l| !(1..=13).contains(&l.owner)) {
+            l.owner = 1;
+        }
+        m.lines.retain(|l| kept.contains(&l.from) && kept.contains(&l.to));
+        m.zones.retain(|z| z.iter().all(|d| kept.contains(d)));
+        m
     }
 
-    /// The field without walls that FFA and Team use when no map is assigned.
+    /// The field without walls that FFA and Team use when no map is chosen.
     pub fn open_field(size: f64, shape: u8) -> Self {
         let mut m = Map::empty("Open field", size, size);
         m.bounds.shape = Shape::from_id(shape as i32);
@@ -86,9 +119,10 @@ impl Map {
                 // Written by the map editor: `t` is a bomb spot, `s` the corner of
                 // a 9x9 spawn area (1 blue, 2 red).
                 "t" => m.bombs.push(BombSpot { p: (num(2)?, num(3)?), radius: 6.0 }),
-                "s" => m.spawns.push((int(1)? + 1, (num(2)? + 4.5, num(3)? + 4.5))),
-                "SPAWN" => m.spawns.push((int(1)?, (num(2)?, num(3)?))),
+                "s" => m.spawns.push(Spawn { team: int(1)? + 1, center: (num(2)? + 4.5, num(3)? + 4.5), direction: int(4).unwrap_or(0) }),
+                "SPAWN" => m.spawns.push(Spawn { team: int(1)?, center: (num(2)?, num(3)?), direction: 0 }),
                 "BOMB" => m.bombs.push(BombSpot { p: (num(2)?, num(3)?), radius: num(4).unwrap_or(6.0) }),
+                "d" if t.get(2..4).is_some_and(|p| p.contains(&"NaN")) => {} // Left by a bug of old editors.
                 "d" => m.dots.push(MapDot { id: int(1)?, x: num(2)?, y: num(3)?, owner: int(4).unwrap_or(1) }),
                 "l" => m.lines.push(MapLine { from: int(1)?, to: int(2)?, owner: int(3).unwrap_or(0) }),
                 "z" => m.zones.push(t[1..].iter().filter_map(|s| s.parse().ok()).collect()),
@@ -98,6 +132,10 @@ impl Map {
         if !(20.0..=5000.0).contains(&m.bounds.w) || !(20.0..=5000.0).contains(&m.bounds.h) {
             return Err("map size must be between 20 and 5000".into());
         }
+        // Some authors filled the whole field with grey, which would leave no place to play.
+        let at: std::collections::HashMap<i32, P> = m.dots.iter().map(|d| (d.id, (d.x, d.y))).collect();
+        let field = m.bounds.w * m.bounds.h;
+        m.zones.retain(|z| signed_area(&z.iter().filter_map(|d| at.get(d).copied()).collect::<Vec<_>>()).abs() < 0.98 * field);
         m.bombs.truncate(2); // The client only knows spots A and B.
         // Walls without an owner belong to whoever owns the tower they start at.
         let owners: std::collections::HashMap<i32, i32> = m.dots.iter().map(|d| (d.id, d.owner)).collect();

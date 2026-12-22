@@ -1,35 +1,36 @@
 {
   "name": "defly-client",
+  "private": true,
+  "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build-skins": "tsx ./scripts/buildSkins.ts",
-    "build": "tsx ./scripts/buildSkins.ts && vite build",
-    "preview": "vite preview",
-    "socket": "cargo run --release --manifest-path gameserver/Cargo.toml",
+    "dev": "pnpm run \"/^dev:/\"",
+    "dev:client": "tsx ./scripts/buildSkins.ts && vite",
+    "dev:server": "cargo run --release --locked --manifest-path gameserver/Cargo.toml",
+    "serve": "pnpm build && pnpm start",
+    "build": "pnpm build:client && pnpm build:server",
+    "build:client": "tsx ./scripts/buildSkins.ts && vite build",
+    "build:server": "cargo build --release --locked --manifest-path gameserver/Cargo.toml",
     "start": "./gameserver/target/release/defly-server",
-    "serve": "(vite build && vite preview --host=0.0.0.0) & pnpm socket",
-    "build-server": "cargo build --release --locked --manifest-path gameserver/Cargo.toml",
-    "test-server": "cargo test --release --manifest-path gameserver/Cargo.toml"
+    "test": "cargo test --release --locked --manifest-path gameserver/Cargo.toml"
   },
   "engines": {
     "node": ">=22.5.0"
   },
   "author": "Isra",
   "license": "ISC",
-  "type": "module",
   "dependencies": {
     "animejs": "2.2.0",
     "import-jquery": "^1.0.1",
     "jquery": "^3.7.1",
     "jquery-ui-bundle": "1.12.1-migrate",
-    "pixi.js": "4.8.6",
-    "tsx": "^4.20.3"
+    "pixi.js": "4.8.6"
   },
   "devDependencies": {
     "@types/animejs": "^4.0.0",
     "@types/jquery": "^4.0.1",
     "@types/node": "^24.1.0",
     "@types/pixi.js": "4.8.6",
+    "tsx": "^4.20.3",
     "vite": "^6.3.5",
     "vite-plugin-node-polyfills": "^0.23.0",
     "vite-plugin-pwa": "^1.0.0"
