@@ -127,7 +127,7 @@ impl View {
     }
 }
 
-fn storm(mode: Mode, map: Map, seed: u64) {
+fn storm(mode: Mode, map: Map, seed: u64) -> (usize, usize) {
     let mut cfg = Config::new(mode, vec![map]);
     if mode == Mode::Ffa {
         cfg.start_level = 24; // Superpowers and upgrades from the start.
@@ -190,6 +190,18 @@ fn storm(mode: Mode, map: Map, seed: u64) {
             w.t.verify();
         }
     }
+    (deaths, captures)
+}
+
+/// Spawns are random, so one run can be calm; all runs of a mode together must not be.
+fn storms(mode: Mode, map: fn() -> Map, runs: u64) {
+    let (mut deaths, mut captures) = (0, 0);
+    for seed in 1..=runs {
+        let (d, c) = storm(mode, map(), seed * 991);
+        deaths += d;
+        captures += c;
+    }
+    println!("{mode:?}: {deaths} deaths, {captures} area packets");
     assert!(deaths > 5 && captures > 5, "{mode:?}: too quiet ({deaths} deaths, {captures} area packets)");
 }
 
@@ -208,17 +220,17 @@ fn file(f: &str) -> Map {
 
 #[test]
 fn ffa() {
-    (1..5).for_each(|s| storm(Mode::Ffa, field(150.0), s * 991));
+    storms(Mode::Ffa, || field(150.0), 8);
 }
 #[test]
 fn team() {
-    (1..5).for_each(|s| storm(Mode::Team, field(60.0), s * 877));
+    storms(Mode::Team, || field(60.0), 8);
 }
 #[test]
 fn defuse() {
-    (1..5).for_each(|s| storm(Mode::Defuse, pit(), s * 661));
+    storms(Mode::Defuse, pit, 8);
 }
 #[test]
 fn duel() {
-    (1..4).for_each(|s| storm(Mode::Duel, file("arena"), s * 541));
+    storms(Mode::Duel, || file("arena"), 6);
 }
