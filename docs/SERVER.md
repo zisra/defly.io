@@ -56,7 +56,7 @@ cargo run --release --example train -- 600 8
 
 ## Deploying
 
-Railway builds `main` with the `Dockerfile` and goes live once `/health` answers (`railway.json`). Set `ADMIN_PASS` there. The database is a file, so maps and tournaments made on the server are lost with every deploy unless a volume is attached and `DATABASE` points into it.
+Railway builds `main` with the `Dockerfile` and runs `pnpm start`. In the service settings, set the healthcheck path to `/health` so that a broken build never replaces a working one. Set `ADMIN_PASS` there. The database is a file, so maps and tournaments made on the server are lost with every deploy unless a volume is attached and `DATABASE` points into it.
 
 ## Tournaments
 

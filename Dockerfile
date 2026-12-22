@@ -14,9 +14,12 @@ WORKDIR /app/gameserver
 COPY gameserver .
 RUN cargo build --release --locked
 
-FROM debian:bookworm-slim
+# Node and pnpm are here because the Railway service starts the app with `pnpm start`.
+FROM node:22-bookworm-slim
+RUN npm install -g pnpm@10
 WORKDIR /app
-COPY --from=server /app/gameserver/target/release/defly-server ./
+COPY package.json ./
+COPY --from=server /app/gameserver/target/release/defly-server ./gameserver/target/release/
 COPY --from=client /app/dist ./dist
 COPY server/api/database/main.db ./server/api/database/main.db
-CMD ["/app/defly-server"]
+CMD ["pnpm", "start"]
