@@ -3,6 +3,7 @@
 use bytes::Bytes;
 use defly::consts::*;
 use defly::maps::Map;
+use defly::modes::BURST;
 use defly::room::{Config, Mode, World};
 use tokio::sync::mpsc::{channel, Receiver};
 
@@ -229,7 +230,7 @@ fn organizer_watches_and_restarts() {
 }
 
 #[test]
-fn defuse_kill_is_worth_1000_and_waiting_unfreezes() {
+fn defuse_kill_is_worth_1000_and_the_rest_may_practise() {
     let map = Map::parse("d", "MAP_WIDTH 120\nMAP_HEIGHT 80\nBOMB 0 60 20 6\nBOMB 1 60 60 6\nBOMB 2 10 10 6").unwrap();
     assert_eq!(map.bombs.len(), 2);
     let mut w = World::new(Config::new(Mode::Defuse, vec![map.clone(), map]));
@@ -244,13 +245,12 @@ fn defuse_kill_is_worth_1000_and_waiting_unfreezes() {
     steps(&mut w, 2);
     let end = a.read().into_iter().rfind(|p| p[0] == 44).unwrap();
     assert_eq!((end[1], end[6], end[7]), (3, 2, 1));
-    // The other team leaves during the break: the next init packet must not be
-    // followed by a shop phase, in which the client freezes everybody.
+    // The other team leaves during the break: a practice round starts, which
+    // nobody wins just because the other team is empty.
     w.leave(b.id);
-    steps(&mut w, 11 * TICK_RATE);
-    let got = a.read();
-    let init = got.iter().position(|p| p[0] == 2).expect("map reset");
-    assert!(!got[init..].iter().any(|p| p[0] == 44));
+    steps(&mut w, 25 * TICK_RATE);
+    let phases: Vec<u8> = a.read().iter().filter(|p| p[0] == 44).map(|p| p[1]).collect();
+    assert_eq!(phases, [1, 2]);
     assert!(!w.frozen(&w.players[&a.id]));
 }
 
@@ -277,4 +277,102 @@ fn only_error_codes_the_client_knows() {
     for e in [CrossesWall, TooCloseToDot, TooLong, EnemyDot, TooCloseToWall, RouteTooLong] {
         assert!((1..=5).contains(&e.code()));
     }
+}
+
+const BOMBS: &str = "MAP_WIDTH 120\nMAP_HEIGHT 80\nBOMB 0 60 20 6\nBOMB 1 60 60 6\nd 1 5 5\nd 2 9 5\nl 1 2";
+fn actions(p: &[Bytes]) -> Vec<(u8, u8, i32)> {
+    p.iter().filter(|p| p[0] == 45).map(|p| (p[1], p[2], i32_at(p, 3))).collect()
+}
+fn fly(w: &mut World, id: i32, on: bool) {
+    let mut m = vec![2, if on { 2 } else { 0 }];
+    m.extend([0; 14]);
+    w.message(id, &m);
+}
+
+#[test]
+fn defuse_alone_has_a_countdown_and_a_bomb() {
+    let mut w = World::new(Config::new(Mode::Defuse, vec![Map::parse("d", BOMBS).unwrap()]));
+    let mut a = Client::join(&mut w, "a");
+    pick(&mut w, a.id, 3);
+    steps(&mut w, 2);
+    let start = a.read().into_iter().rfind(|p| p[0] == 44).expect("a countdown");
+    assert_eq!((start[1], f32_at(&start, 2)), (1, 10.0));
+    steps(&mut w, 11 * TICK_RATE);
+    w.players.get_mut(&a.id).unwrap().p = (60.0, 21.0);
+    fly(&mut w, a.id, false);
+    steps(&mut w, TICK_RATE);
+    fly(&mut w, a.id, true);
+    steps(&mut w, 2);
+    assert_eq!(actions(&a.read()), [(0, 0, 5000), (1, 0, 0)], "moving cancels it");
+    fly(&mut w, a.id, false);
+    w.players.get_mut(&a.id).unwrap().p = (60.0, 60.0);
+    steps(&mut w, 6 * TICK_RATE);
+    let got = a.read();
+    assert_eq!(actions(&got), [(0, 1, 5000), (2, 1, 0)]);
+    assert!(got.iter().any(|p| p[0] == 44 && p[1] == 4 && f32_at(p, 2) == 60.0));
+    // Somebody joins the other team: the real game begins.
+    let mut b = Client::join(&mut w, "b");
+    pick(&mut w, b.id, 2);
+    steps(&mut w, 2);
+    assert_eq!(b.read().into_iter().rfind(|p| p[0] == 44).unwrap()[1], 1);
+    assert!([a.id, b.id].iter().all(|i| w.players[i].alive && w.players[i].gear.money == 1000));
+}
+
+#[test]
+fn defusing_takes_ten_seconds_and_the_bomb_clears_the_map() {
+    for defused in [true, false] {
+        let mut w = World::new(Config::new(Mode::Defuse, vec![Map::parse("d", BOMBS).unwrap()]));
+        let (red, mut blue) = (Client::join(&mut w, "r"), Client::join(&mut w, "b"));
+        pick(&mut w, red.id, 3);
+        pick(&mut w, blue.id, 2);
+        steps(&mut w, 11 * TICK_RATE);
+        w.players.get_mut(&red.id).unwrap().p = (60.0, 20.0);
+        steps(&mut w, 6 * TICK_RATE);
+        w.t.add_dot(2, blue.id, (30.0, 40.0), 1, 0.0, 0);
+        w.t.add_dot(3, red.id, (90.0, 40.0), 1, 0.0, 0);
+        let mut late = Client::join(&mut w, "l");
+        pick(&mut w, late.id, 2);
+        assert_eq!(actions(&late.read()), [(0, 0, 1), (2, 0, 0)], "newcomers see the bomb");
+        w.players.get_mut(&red.id).unwrap().p = (100.0, 70.0);
+        blue.read();
+        w.players.get_mut(&blue.id).unwrap().p = (60.0, 20.0);
+        steps(&mut w, 9 * TICK_RATE);
+        if !defused {
+            w.players.get_mut(&blue.id).unwrap().p = (30.0, 60.0);
+        }
+        steps(&mut w, 2 * TICK_RATE);
+        assert_eq!(actions(&blue.read()), [(0, 0, 10000), (2, 0, 0)], "the spot stays marked");
+        if !defused {
+            steps(&mut w, 60 * TICK_RATE);
+            assert!(w.t.dots.len() == 2 && w.t.dots.values().all(|d| d.owner == 1), "only the map is left");
+        }
+        let money = |i: i32| w.players[&i].gear.money;
+        // 1000 at the start, 1000 for planting, 4000 for defusing, 2000 for the explosion, 1000 for losing.
+        assert_eq!((money(red.id), money(blue.id)), if defused { (3000, 5000) } else { (4000, 2000) });
+    }
+}
+
+#[test]
+fn machine_gun_fires_bursts_and_the_shop_stays_open() {
+    let map = Map::parse("d", "MAP_WIDTH 120\nMAP_HEIGHT 80\nBOMB 0 60 20 6\nBOMB 1 60 60 6").unwrap();
+    let mut w = World::new(Config::new(Mode::Defuse, vec![map.clone(), map]));
+    let mut a = Client::join(&mut w, "a");
+    let b = Client::join(&mut w, "b");
+    pick(&mut w, a.id, 2);
+    pick(&mut w, b.id, 3);
+    w.players.get_mut(&a.id).unwrap().gear.money = 3000;
+    steps(&mut w, 60 * TICK_RATE);
+    a.read();
+    // Buying still works long after the round started.
+    w.trade(a.id, 4, false);
+    assert_eq!(w.players[&a.id].gear.vehicle, 4);
+    assert_eq!(w.players[&a.id].skills, [0, 0, -2, -56, 0, 0, 0], "as in the live game");
+    w.players.get_mut(&a.id).unwrap().input.shoot = true;
+    let mut fired = |w: &mut World, n: i32| {
+        steps(w, n);
+        a.only(13).iter().map(|b| i32_at(b, 5)).collect::<std::collections::HashSet<_>>().len()
+    };
+    assert_eq!(fired(&mut w, 100), BURST as usize, "one burst");
+    assert_eq!(fired(&mut w, 90), 0, "reloading");
+    assert!(fired(&mut w, 60) > 4, "the next burst");
 }

@@ -59,6 +59,7 @@ fn wrong_values_are_refused() {
         (Mode::Team, json!({"TEAM_COUNT": 13}), "from 2 to 12"),
         (Mode::Team, json!({"TEAM_COUNT": 12, "PLAYERS_PER_TEAM": 30}), "at most 300"),
         (Mode::Ffa, json!({"MAX_SKILL_UPGRADE": [8, 8]}), "seven"),
+        (Mode::Ffa, json!({"MAX_SKILL_UPGRADE": [33, 8, 8, 8, 8, 8, 8]}), "32"),
         (Mode::Ffa, json!({"RANDOM_SKINS": [129, 80]}), "does not exist"),
         (Mode::Ffa, json!({"MAP_SIZE": "800"}), "a number"),
         (Mode::Ffa, json!({"MAP_SIZE": 6000}), "a number"),
@@ -261,4 +262,25 @@ fn defuse_money() {
     run(&mut w, 11.0);
     w.kill(b.0, 1, a.0, a.0);
     assert_eq!(w.players[&a.0].gear.money, 3000, "never above the limit");
+}
+
+#[test]
+fn upgrades_can_go_beyond_eight() {
+    let s = Settings::with(Mode::Ffa, json!({"MAX_SKILL_UPGRADE": [32, 32, 32, 32, 32, 32, 32], "RESPAWN_XP": 10500}).as_object().unwrap()).unwrap();
+    for skill in 0..7u8 {
+        let mut cfg = Config::new(Mode::Ffa, vec![Map::empty("m", 300.0, 300.0)]);
+        cfg.s = s.clone();
+        let mut w = World::new(cfg);
+        let id = w.connect(None);
+        w.message(id, &defly::bots::hello("p", 1));
+        w.step();
+        for _ in 0..40 {
+            w.message(id, &[5, skill]);
+        }
+        let p = &w.players[&id];
+        assert_eq!((p.skills[skill as usize], p.points), (32, 0), "skill {skill}");
+        for _ in 0..120 {
+            w.step();
+        }
+    }
 }

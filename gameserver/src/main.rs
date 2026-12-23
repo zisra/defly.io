@@ -10,7 +10,7 @@ use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
 use base64::Engine;
 use bytes::Bytes;
-use defly::hub::{Cmd, Hub, Room, Tournament};
+use defly::hub::{Cmd, Hub, Preset, Room, Tournament};
 use defly::maps::{Map, Store};
 use defly::room::Mode;
 use defly::settings::{Values, FIELDS};
@@ -18,6 +18,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
@@ -80,11 +81,17 @@ async fn main() {
         .route("/api/admin/maps", get(map_infos))
         .route("/api/admin/maps/{id}/{what}", get(map_part))
         .route("/api/tournaments", get(list_tournaments).post(create_tournament))
+        .route("/api/admin/bans", get(get_bans))
+        .route("/api/admin/bans/{id}", delete(unban))
+        .route("/api/admin/rooms/{room}/players/{id}/ban", post(ban))
+        .route("/api/admin/presets", get(get_presets).post(save_preset))
+        .route("/api/admin/presets/{name}", delete(delete_preset))
         .route("/api/tournaments/{code}", delete(delete_tournament))
         .route("/login", post(login))
         .route("/api/session", get(|| async { Json(json!({"success": true})) }))
         .route("/api/admin/rooms", get(admin_rooms))
         .route("/api/admin/rooms/{room}", delete(close_room))
+        .route("/api/admin/rooms/{room}/map", get(room_map))
         .route("/api/admin/rooms/{room}/players/{player}", delete(kick))
         .route("/api/admin/announce", post(announce))
         .route("/api/admin/settings", get(get_settings))
@@ -263,6 +270,16 @@ async fn admin_rooms(State(h): State<Shared>) -> Json<Value> {
     Json(json!({"rooms": rooms}))
 }
 
+/// The room as a picture, as it is right now.
+async fn room_map(State(h): State<Shared>, Path(room): Path<u32>) -> Response {
+    let (reply, rx) = oneshot::channel();
+    let sent = h.room(room).is_some_and(|r| r.tx.send(Cmd::Picture { reply }).is_ok());
+    match tokio::time::timeout(Duration::from_secs(1), rx).await {
+        Ok(Ok(svg)) if sent => ([(header::CONTENT_TYPE, "image/svg+xml"), (header::CACHE_CONTROL, "no-store")], svg).into_response(),
+        _ => message(StatusCode::NOT_FOUND, "This room is closed"),
+    }
+}
+
 fn order(h: &Hub, room: u32, c: Cmd, done: &str) -> Response {
     match h.room(room) {
         Some(r) if r.tx.send(c).is_ok() => message(StatusCode::OK, done),
@@ -274,6 +291,23 @@ async fn close_room(State(h): State<Shared>, Path(room): Path<u32>) -> Response 
 }
 async fn kick(State(h): State<Shared>, Path((room, id)): Path<(u32, i32)>) -> Response {
     order(&h, room, Cmd::Kick { id }, "Player removed")
+}
+
+#[derive(Deserialize)]
+struct Who {
+    name: String,
+}
+async fn ban(State(h): State<Shared>, Path((room, id)): Path<(u32, i32)>, Json(w): Json<Who>) -> Response {
+    match h.ban(room, id, &w.name) {
+        Ok(()) => order(&h, room, Cmd::Kick { id }, "Player banned for 24 hours"),
+        Err(e) => failed(e),
+    }
+}
+async fn get_bans(State(h): State<Shared>) -> Json<Value> {
+    Json(json!({"bans": h.bans()}))
+}
+async fn unban(State(h): State<Shared>, Path(id): Path<u32>) -> Response {
+    if h.unban(id) { message(StatusCode::OK, "Ban lifted") } else { message(StatusCode::NOT_FOUND, "No such ban") }
 }
 
 #[derive(Deserialize)]
@@ -414,6 +448,26 @@ async fn delete_map(State(h): State<Shared>, Path(id): Path<i64>) -> Response {
     }
 }
 
+async fn get_presets(State(h): State<Shared>) -> Response {
+    match store(&h).presets() {
+        Ok(p) => Json(json!({"presets": p})).into_response(),
+        Err(e) => failed(e),
+    }
+}
+async fn save_preset(State(h): State<Shared>, Json(p): Json<Preset>) -> Response {
+    match h.save_preset(p) {
+        Ok(()) => message(StatusCode::OK, "Config saved"),
+        Err(e) => failed(e),
+    }
+}
+async fn delete_preset(State(h): State<Shared>, Path(name): Path<String>) -> Response {
+    match store(&h).delete_preset(&name) {
+        Ok(true) => message(StatusCode::OK, "Config deleted"),
+        Ok(false) => message(StatusCode::NOT_FOUND, "No such config"),
+        Err(e) => failed(e),
+    }
+}
+
 async fn list_tournaments(State(h): State<Shared>) -> Response {
     let all = h.tournaments.lock().unwrap_or_else(|e| e.into_inner()).clone();
     Json(json!({"tournaments": all})).into_response()
@@ -505,18 +559,20 @@ async fn entry(State(hub): State<Shared>, mode: Option<Mode>, req: Request<Body>
     }
     let Some(mode) = mode else { return StatusCode::NOT_FOUND.into_response() };
     let (mut parts, _) = req.into_parts();
+    // Set by Railway's proxy. Without it everybody would seem to share one address.
+    let from: Option<IpAddr> = parts.headers.get("x-real-ip").and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse().ok());
     let query = Query::<HashMap<String, String>>::try_from_uri(&parts.uri).map(|q| q.0).unwrap_or_default();
     match WebSocketUpgrade::from_request_parts(&mut parts, &()).await {
         Ok(ws) => ws
             .max_message_size(MAX_MESSAGE)
-            .on_upgrade(move |s| session(hub, mode, query.get("t").cloned(), s)),
+            .on_upgrade(move |s| session(hub, mode, query.get("t").cloned(), from, s)),
         Err(e) => e.into_response(),
     }
 }
 
 /// One client connection. Pings are answered here; the first other packet makes
 /// the player join a room.
-async fn session(hub: Shared, mode: Mode, code: Option<String>, ws: WebSocket) {
+async fn session(hub: Shared, mode: Mode, code: Option<String>, from: Option<IpAddr>, ws: WebSocket) {
     let (mut sink, mut stream) = ws.split();
     let (tx, mut rx) = mpsc::channel::<Bytes>(QUEUE);
     let writer = tokio::spawn(async move {
@@ -573,6 +629,12 @@ async fn session(hub: Shared, mode: Mode, code: Option<String>, ws: WebSocket) {
                 }
             }
             Some(1) => {
+                if hub.banned(from) {
+                    if let Some(tx) = &out {
+                        let _ = tx.try_send(defly::room::World::chat_line(-2, "You are banned from this server for now."));
+                    }
+                    break;
+                }
                 let room = match hub.place(mode, code.as_deref()) {
                     Ok(r) => r,
                     Err(why) => {
@@ -589,6 +651,7 @@ async fn session(hub: Shared, mode: Mode, code: Option<String>, ws: WebSocket) {
                     break;
                 }
                 let Ok(id) = id.await else { break };
+                hub.arrived(room.id, id, from);
                 let _ = room.tx.send(Cmd::Message { id, data });
                 place = Some((room, id));
             }
@@ -599,6 +662,7 @@ async fn session(hub: Shared, mode: Mode, code: Option<String>, ws: WebSocket) {
         }
     }
     if let Some((room, id)) = place {
+        hub.left(room.id, id);
         let _ = room.tx.send(Cmd::Leave { id });
     }
     drop(out);

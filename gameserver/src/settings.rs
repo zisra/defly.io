@@ -18,6 +18,7 @@ pub struct Settings {
     pub map_file: Vec<String>,
     pub player_count: usize,
     pub bots: usize,
+    pub duel_bot: bool,
     pub map_size: f64,
     pub map_shape: u8,
     pub send_walls_minimap: bool,
@@ -89,6 +90,12 @@ pub enum Kind {
     Int { min: i64, max: i64, unit: &'static str },
     Number { min: f64, max: f64, step: f64, unit: &'static str },
     Bool,
+    /// A `DISABLE…` switch of the original servers. The dashboard shows the opposite, so on means on.
+    Off,
+    /// Ticks of 1/60 s, shown in seconds.
+    Frames { min: i64, max: i64 },
+    /// A share from 0 to 1, shown in percent.
+    Share,
     Text { max: usize },
     /// Ids of maps, in the order they are played.
     Maps { max: usize },
@@ -117,6 +124,8 @@ pub struct Field {
     label: &'static str,
     help: &'static str,
     kind: Kind,
+    /// Rarely needed: the dashboard folds these away.
+    advanced: bool,
     /// Mode numbers this setting has an effect in.
     pub modes: &'static [i32],
 }
@@ -127,12 +136,16 @@ const OPEN: &[i32] = &[0, 1];
 const DEFUSE: &[i32] = &[2];
 const TEAMS: &[i32] = &[1, 2];
 const SOLO: &[i32] = &[0, 4];
+const DUEL: &[i32] = &[4];
 const LEVELS: &[i32] = &[0, 1, 4];
 const WORLD: &[i32] = &[0, 1, 2];
 const ALL: &[i32] = &[0, 1, 2, 4];
 
 const fn field(group: &'static str, key: &'static str, label: &'static str, help: &'static str, kind: Kind, modes: &'static [i32]) -> Field {
-    Field { key, group, label, help, kind, modes }
+    Field { key, group, label, help, kind, advanced: false, modes }
+}
+const fn advanced(f: Field) -> Field {
+    Field { advanced: true, ..f }
 }
 const fn int(min: i64, max: i64, unit: &'static str) -> Kind {
     Kind::Int { min, max, unit }
@@ -145,80 +158,81 @@ const fn num(min: f64, max: f64, step: f64, unit: &'static str) -> Kind {
 pub const FIELDS: &[Field] = &[
     field("Players", "PLAYER_COUNT", "Players per room", "Another room opens when all are full.", int(2, 300, ""), SOLO),
     field("Players", "BOTS", "Fill up with bots", "Bots join until a field of 800×800 has this many players. Larger maps get more, smaller ones fewer. 0 turns them off.", int(0, 100, "players"), FFA),
+    field("Players", "DUEL_BOT", "Computer opponent", "A player called bot waits in the lobby and accepts every request while not playing.", Kind::Bool, DUEL),
     field("Players", "RESPAWN_XP", "Starting XP", "The least XP a player has after joining or respawning.", Kind::Xp, LEVELS),
-    field("Players", "MIN_SPAWN_DISTANCE_TO_PLAYER", "Spawn distance to enemies", "Shrinks by itself when the map is too crowded.", num(0.0, 200.0, 1.0, "units"), OPEN),
-    field("Players", "MIN_SPAWN_DISTANCE_TO_LINE", "Spawn distance to enemy walls", "Shrinks by itself when the map is too crowded.", num(0.0, 200.0, 1.0, "units"), OPEN),
+    advanced(field("Players", "MIN_SPAWN_DISTANCE_TO_PLAYER", "Spawn distance to enemies", "Shrinks by itself when the map is too crowded.", num(0.0, 200.0, 1.0, "units"), OPEN)),
+    advanced(field("Players", "MIN_SPAWN_DISTANCE_TO_LINE", "Spawn distance to enemy walls", "Shrinks by itself when the map is too crowded.", num(0.0, 200.0, 1.0, "units"), OPEN)),
 
     field("Players", "XP_MULTIPLIER", "XP gain", "2 means levels come twice as fast. The score does not change.", num(0.0, 100.0, 0.5, "times"), OPEN),
-    field("Players", "XP_KEPT_PERCENT", "XP kept after dying", "", num(0.0, 100.0, 5.0, "percent"), OPEN),
-    field("Players", "RESTART_DELAY", "New game after a win", "", int(5, 600, "seconds"), OPEN),
+    advanced(field("Players", "XP_KEPT_PERCENT", "XP kept after dying", "", num(0.0, 100.0, 5.0, "percent"), OPEN)),
+    advanced(field("Players", "RESTART_DELAY", "New game after a win", "", int(5, 600, "seconds"), OPEN)),
 
     field("Chat", "WELCOME_MESSAGE", "Welcome message", "Shown in the chat of everybody who joins.", Kind::Text { max: 120 }, ALL),
-    field("Chat", "DISABLE_CHAT", "Turn off chat", "Messages from admins and the game still show.", Kind::Bool, ALL),
+    field("Chat", "DISABLE_CHAT", "Chat", "When off, messages from admins and the game still show.", Kind::Off, ALL),
 
     field("Teams", "TEAM_COUNT", "Number of teams", "", int(2, 12, ""), TEAM),
     field("Teams", "PLAYERS_PER_TEAM", "Players per team", "", int(1, 150, ""), TEAMS),
-    field("Teams", "MAX_TEAM_PLAYER_DIFFERENCE", "Largest lead in players", "A team with this many players more than the smallest one is closed.", int(1, 150, "players"), TEAMS),
+    advanced(field("Teams", "MAX_TEAM_PLAYER_DIFFERENCE", "Team size difference", "Nobody can join a team that has this many players more than the smallest one.", int(1, 150, "players"), TEAMS)),
     field("Teams", "MAX_TEAM_PLAYER_PERCENTAGE", "Largest share of players", "A team is closed when one more player would push it over this share. 0 means no limit.", Kind::Percents, TEAMS),
     field("Teams", "TEAM_NAMES", "Team names", "Empty ones keep the name of their color.", Kind::Names, TEAM),
     field("Teams", "TEAM_COLORS", "Team colors", "", Kind::Colors, TEAM),
-    field("Teams", "DISABLE_JOIN_LOG", "Hide join and leave messages", "", Kind::Bool, TEAMS),
-    field("Teams", "DEFUSE_DISABLE_TEAM_BALANCING", "Do not balance teams", "Otherwise players move to the smaller team between rounds.", Kind::Bool, DEFUSE),
+    advanced(field("Teams", "DISABLE_JOIN_LOG", "Join and leave messages", "", Kind::Off, TEAMS)),
+    field("Teams", "DEFUSE_DISABLE_TEAM_BALANCING", "Balance teams", "Players move to the smaller team between rounds.", Kind::Off, DEFUSE),
 
     field("Map", "MAP_FILE", "Maps", "Several maps take turns, and players vote for the next one.", Kind::Maps { max: 40 }, ALL),
     field("Map", "MAP_SIZE", "Size of the open field", "Maps have their own size.", num(60.0, 5000.0, 10.0, "units"), OPEN),
     field("Map", "MAP_SHAPE", "Shape of the open field", "", Kind::Choice { options: &["Square", "Hexagon", "Circle"] }, OPEN),
-    field("Map", "SEND_WALLS_MINIMAP", "Show map walls on the minimap", "", Kind::Bool, WORLD),
-    field("Map", "DISABLE_TEAMMATES_POSITIONS", "Hide players on the minimap", "Also saves bandwidth in large teams.", Kind::Bool, WORLD),
+    advanced(field("Map", "SEND_WALLS_MINIMAP", "Show map walls on the minimap", "", Kind::Bool, WORLD)),
+    advanced(field("Map", "DISABLE_TEAMMATES_POSITIONS", "Show teammates on the minimap", "Turning this off saves bandwidth in large teams.", Kind::Off, WORLD)),
     field("Map", "KOTH_MODE", "King of the hill", "Marks the centre, or the area set in the map editor. In a tournament, holding it longest wins.", Kind::Bool, OPEN),
 
-    field("Skills", "MAX_SKILL_UPGRADE", "Highest upgrades", "", Kind::Skills, LEVELS),
-    field("Skills", "SUPERPOWER_LEVEL", "Superpower from level", "", int(1, 32, ""), LEVELS),
+    field("Skills", "MAX_SKILL_UPGRADE", "Highest upgrades", "Normally 8, and 6 for the shield. Players get 32 points in total, so up to 32 is possible.", Kind::Skills, LEVELS),
+    advanced(field("Skills", "SUPERPOWER_LEVEL", "Superpower from level", "", int(1, 32, ""), LEVELS)),
     field("Skills", "SUPERPOWER_LIST", "Superpowers", "None selected turns superpowers off.", Kind::Powers, LEVELS),
-    field("Skills", "MAX_DEATH_BLAST_RADIUS", "Death blast at level 32", "Towers of the player's team within this distance are destroyed. Lower levels have a smaller blast.", num(0.0, 200.0, 1.0, "units"), OPEN),
+    advanced(field("Skills", "MAX_DEATH_BLAST_RADIUS", "Death blast at level 32", "Towers of the player's team within this distance are destroyed. Lower levels have a smaller blast.", num(0.0, 200.0, 1.0, "units"), OPEN)),
 
-    field("Skills", "SUPERPOWER_DURATION", "How long superpowers last", "In seconds. For Teleport, half of this passes before the jump.", Kind::Times { min: 0.5, max: 120.0 }, LEVELS),
-    field("Skills", "SUPERPOWER_COOLDOWN", "Time to recharge", "In seconds.", Kind::Times { min: 1.0, max: 600.0 }, LEVELS),
+    advanced(field("Skills", "SUPERPOWER_DURATION", "How long superpowers last", "In seconds. For Teleport, half of this passes before the jump.", Kind::Times { min: 0.5, max: 120.0 }, LEVELS)),
+    advanced(field("Skills", "SUPERPOWER_COOLDOWN", "Time to recharge", "In seconds.", Kind::Times { min: 1.0, max: 600.0 }, LEVELS)),
 
     field("Flying and shooting", "PLAYER_SPEED", "Top speed", "Before upgrades.", num(1.0, 15.0, 0.5, "units/s"), ALL),
-    field("Flying and shooting", "PLAYER_ACCELERATION", "Acceleration", "", num(5.0, 500.0, 1.0, "units/s²"), ALL),
-    field("Flying and shooting", "PLAYER_FRICTION", "Braking", "Low values make helicopters drift.", num(0.0, 500.0, 1.0, "units/s²"), ALL),
+    advanced(field("Flying and shooting", "PLAYER_ACCELERATION", "Acceleration", "", num(5.0, 500.0, 1.0, "units/s²"), ALL)),
+    advanced(field("Flying and shooting", "PLAYER_FRICTION", "Braking", "Low values make helicopters drift.", num(0.0, 500.0, 1.0, "units/s²"), ALL)),
     field("Flying and shooting", "BULLET_SPEED", "Bullet speed", "Before upgrades.", num(1.0, 20.0, 0.5, "units/s"), ALL),
-    field("Flying and shooting", "BULLET_LIFETIME", "Bullet lifetime", "With the speed, this sets the range. 60 frames are one second.", int(10, 600, "frames"), ALL),
-    field("Flying and shooting", "RELOAD_TIME", "Time between shots", "Before upgrades. 60 frames are one second.", int(5, 600, "frames"), ALL),
+    advanced(field("Flying and shooting", "BULLET_LIFETIME", "Bullet lifetime", "With the speed, this sets the range.", Kind::Frames { min: 10, max: 600 }, ALL)),
+    field("Flying and shooting", "RELOAD_TIME", "Time between shots", "Before upgrades.", Kind::Frames { min: 5, max: 600 }, ALL),
 
     field("Towers", "MAX_WALL_LENGTH", "Longest wall", "", num(4.0, 100.0, 1.0, "units"), ALL),
-    field("Towers", "MIN_TOWER_DISTANCE", "Least distance between towers", "", num(1.2, 20.0, 0.1, "units"), ALL),
-    field("Towers", "MAX_SHIELD_PERCENT", "Longest shield", "Share of every 5 seconds that a fully upgraded shield is on, from 0 to 1.", num(0.0, 1.0, 0.05, ""), WORLD),
-    field("Towers", "UPGRADE_ON_REPAIR", "Repairing also upgrades", "Repaired towers get the builder's current shield and health.", Kind::Bool, ALL),
-    field("Towers", "REPAIR_COOLDOWN", "Wait between repairs", "60 frames are one second.", int(0, 36000, "frames"), ALL),
+    advanced(field("Towers", "MIN_TOWER_DISTANCE", "Least distance between towers", "", num(1.2, 20.0, 0.1, "units"), ALL)),
+    field("Towers", "MAX_SHIELD_PERCENT", "Shield at 8 upgrades", "How much of the time the shield of a tower is on.", Kind::Share, WORLD),
+    advanced(field("Towers", "UPGRADE_ON_REPAIR", "Repairing also upgrades", "Repaired towers get the builder's current shield and health.", Kind::Bool, ALL)),
+    advanced(field("Towers", "REPAIR_COOLDOWN", "Wait between repairs", "", Kind::Frames { min: 0, max: 36000 }, ALL)),
 
     field("Skins", "CREEPER_SKINS", "Creeper skins", "Everybody looks like a tower when standing still.", Kind::Bool, LEVELS),
     field("Skins", "RANDOM_SKINS", "Only these skins", "Everybody gets a random one. Leave empty to let players choose.", Kind::Skins, LEVELS),
 
-    field("Rounds", "DEFUSE_TIMER_STARTING", "Before a round", "", int(1, 120, "seconds"), DEFUSE),
+    advanced(field("Rounds", "DEFUSE_TIMER_STARTING", "Before a round", "", int(1, 120, "seconds"), DEFUSE)),
     field("Rounds", "DEFUSE_TIMER_PLAYING", "Longest round", "", int(10, 3600, "seconds"), DEFUSE),
     field("Rounds", "DEFUSE_TIMER_CAPTURED", "Bomb timer", "", int(5, 600, "seconds"), DEFUSE),
-    field("Rounds", "DEFUSE_TIMER_ENDING", "After a round", "At least 10 seconds when there is a map vote.", int(1, 120, "seconds"), DEFUSE),
+    advanced(field("Rounds", "DEFUSE_TIMER_ENDING", "After a round", "At least 10 seconds when there is a map vote.", int(1, 120, "seconds"), DEFUSE)),
     field("Rounds", "DEFUSE_SWITCH_TEAMS_EVERY", "Switch sides every", "", int(1, 1000, "rounds"), DEFUSE),
     field("Rounds", "DEFUSE_SWITCH_MAP_EVERY", "Switch map every", "", int(1, 1000, "rounds"), DEFUSE),
-    field("Rounds", "DEFUSE_DISABLE_MAP_VOTE", "No map votes", "The maps then take turns.", Kind::Bool, DEFUSE),
+    field("Rounds", "DEFUSE_DISABLE_MAP_VOTE", "Map votes", "When off, the maps take turns.", Kind::Off, DEFUSE),
 
     field("Bomb and money", "DEFUSE_PLANT_TIME", "Time to plant", "", int(1, 60, "seconds"), DEFUSE),
     field("Bomb and money", "DEFUSE_DEFUSE_TIME", "Time to defuse", "", int(1, 60, "seconds"), DEFUSE),
     field("Bomb and money", "DEFUSE_START_MONEY", "Money at the start", "Also after switching sides.", int(0, 100000, "$"), DEFUSE),
-    field("Bomb and money", "DEFUSE_MAX_MONEY", "Most money", "Counts what the current gear is worth.", int(0, 100000, "$"), DEFUSE),
-    field("Bomb and money", "DEFUSE_KILL_MONEY", "For a kill", "", int(0, 100000, "$"), DEFUSE),
-    field("Bomb and money", "DEFUSE_PLANT_MONEY", "For planting", "", int(0, 100000, "$"), DEFUSE),
-    field("Bomb and money", "DEFUSE_DEFUSED_MONEY", "For defusing", "", int(0, 100000, "$"), DEFUSE),
-    field("Bomb and money", "DEFUSE_EXPLOSION_MONEY", "Team, for an explosion", "", int(0, 100000, "$"), DEFUSE),
-    field("Bomb and money", "DEFUSE_LOSS_MONEY", "Team, for a lost round", "", int(0, 100000, "$"), DEFUSE),
+    advanced(field("Bomb and money", "DEFUSE_MAX_MONEY", "Most money", "Counts what the current gear is worth.", int(0, 100000, "$"), DEFUSE)),
+    advanced(field("Bomb and money", "DEFUSE_KILL_MONEY", "For a kill", "", int(0, 100000, "$"), DEFUSE)),
+    advanced(field("Bomb and money", "DEFUSE_PLANT_MONEY", "For planting", "", int(0, 100000, "$"), DEFUSE)),
+    advanced(field("Bomb and money", "DEFUSE_DEFUSED_MONEY", "For defusing", "", int(0, 100000, "$"), DEFUSE)),
+    advanced(field("Bomb and money", "DEFUSE_EXPLOSION_MONEY", "For an explosion", "Goes to the player who planted.", int(0, 100000, "$"), DEFUSE)),
+    advanced(field("Bomb and money", "DEFUSE_LOSS_MONEY", "Team, for a lost round", "", int(0, 100000, "$"), DEFUSE)),
 
     field("Inactive players", "AFK_TIMEOUT", "Remove after", "", num(0.5, 600.0, 0.5, "minutes"), ALL),
-    field("Inactive players", "AFK_TIMEOUT_TEAM_FULL", "Dead, and the team is full", "", num(0.5, 600.0, 0.5, "minutes"), TEAM),
-    field("Inactive players", "AFK_TIMEOUT_TEAM_WINNING", "A team holds 80%", "", num(0.5, 600.0, 0.5, "minutes"), TEAM),
+    advanced(field("Inactive players", "AFK_TIMEOUT_TEAM_FULL", "Dead, and the team is full", "", num(0.5, 600.0, 0.5, "minutes"), TEAM)),
+    advanced(field("Inactive players", "AFK_TIMEOUT_TEAM_WINNING", "A team holds 80%", "", num(0.5, 600.0, 0.5, "minutes"), TEAM)),
 
-    field("Events", "TOURNAMENT_MODE", "Tournament rules", "Teams stay open above 70% of the map, and their shares are logged every 10 seconds.", Kind::Bool, TEAM),
+    advanced(field("Events", "TOURNAMENT_MODE", "Tournament rules", "Teams stay open above 70% of the map, and their shares are logged every 10 seconds.", Kind::Bool, TEAM)),
 ];
 
 /// Skins the client knows.
@@ -239,6 +253,11 @@ impl Field {
             list(max)?.iter().map(|x| x.as_i64().filter(|n| ok(*n)).ok_or_else(|| bad(what))).collect()
         };
         Ok(match self.kind {
+            Kind::Frames { min, max } => {
+                let what = format!("{:.2} to {:.2} seconds", min as f64 / 60.0, max as f64 / 60.0);
+                json!(v.as_i64().filter(|n| (min..=max).contains(n)).ok_or_else(|| bad(&what))?)
+            }
+            Kind::Share => json!(v.as_f64().filter(|n| (0.0..=1.0).contains(n)).ok_or_else(|| bad("0 to 100 percent"))?),
             Kind::Int { min, max, .. } => {
                 json!(v.as_i64().filter(|n| (min..=max).contains(n)).ok_or_else(|| bad(&format!("a whole number from {min} to {max}")))?)
             }
@@ -265,7 +284,7 @@ impl Field {
                 }
                 json!(n)
             }
-            Kind::Bool => json!(v.as_bool().ok_or_else(|| bad("on or off"))?),
+            Kind::Bool | Kind::Off => json!(v.as_bool().ok_or_else(|| bad("on or off"))?),
             Kind::Choice { options } => {
                 json!(v.as_u64().filter(|n| (*n as usize) < options.len()).ok_or_else(|| bad("not one of the choices"))?)
             }
@@ -274,7 +293,7 @@ impl Field {
                 json!(v.as_i64().filter(|n| (0..=max).contains(n)).ok_or_else(|| bad(&format!("a whole number from 0 to {max}")))?)
             }
             Kind::Skills => {
-                let n = ints(7, &|n| (0..=8).contains(&n), "numbers from 0 to 8")?;
+                let n = ints(7, &|n| (0..=MAX_LEVEL as i64).contains(&n), "numbers from 0 to 32")?;
                 if n.len() != 7 {
                     return Err(bad("seven numbers are needed"));
                 }
@@ -325,6 +344,7 @@ impl Settings {
             },
             player_count: 100,
             bots: 0,
+            duel_bot: duel,
             map_size: 800.0,
             map_shape: 0,
             send_walls_minimap: true,
@@ -346,7 +366,7 @@ impl Settings {
             min_spawn_distance_to_player: 20.0,
             min_spawn_distance_to_line: 20.0,
             // Duels have no tower shields or extra tower health (live).
-            max_skill_upgrade: if duel { [8, 8, 8, 8, 8, 0, 0] } else { [8; 7] },
+            max_skill_upgrade: if duel { [8, 8, 8, 8, 8, 0, 0] } else { [8, 8, 8, 8, 8, 6, 8] },
             superpower_level: 20,
             superpower_list: vec![0, 1, 2, 3, 4, 5],
             max_death_blast_radius: 50.0,
@@ -381,8 +401,8 @@ impl Settings {
             superpower_cooldown: [30.0; 7],                                 // live
             max_wall_length: 30.0,   // live
             min_tower_distance: 2.0, // live
-            defuse_plant_time: 5,  // assumed
-            defuse_defuse_time: 5, // assumed
+            defuse_plant_time: 5,
+            defuse_defuse_time: 10,
             defuse_start_money: 1000,
             defuse_max_money: 6000,
             defuse_kill_money: 500,

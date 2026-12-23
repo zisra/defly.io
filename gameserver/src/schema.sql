@@ -16,3 +16,9 @@ CREATE TABLE IF NOT EXISTS settings (
     mode INTEGER PRIMARY KEY,
     data TEXT NOT NULL
 );
+
+-- Saved ways to run a tournament, as JSON.
+CREATE TABLE IF NOT EXISTS presets (
+    name TEXT PRIMARY KEY,
+    data TEXT NOT NULL
+);

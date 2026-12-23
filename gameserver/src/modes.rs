@@ -14,19 +14,24 @@ pub const RED: i32 = 3;
 
 // Defuse timing and prices. Live values except where noted.
 const VOTE_SECONDS: i32 = 10; // assumed: a longer break while people vote for a map
-const LATE_BUY_SECONDS: i32 = 20; // buying still worked 19 s into a round
 const VEHICLE_COST: [i32; 6] = [0, 2000, 1000, 2000, 3000, 4000];
 /// Speed, bullet speed, range, reload, build range, tower shield, tower health.
 /// 0 and 2 were read from the live game, the others derived from the shop bars.
+// All but the last were read from the live game, the last comes from the shop's bars.
 const VEHICLE_SKILLS: [[i8; 7]; 6] = [
     [12, 0, 2, -18, 0, 0, 0],
     [8, 0, -4, -24, 0, 0, 0],
     [8, 2, 0, -12, 0, 0, 0],
     [6, 4, 4, -18, 0, 0, 0],
-    [0, 0, -2, -5, 0, 0, 0],
+    [0, 0, -2, -56, 0, 0, 0],
     [2, 16, 8, -48, 0, 0, 0],
 ];
 const VEHICLE_ACCURACY: [f64; 6] = [1.0, 0.0, 0.6666, 0.8333, 0.5, 0.9666];
+/// The machine gun (vehicle 4) reloads for long, then fires quickly. The number of
+/// bullets and the ticks between them are assumed.
+pub const MACHINE_GUN: u8 = 4;
+pub const BURST: i32 = 10;
+pub const BURST_GAP: i32 = 6;
 /// Largest random deviation of a vehicle with 0% accuracy (assumed, radians).
 const MAX_DEVIATION: f64 = 0.17;
 /// Items 100..104: helicopter shield, EMP, tower health, tower shield, build range.
@@ -36,7 +41,7 @@ const GEAR_MAX: [u8; 5] = [1, 2, 1, 2, 2];
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[repr(u8)]
 pub enum Phase {
-    /// Not enough players; everybody can fly around and practise.
+    /// Nobody has joined yet.
     #[default]
     Waiting = 0,
     Buy = 1,
@@ -50,10 +55,13 @@ pub struct Round {
     pub phase: Phase,
     pub until: i32,
     pub number: i32,
-    started: i32,
     /// Someone is planting or defusing: (player, spot, tick when done).
     action: Option<(i32, usize, i32)>,
     spot: usize,
+    /// Who planted the bomb.
+    planter: i32,
+    /// Only one team has players, who practise until somebody joins the other.
+    solo: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -218,10 +226,15 @@ impl World {
         for (i, b) in self.map.bombs.clone().iter().enumerate() {
             self.send(id, W::op(42).i32(i as i32).f32(b.p.0).f32(b.p.1).f32(b.radius).done());
         }
-        if self.round.phase == Phase::Waiting {
-            self.send(id, World::chat_line(0, "Waiting for players in both teams"));
-        } else if self.round.phase != Phase::Ended {
+        if !matches!(self.round.phase, Phase::Waiting | Phase::Ended) {
             self.send(id, self.round_packet());
+        }
+        if self.round.phase == Phase::Planted {
+            // Shows where the bomb is: the client marks a spot when an action starts
+            // there, and fills it when the action is complete.
+            let spot = self.round.spot as u8;
+            self.send(id, W::op(45).u8(0).u8(spot).i32(1).done());
+            self.send(id, W::op(45).u8(2).u8(spot).i32(0).done());
         }
     }
 
@@ -262,8 +275,8 @@ impl World {
 
     pub fn trade(&mut self, id: i32, item: u8, sell: bool) {
         let open = match self.round.phase {
-            Phase::Waiting | Phase::Buy => true,
-            Phase::Running => self.tick - self.round.started < LATE_BUY_SECONDS * TICK_RATE,
+            // Live, buying still worked 90 s into a round. The client closes the shop by itself.
+            Phase::Waiting | Phase::Buy | Phase::Running => true,
             _ => false,
         };
         let p = self.players.get_mut(&id).unwrap();
@@ -302,7 +315,7 @@ impl World {
         self.apply_gear(id);
     }
 
-    /// Shot directions relative to the aim: vehicle 1 fires a spread, the others
+    /// Shot directions relative to the aim: vehicle 1 fires five bullets, the others
     /// deviate at random according to their accuracy.
     pub fn spread(&mut self, id: i32) -> Vec<f64> {
         if self.cfg.mode != Mode::Defuse {
@@ -310,7 +323,7 @@ impl World {
         }
         let v = self.players[&id].gear.vehicle as usize;
         if v == 1 {
-            return vec![-MAX_DEVIATION, 0.0, MAX_DEVIATION];
+            return (-2..=2).map(|n| n as f64 / 2.0 * MAX_DEVIATION).collect();
         }
         let r = self.rand() * 2.0 - 1.0;
         vec![r * (1.0 - VEHICLE_ACCURACY[v]) * MAX_DEVIATION]
@@ -411,6 +424,7 @@ impl World {
             p.gear.spent = 0;
             p.gear.earned = 0;
         }
+        self.round.solo = phase != Phase::Waiting && (self.members(BLUE).is_empty() || self.members(RED).is_empty());
         self.set_phase(phase, self.cfg.s.defuse_timer_starting);
         for &id in &ids {
             self.enter(id);
@@ -424,6 +438,9 @@ impl World {
         }
         if phase == Phase::Waiting {
             return;
+        }
+        if self.round.solo {
+            return self.broadcast(World::chat_line(0, "Practice round: the game starts when both teams have players"));
         }
         let left = sides - (self.round.number - 1) % sides;
         self.broadcast(World::chat_line(0, &format!("Teams will switch in {left} round(s)")));
@@ -443,24 +460,40 @@ impl World {
         self.set_phase(Phase::Ended, seconds);
         let b = W::op(44).u8(3).f32(seconds as f64).u8(winner as u8).u8(reason).done();
         self.broadcast(b);
-        let bonus = if reason == 2 { self.cfg.s.defuse_explosion_money } else { 0 };
+        if reason == 2 {
+            self.explode();
+            self.pay(self.round.planter, self.cfg.s.defuse_explosion_money);
+        }
         let loss = self.cfg.s.defuse_loss_money;
         let ids: Vec<(i32, i32)> = self.players.values().filter(|p| p.joined).map(|p| (p.id, p.team)).collect();
         for (id, team) in ids {
-            self.pay(id, if team == winner { bonus } else { loss });
+            if team != winner {
+                self.pay(id, loss);
+            }
+        }
+    }
+
+    /// The bomb destroys everything but the walls of the map.
+    fn explode(&mut self) {
+        let mut ids: Vec<i32> = self.t.dots.values().filter(|d| d.owner != MAP_OWNER).map(|d| d.id).collect();
+        ids.sort_unstable();
+        for id in ids {
+            self.t.destroy_dot(id, 0);
         }
     }
 
     fn stop_action(&mut self) {
         if let Some((_, spot, _)) = self.round.action.take() {
-            self.broadcast(W::op(45).u8(1).u8(spot as u8).i32(0).done());
+            // A planted bomb stays marked when somebody stops defusing it.
+            let planted = self.round.phase == Phase::Planted;
+            self.broadcast(W::op(45).u8(if planted { 2 } else { 1 }).u8(spot as u8).i32(0).done());
         }
     }
 
     /// The player of `team` who stands still inside a usable bomb spot.
     fn holder(&self, team: i32, only: Option<usize>) -> Option<(i32, usize)> {
         let mut ids: Vec<&Player> = self.players.values().filter(|p| {
-            p.alive && p.team == team && !p.input.moving && !p.input.shoot && p.v == (0.0, 0.0)
+            p.alive && p.team == team && !p.input.moving && p.v == (0.0, 0.0)
         }).collect();
         // Whoever started keeps going.
         ids.sort_by_key(|p| (self.round.action.is_none_or(|a| a.0 != p.id), p.id));
@@ -492,9 +525,20 @@ impl World {
 
     fn tick_defuse(&mut self) {
         let over = self.tick >= self.round.until;
+        let solo = self.round.solo;
+        let members = [self.members(BLUE).len(), self.members(RED).len()];
+        if solo && members.iter().all(|m| *m > 0) {
+            // The practice is over; everybody starts the real game with the same money.
+            self.stop_action();
+            for p in self.players.values_mut() {
+                p.gear = Gear::fresh(self.cfg.s.defuse_start_money);
+            }
+            self.round.number = 0;
+            return self.start_round();
+        }
         match self.round.phase {
             Phase::Waiting => {
-                if !self.members(BLUE).is_empty() && !self.members(RED).is_empty() {
+                if members != [0, 0] {
                     self.round.number = 0;
                     self.start_round();
                 }
@@ -502,17 +546,17 @@ impl World {
             Phase::Buy => {
                 if over {
                     self.set_phase(Phase::Running, self.cfg.s.defuse_timer_playing);
-                    self.round.started = self.tick;
                     self.broadcast(self.round_packet());
                 }
             }
             Phase::Running => {
-                if self.alive_in(RED) == 0 {
+                if self.alive_in(RED) == 0 && !(solo && members[1] == 0) {
                     self.end_round(BLUE, 1);
-                } else if self.alive_in(BLUE) == 0 {
+                } else if self.alive_in(BLUE) == 0 && !(solo && members[0] == 0) {
                     self.end_round(RED, 1);
                 } else if let Some((id, spot)) = self.progress(RED, None, self.cfg.s.defuse_plant_time) {
                     self.round.spot = spot;
+                    self.round.planter = id;
                     self.pay(id, self.cfg.s.defuse_plant_money);
                     self.set_phase(Phase::Planted, self.cfg.s.defuse_timer_captured);
                     self.broadcast(self.round_packet());
@@ -521,7 +565,7 @@ impl World {
                 }
             }
             Phase::Planted => {
-                if self.alive_in(BLUE) == 0 {
+                if self.alive_in(BLUE) == 0 && !solo {
                     self.end_round(RED, 1);
                 } else if let Some((id, _)) = self.progress(BLUE, Some(self.round.spot), self.cfg.s.defuse_defuse_time) {
                     self.pay(id, self.cfg.s.defuse_defused_money);
@@ -532,7 +576,7 @@ impl World {
             }
             Phase::Ended => {
                 if over {
-                    if self.members(BLUE).is_empty() || self.members(RED).is_empty() {
+                    if members == [0, 0] {
                         self.begin(Phase::Waiting);
                     } else {
                         self.start_round();
@@ -679,6 +723,8 @@ impl World {
 
     fn finish_duel(&mut self, arena: usize, winner: i32, loser: i32, cancelled: bool) {
         let Some((a, b, _)) = self.duel.matches.remove(&arena) else { return };
+        // They would hit somebody in the countdown of a quick rematch.
+        self.clear_shots([a, b]);
         let result = W::op(40).i32(winner).i32(loser).u8(cancelled as u8).done();
         let code = if cancelled { 2 } else if winner == 0 { 1 } else { 0 };
         for i in [a, b] {

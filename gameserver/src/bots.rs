@@ -306,23 +306,25 @@ pub struct Crew {
     seen: FxHashMap<i32, i32>,
     /// Person, bot on its way to them, and when it gives up.
     visits: Vec<(i32, i32, i32)>,
+    /// The opponent in the lobby of the 1v1 mode.
+    pub host: crate::duelist::Host,
 }
 
 impl Default for Crew {
     fn default() -> Self {
-        Crew { policy: Policy::trained(), brains: Vec::new(), joined: 0, seen: FxHashMap::default(), visits: Vec::new() }
+        Crew { policy: Policy::trained(), brains: Vec::new(), joined: 0, seen: FxHashMap::default(), visits: Vec::new(), host: Default::default() }
     }
 }
 
 impl Crew {
     pub fn len(&self) -> usize {
-        self.brains.len()
+        self.brains.len() + self.host.id().is_some() as usize
     }
     pub fn is_empty(&self) -> bool {
-        self.brains.is_empty()
+        self.len() == 0
     }
     pub fn has(&self, id: i32) -> bool {
-        self.brains.iter().any(|b| b.id == id)
+        self.brains.iter().any(|b| b.id == id) || self.host.id() == Some(id)
     }
 
     /// How many players a map should have when `players` fit an open field of 800x800.

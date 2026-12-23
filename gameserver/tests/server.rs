@@ -110,7 +110,7 @@ async fn ffa_join_build_and_capture() {
         assert_eq!(f32_at(&init, 17 + i * 4), *v, "init field {i}");
     }
     assert_eq!((f32_at(&init, 9), f32_at(&init, 13), i32_at(&init, 5)), (800.0, 800.0, 0));
-    assert_eq!(&init[83..97], &[8, 8, 8, 8, 8, 8, 8, 6, 0, 1, 2, 3, 4, 5]);
+    assert_eq!(&init[83..97], &[8, 8, 8, 8, 8, 6, 8, 6, 0, 1, 2, 3, 4, 5]);
     // Fly a triangle and drop a tower at every corner, then close it.
     for dir in [0.0f32, 2.094, 4.189] {
         a.send(vec![16]).await;
@@ -356,4 +356,78 @@ async fn maps_are_listed_chosen_and_forgotten() {
 
     let mut a = Bot::join(p, "0", "anna").await;
     a.get(2).await;
+}
+
+#[tokio::test]
+async fn admin_can_watch_a_room() {
+    let s = start(18112).await;
+    let p = s.1;
+    let mut a = Bot::join(p, "0", "<anna>").await;
+    a.get(2).await;
+    let rooms = ask(p, "GET /api/admin/rooms", "").await;
+    let id = rooms.split("\"id\":").find_map(|x| x.split([',', '}']).next().filter(|n| ask_room(&rooms, n))).expect("a room").to_string();
+    let out = http(p, &format!("GET /api/admin/rooms/{id}/map HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")).await;
+    assert!(out.starts_with("HTTP/1.1 401"), "{out}");
+    let out = ask(p, &format!("GET /api/admin/rooms/{id}/map"), "").await;
+    assert!(out.starts_with("HTTP/1.1 200") && out.contains("&lt;anna") && !out.contains("<anna") && out.contains("</svg>"), "{out}");
+    assert!(ask(p, "GET /api/admin/rooms/9999/map", "").await.starts_with("HTTP/1.1 404"));
+}
+fn ask_room(rooms: &str, id: &str) -> bool {
+    id.parse::<u32>().is_ok() && rooms.contains(&format!("\"info\":{{\"bots\":")) && rooms.contains(&format!("\"id\":{id},\"mean_tick_us\""))
+}
+
+#[tokio::test]
+async fn tournament_configs_are_kept() {
+    let s = start(18113).await;
+    let p = s.1;
+    let body = r#"{"name":"Friday cup","mode":1,"minutes":45,"settings":{"TEAM_COUNT":3,"PLAYERS_PER_TEAM":6}}"#;
+    assert!(ask(p, "POST /api/admin/presets", body).await.starts_with("HTTP/1.1 200"));
+    assert!(ask(p, "POST /api/admin/presets", &body.replace("45", "50")).await.starts_with("HTTP/1.1 200"), "replaces it");
+    let all = ask(p, "GET /api/admin/presets", "").await;
+    assert_eq!(all.matches("Friday cup").count(), 1);
+    assert!(all.contains("\"minutes\":50") && all.contains("\"TEAM_COUNT\":3"), "{all}");
+    for bad in [body.replace("Friday cup", ""), body.replace("\"mode\":1", "\"mode\":2"), body.replace(":3", ":99")] {
+        assert!(ask(p, "POST /api/admin/presets", &bad).await.starts_with("HTTP/1.1 400"), "{bad}");
+    }
+    assert!(ask(p, "DELETE /api/admin/presets/Friday%20cup", "").await.starts_with("HTTP/1.1 200"));
+    assert!(ask(p, "DELETE /api/admin/presets/Friday%20cup", "").await.starts_with("HTTP/1.1 404"));
+}
+
+#[tokio::test]
+async fn banned_players_stay_out() {
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    let s = start(18114).await;
+    let p = s.1;
+    let join = |ip: &'static str| async move {
+        let mut r = format!("ws://127.0.0.1:{p}/0").into_client_request().unwrap();
+        if !ip.is_empty() {
+            r.headers_mut().insert("x-real-ip", ip.parse().unwrap());
+        }
+        let mut ws = connect_async(r).await.unwrap().0;
+        ws.send(Message::Binary(defly::bots::hello("p", 1).into())).await.unwrap();
+        loop {
+            match tokio::time::timeout(Duration::from_secs(5), ws.next()).await {
+                Ok(Some(Ok(Message::Binary(b)))) if b[0] == 2 => {
+                    return Ok((i32::from_be_bytes([b[1], b[2], b[3], b[4]]), ws));
+                }
+                Ok(Some(Ok(Message::Binary(b)))) if b[0] == 41 => return Err(b.len()),
+                Ok(Some(Ok(_))) => {}
+                other => panic!("{other:?}"),
+            }
+        }
+    };
+    let (bad, _a) = join("203.0.113.7").await.unwrap();
+    let (unknown, _b) = join("").await.unwrap();
+    let rooms = ask(p, "GET /api/admin/rooms", "").await;
+    let room = rooms.split("\"id\":").nth(1).unwrap().split(',').next().unwrap().to_string();
+    let ban = |id: i32| ask(p, Box::leak(format!("POST /api/admin/rooms/{room}/players/{id}/ban").into_boxed_str()), r#"{"name":"p"}"#);
+    assert!(ban(unknown).await.starts_with("HTTP/1.1 400"));
+    assert!(ban(bad).await.starts_with("HTTP/1.1 200"));
+    assert!(join("203.0.113.7").await.is_err(), "banned");
+    assert!(join("203.0.113.8").await.is_ok(), "others may play");
+    let list = ask(p, "GET /api/admin/bans", "").await;
+    assert!(!list.contains("203.0.113"), "addresses stay on the server");
+    let id = list.split("\"id\":").nth(1).unwrap().split(',').next().unwrap();
+    assert!(ask(p, &format!("DELETE /api/admin/bans/{id}"), "").await.starts_with("HTTP/1.1 200"));
+    assert!(join("203.0.113.7").await.is_ok(), "forgiven");
 }

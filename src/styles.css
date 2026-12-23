@@ -41,10 +41,6 @@ body {
     margin: 0;
 }
 
-#upload-button {
-    display: none;
-}
-
 #homepage-loaded-skin {
     padding: 16px 16px;
     border-radius: 4px;

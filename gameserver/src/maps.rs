@@ -214,6 +214,19 @@ impl Store {
         self.0.execute("INSERT OR REPLACE INTO settings (mode, data) VALUES (?1, ?2)", params![mode, data])?;
         Ok(())
     }
+    pub fn presets(&self) -> rusqlite::Result<Vec<crate::hub::Preset>> {
+        let mut q = self.0.prepare("SELECT data FROM presets ORDER BY name COLLATE NOCASE")?;
+        let rows: Vec<String> = q.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+        Ok(rows.iter().filter_map(|d| serde_json::from_str(d).ok()).collect())
+    }
+    pub fn save_preset(&self, p: &crate::hub::Preset) -> rusqlite::Result<()> {
+        let data = serde_json::to_string(p).unwrap_or_default();
+        self.0.execute("INSERT OR REPLACE INTO presets (name, data) VALUES (?1, ?2)", params![p.name, data])?;
+        Ok(())
+    }
+    pub fn delete_preset(&self, name: &str) -> rusqlite::Result<bool> {
+        Ok(self.0.execute("DELETE FROM presets WHERE name = ?1", [name])? > 0)
+    }
     pub fn delete(&self, id: i64) -> rusqlite::Result<bool> {
         Ok(self.0.execute("DELETE FROM maps WHERE id = ?1", [id])? > 0)
     }

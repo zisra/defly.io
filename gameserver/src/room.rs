@@ -4,6 +4,7 @@
 use crate::consts::*;
 use crate::geom::*;
 use crate::maps::Map;
+use crate::spawn::Reach;
 use crate::modes::{Duel, Round};
 use crate::proto::*;
 use crate::settings::Settings;
@@ -161,7 +162,9 @@ pub struct Player {
     pub teleport: Option<(P, i32)>,
     pub clone: Option<CloneBot>,
     pub anchor: i32,
-    last_shot: i32,
+    pub last_shot: i32,
+    /// Bullets fired since `last_shot`, for vehicles that fire bursts.
+    burst: i32,
     last_build: i32,
     pub last_input: i32,
     last_chat: i32,
@@ -176,22 +179,23 @@ pub struct Player {
 }
 
 pub struct Bullet {
-    id: i32,
+    pub id: i32,
     pub owner: i32,
     creator: i32,
     pub p: P,
     last: P,
     pub v: P,
-    life: i32,
+    pub life: i32,
     since: i32,
 }
 
-struct Throw {
-    emp: bool,
-    owner: i32,
+pub struct Throw {
+    pub emp: bool,
+    pub owner: i32,
     creator: i32,
-    p: P,
-    at: i32,
+    pub p: P,
+    /// When it explodes.
+    pub at: i32,
 }
 
 pub const CAUSE_LEFT: u8 = 0;
@@ -217,12 +221,16 @@ pub struct World {
     pub next: Option<Config>,
     /// Where the next player should start, if there is room.
     pub wish: Option<P>,
+    /// Where the walls of the map leave room to fly.
+    pub reach: Reach,
     pub map: Map,
     pub map_index: usize,
     pub t: Territory,
     pub players: FxHashMap<i32, Player>,
     pub bullets: Vec<Bullet>,
-    throws: Vec<Throw>,
+    pub throws: Vec<Throw>,
+    /// Flashbangs of the last seconds: owner, where they were thrown from, tick.
+    pub flashes: Vec<(i32, P, i32)>,
     pub tick: i32,
     next_id: i32,
     next_bullet: i32,
@@ -256,10 +264,12 @@ impl World {
             cfg,
             next: None,
             wish: None,
+            reach: Reach::default(),
             map_index: 0,
             players: FxHashMap::default(),
             bullets: Vec::new(),
             throws: Vec::new(),
+            flashes: Vec::new(),
             tick: 0,
             next_id: 10,
             next_bullet: 1000,
@@ -295,9 +305,11 @@ impl World {
             let teams = if self.cfg.mode.teams() { self.cfg.s.team_count } else { 0 };
             self.t.load(&self.map.for_teams(teams), (0.0, 0.0));
         }
+        self.reach = if matches!(self.cfg.mode, Mode::Ffa | Mode::Team) { Reach::of(&self.t) } else { Reach::default() };
         (self.t.max_line, self.t.min_gap) = (self.cfg.s.max_wall_length, self.cfg.s.min_tower_distance);
         self.bullets.clear();
         self.throws.clear();
+        self.flashes.clear();
         self.fresh.clear();
     }
 
@@ -381,7 +393,7 @@ impl World {
             input: Input::default(), skills: [0; 7], points: 0, level: 0, xp: 0, score: 0,
             max_score: 0, max_area: 0.0, kills: 0, deaths: 0, sp: -1, sp_active: false,
             sp_charge: 0.0, sp_left: 0, teleport: None, clone: None, anchor: 0,
-            last_shot: -1000, last_build: -1000, last_input: self.tick, last_chat: -1000,
+            last_shot: -1000, burst: 0, last_build: -1000, last_input: self.tick, last_chat: -1000,
             spectate: 0, aim_sent: (0, false), gear: Default::default(), challengers: Vec::new(), arena: None, vote: None,
         });
         id
@@ -558,7 +570,7 @@ impl World {
     }
 
     /// The area to hold: the one drawn in the map editor, or the centre.
-    fn hill(&self) -> Option<Rect> {
+    pub fn hill(&self) -> Option<Rect> {
         self.cfg.s.koth_mode.then(|| self.map.koth.unwrap_or(Rect::around(self.map.bounds.center(), 2.0, 2.0)))
     }
 
@@ -592,69 +604,6 @@ impl World {
         self.flush_events(0);
         self.t.wipe(owner);
         self.flush_events(owner);
-    }
-
-    /// A free spot away from walls, areas and other players.
-    pub fn spawn_point(&mut self, id: i32) -> Option<P> {
-        match self.cfg.mode {
-            Mode::Defuse => return Some(self.defuse_spawn(id)),
-            Mode::Duel => return self.duel_spawn(id),
-            _ => {}
-        }
-        let owner = self.owner_id(id);
-        let home: Vec<(i32, Rect)> = if self.cfg.mode == Mode::Team {
-            self.t.zones.values().filter(|z| z.owner == owner).map(|z| (z.id, z.rect)).collect()
-        } else {
-            Vec::new()
-        };
-        let b = self.map.bounds;
-        let (mut dots, mut lines) = (Vec::new(), Vec::new());
-        let wish = self.wish.take();
-        for attempt in 0..400 {
-            // Relax the distances when the map is crowded.
-            let ease = match attempt {
-                0..150 => 1.0,
-                150..250 => 0.5,
-                250..300 if !home.is_empty() => 0.0, // Bases may stand side by side.
-                _ => 0.15,
-            };
-            let far = self.cfg.s.min_spawn_distance_to_player * ease;
-            let wall = (self.cfg.s.min_spawn_distance_to_line * ease).max(WALL_WIDTH + PLAYER_RADIUS);
-            let at_home = !home.is_empty() && attempt < 300;
-            let p = if at_home {
-                let (z, r) = home[(self.rand() * home.len() as f64) as usize];
-                let p = (r.x0 + self.rand() * (r.x1 - r.x0), r.y0 + self.rand() * (r.y1 - r.y0));
-                if !in_polygon(p, &self.t.zones[&z].poly) {
-                    continue;
-                }
-                p
-            } else if let Some(p) = wish.filter(|_| attempt < 30) {
-                (p.0 + self.rand() * 16.0 - 8.0, p.1 + self.rand() * 16.0 - 8.0)
-            } else {
-                (self.rand() * b.w, self.rand() * b.h)
-            };
-            if b.margin(p) < if at_home { WALL_WIDTH + PLAYER_RADIUS } else { 4.0 } {
-                continue;
-            }
-            let near = Rect::around(p, 4.0, 4.0);
-            self.t.dots_in(&near, &mut dots);
-            self.t.lines_in(&Rect::around(p, wall.max(4.0), wall.max(4.0)), &mut lines);
-            let blocked = !dots.is_empty() && !at_home
-                || lines.iter().any(|l| {
-                    let l = &self.t.lines[l];
-                    l.owner != owner && dist_to_segment(p, l.pa, l.pb) < match l.owner {
-                        MAP_OWNER if at_home => WALL_WIDTH + PLAYER_RADIUS,
-                        MAP_OWNER => 4.0,
-                        _ => wall,
-                    }
-                })
-                || self.t.zone_at(p, |z| z.owner != owner).is_some()
-                || self.players.values().any(|o| o.alive && self.owner_of(o) != owner && dist(o.p, p) < far);
-            if !blocked {
-                return Some(p);
-            }
-        }
-        None
     }
 
     // ---- messages from clients ----
@@ -1005,6 +954,9 @@ impl World {
             }
             SP_FLASH => {
                 let to = self.landing(from, dir, d, THROW_RANGE);
+                let owner = self.owner_id(id);
+                self.flashes.retain(|f| tick - f.2 < 10 * TICK_RATE);
+                self.flashes.push((owner, from, tick));
                 self.near(from, W::op(26).i32(id).f32(from.0).f32(from.1).f32(to.0).f32(to.1).done());
             }
             SP_GRENADE => self.throw(id, false, dir, d),
@@ -1139,7 +1091,16 @@ impl World {
     fn shoot(&mut self, id: i32) {
         let tick = self.tick;
         let p = &self.players[&id];
-        if !p.input.shoot || tick - p.last_shot < reload_ticks(self.cfg.s.reload_time, p.skills[RELOAD] as i32) {
+        if !p.input.shoot {
+            return;
+        }
+        let since = tick - p.last_shot;
+        let loaded = since >= reload_ticks(self.cfg.s.reload_time, p.skills[RELOAD] as i32);
+        let goes_on = self.cfg.mode == Mode::Defuse
+            && p.gear.vehicle == crate::modes::MACHINE_GUN
+            && p.burst < crate::modes::BURST
+            && since >= p.burst * crate::modes::BURST_GAP;
+        if !loaded && !goes_on {
             return;
         }
         let owner = self.owner_of(p);
@@ -1166,7 +1127,12 @@ impl World {
                 }
             }
         }
-        self.players.get_mut(&id).unwrap().last_shot = tick;
+        let p = self.players.get_mut(&id).unwrap();
+        if loaded {
+            (p.last_shot, p.burst) = (tick, 1);
+        } else {
+            p.burst += 1;
+        }
     }
 
     /// Sends a bullet to every client near it; `force` repeats it after a bounce.
@@ -1194,6 +1160,16 @@ impl World {
                     n.send(b.clone());
                 }
             }
+        }
+    }
+
+    /// Removes everything these players have shot or thrown.
+    pub fn clear_shots(&mut self, by: [i32; 2]) {
+        let (gone, stay): (Vec<Bullet>, Vec<Bullet>) = std::mem::take(&mut self.bullets).into_iter().partition(|b| by.contains(&b.creator));
+        self.bullets = stay;
+        self.throws.retain(|t| !by.contains(&t.creator));
+        for b in gone {
+            self.hide_bullet(b.id, true);
         }
     }
 
@@ -1403,7 +1379,8 @@ impl World {
             self.lose_gear(id);
         }
         let p = self.players.get_mut(&id).unwrap();
-        let coins = p.max_score / if self.cfg.mode == Mode::Team { 200 } else { 100 };
+        // In Defuse that is 5 coins for a kill and 1 for 20 towers.
+        let coins = p.max_score / if self.cfg.mode.teams() { 200 } else { 100 };
         p.xp = self.cfg.s.kept(p.xp);
         let stats = W::op(34).u8(0).f32(p.max_area).f32(p.max_score as f64).f32(coins as f64).f32(0.0).done();
         self.send(id, stats);
@@ -1424,9 +1401,7 @@ impl World {
             let d = &self.t.dots[&i];
             let shielded = by != 0 && self.t.shield_active(d, self.tick);
             if d.owner != MAP_OWNER && hit(d.owner) && !shielded && dist(d.p, at) <= radius {
-                if by != 0 {
-                    self.award(by, DOT_SCORE);
-                }
+                // Towers destroyed by a grenade give no points (players' wiki).
                 self.t.destroy_dot(i, 0);
             }
         }
@@ -1446,15 +1421,12 @@ impl World {
                 l.owner != owner && l.owner != MAP_OWNER && dist_to_segment(at, l.pa, l.pb) <= reach
             });
             let Some(wall) = wall.map(|l| l.owner) else { continue };
-            let credit = if self.cfg.mode.teams() {
-                // The nearest player of that team gets the kill.
-                self.players.values()
-                    .filter(|p| p.alive && p.team == wall && dist(p.p, at) <= self.cfg.s.max_wall_length)
-                    .min_by(|a, b| dist(a.p, at).total_cmp(&dist(b.p, at)))
-                    .map_or(0, |p| p.id)
-            } else {
-                wall
-            };
+            // The nearest enemy gets the kill, if there is one within the length of a
+            // wall (changelog of 2019-01-31).
+            let credit = self.players.values()
+                .filter(|p| p.alive && self.owner_of(p) != owner && dist(p.p, at) <= self.cfg.s.max_wall_length)
+                .min_by(|a, b| dist(a.p, at).total_cmp(&dist(b.p, at)).then(a.id.cmp(&b.id)))
+                .map_or(0, |p| p.id);
             if clone {
                 self.kill_clone(id, CAUSE_WALL, credit);
             } else {

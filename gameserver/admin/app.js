@@ -69,18 +69,22 @@ function tabs(names, current, pick) {
 
 async function rooms() {
   const list = el("div");
+  const banned = el("div", { className: "item" });
   const summary = el("p", { className: "soft" });
   const text = el("input", { name: "text", maxLength: 120, placeholder: "Message to all players", required: true, ariaLabel: "Message" });
   const load = async () => {
     const all = (await api("/api/admin/rooms")).rooms;
     const sum = (k) => all.reduce((n, r) => n + r.info[k], 0);
     summary.textContent = `${count(sum("players"), "player")} and ${count(sum("bots"), "bot")} in ${count(all.length, "room")}`;
+    const { bans } = await api("/api/admin/bans");
+    banned.replaceChildren(...(bans.length ? [el("h2", {}, "Banned"), table(["Name", "Until", ""], bans.map((b) => [b.name, new Date(b.until * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }),
+      button("Lift ban", "small", () => act(() => api(`/api/admin/bans/${b.id}`, "DELETE"), load))]))] : []));
     list.replaceChildren(...(all.length ? all.map((r) => room(r, load)) : [el("p", { className: "empty" }, "No open rooms. One opens as soon as somebody plays.")]));
   };
   page.replaceChildren(head("Rooms", summary),
     el("form", { className: "actions", onsubmit: (e) => { e.preventDefault(); act(() => api("/api/admin/announce", "POST", { text: text.value }), () => (text.value = "")); } },
       el("div", { className: "grow" }, text), el("button", {}, "Send")),
-    list);
+    list, banned);
   await load();
   return load;
 }
@@ -90,12 +94,31 @@ function room({ info, players }, load) {
   return el("div", { className: "item" },
     el("div", { className: "actions" },
       el("div", {}, el("h2", {}, `${MODES[info.mode]} room ${info.id}${info.tournament ? ", tournament" : ""}`),
-        soft(`${info.players} of ${info.capacity} players${info.bots ? `, ${info.bots} bots` : ""}, ${(info.mean_tick_us / 1000).toFixed(2)} ms per tick`)),
+        soft(`${info.players} of ${info.capacity} players${info.bots ? `, ${count(info.bots, "bot")}` : ""}, ${(info.mean_tick_us / 1000).toFixed(2)} ms per tick`)),
+      button("Watch", "small", () => watch(info)),
       button("Close room", "small bad", () => confirm("Close this room and disconnect everybody in it?") && act(() => api(url, "DELETE"), load))),
     players.length > 0 && table(["Name", ...(teams ? ["#Team"] : []), "#Level", "#Score", "#Kills", "#Deaths", ""], players.map((p) => [
       p.name + (p.alive ? "" : " (out)"), ...(teams ? [p.team ? p.team - 1 : ""] : []), p.level, p.score, p.kills, p.deaths,
-      !p.bot && button("Kick", "small bad", () => confirm(`Remove ${p.name} from this game?`) && act(() => api(`${url}/players/${p.id}`, "DELETE"), load)) || "",
+      p.bot ? "" : el("span", { className: "pair" },
+        button("Kick", "small bad", () => confirm(`Remove ${p.name} from this game? They can join again.`) && act(() => api(`${url}/players/${p.id}`, "DELETE"), load)),
+        button("Ban", "small bad", () => confirm(`Ban ${p.name} for 24 hours? This also keeps out others on the same internet connection.`) && act(() => api(`${url}/players/${p.id}/ban`, "POST", { name: p.name }), load))),
     ])));
+}
+
+/** Shows a room from above, as it is right now. */
+function watch(info) {
+  const image = el("img", { alt: "Live map of the room" });
+  const status = soft("Loading");
+  const d = dialog(`${MODES[info.mode]} room ${info.id}`, el("div", { className: "live" }, image, status));
+  const next = () => {
+    const now = new Image();
+    now.onload = () => { image.src = now.src; status.textContent = "Live, every second"; timer = setTimeout(next, 1000); };
+    now.onerror = () => { status.textContent = "This room is closed."; };
+    now.src = `/api/admin/rooms/${info.id}/map?${Date.now()}`;
+  };
+  let timer;
+  d.addEventListener("close", () => { clearTimeout(timer); timer = null; image.remove(); });
+  next();
 }
 
 // ---- settings ----
@@ -113,36 +136,73 @@ function settingsForm(mode, defaults, draft, changed, skip = []) {
   const value = (key) => draft[key] ?? defaults[key];
   const rows = {};
   const set = (key, v) => {
+    if (same(v, value(key))) return;
     if (same(v, defaults[key])) delete draft[key]; else draft[key] = v;
     rows[key].mark();
-    // These lists have one entry per team.
-    if (key === "TEAM_COUNT" || key === "TEAM_COLORS") for (const k of ["TEAM_NAMES", "TEAM_COLORS", "MAX_TEAM_PLAYER_PERCENTAGE", "MAP_FILE"]) if (k !== key) rows[k]?.draw();
+    // The maps hint at missing teams, and the teams warn about maps with bases.
+    if (key === "TEAM_COUNT") rows.MAP_FILE?.draw();
+    if (key === "MAP_FILE") {
+      rows.TEAM_COUNT?.draw();
+      form.refresh();
+    }
     changed();
   };
+  const setOther = (key, v) => {
+    if (key === "TEAM_COUNT") {
+      const teams = teamRows(value);
+      for (let i = 0; teams.filter((t) => t.on).length < v; i++) teams[i].on = true;
+      storeTeams(teams, (k, v) => k in rows && set(k, v));
+    } else set(key, v);
+    rows[key].draw();
+  };
   const groups = new Map();
-  for (const f of schema.fields.filter((f) => f.modes.includes(mode) && !skip.includes(f.key))) {
-    const reset = button("Reset", "small quiet", () => { delete draft[f.key]; set(f.key, defaults[f.key]); rows[f.key].draw(); });
+  const shown = schema.fields.filter((f) => f.modes.includes(mode) && !skip.includes(f.key));
+  const teamFields = shown.filter((f) => TEAM_KEYS.includes(f.key));
+  for (const field of shown) {
+    if (teamFields.indexOf(field) > 0) continue; // Part of the list of teams.
+    const covers = teamFields.includes(field) ? teamFields : [field];
+    const f = covers === teamFields ? { ...field, label: "Teams", help: mode === 1 ? "A team without a name is called like its color." : "", kind: { type: "teams" } } : field;
+    const reset = button("Reset", "small quiet", () => { for (const { key } of covers) set(key, defaults[key]); rows[f.key].draw(); });
     const control = el("div", { className: "control", role: "group", ariaLabel: f.label });
-    const wide = ["skills", "powers", "times", "text", "maps", "percents", "names", "colors", "skins"].includes(f.kind.type);
-    const row = el("div", { className: `setting ${wide ? "wide" : f.kind.type === "bool" ? "toggle" : ""}`, title: f.key },
+    const wide = ["skills", "powers", "times", "text", "maps", "teams", "skins"].includes(f.kind.type);
+    const row = el("div", { className: `setting ${wide ? "wide" : ["bool", "off"].includes(f.kind.type) ? "toggle" : ""}`, title: covers.map((c) => c.key).join(", ") },
       el("div", {}, el("div", { className: "name" }, el("span", {}, f.label), reset), f.help && soft(f.help)), control);
-    row.words = `${f.label} ${f.help} ${f.key} ${f.group}`.toLowerCase();
-    rows[f.key] = {
-      mark: () => { const c = f.key in draft; row.classList.toggle("changed", c); reset.hidden = !c; },
-      draw: () => { control.replaceChildren(...[CONTROLS[f.kind.type](f, value(f.key), (v) => set(f.key, v), value, mode, (key, v) => { set(key, v); rows[key].draw(); })].flat()); rows[f.key].mark(); },
+    row.words = [f, ...covers].map((c) => `${c.label} ${c.help} ${c.key} ${c.group}`).join(" ").toLowerCase();
+    row.rare = () => covers.every((c) => c.advanced) && !covers.some((c) => c.key in draft);
+    // The open field is only played without maps.
+    row.useless = () => ["MAP_SIZE", "MAP_SHAPE"].includes(f.key) && value("MAP_FILE").length > 0;
+    const entry = {
+      mark: () => { const c = covers.some((c) => c.key in draft); row.classList.toggle("changed", c); reset.hidden = !c; },
+      draw: () => { control.replaceChildren(...[CONTROLS[f.kind.type](f, value(f.key), (v) => set(f.key, v), value, mode, setOther, (k, v) => k in rows && set(k, v))].flat()); entry.mark(); },
     };
-    rows[f.key].draw();
+    for (const c of covers) rows[c.key] = entry;
+    entry.draw();
     if (!groups.has(f.group)) groups.set(f.group, el("section", {}, el("h2", {}, f.group)));
     groups.get(f.group).append(row);
   }
-  return el("div", {}, ...groups.values());
-}
-function filter(form, words) {
-  for (const s of form.children) {
-    let any = false;
-    for (const row of s.querySelectorAll(".setting")) any = !(row.hidden = !row.words.includes(words)) || any;
-    s.hidden = !any;
-  }
+  // Rarely needed settings stay folded until they are changed, searched for or asked for.
+  let words = "";
+  let all = false;
+  const toggle = button("", "", () => { all = !all; form.refresh(); });
+  const form = el("div", {}, ...groups.values(), toggle);
+  form.refresh = (find = words) => {
+    words = find;
+    let folded = 0;
+    for (const s of groups.values()) {
+      let any = false;
+      for (const row of s.querySelectorAll(".setting")) {
+        const rare = row.rare();
+        folded += rare;
+        row.hidden = words ? !row.words.includes(words) : row.useless() || (rare && !all);
+        any ||= !row.hidden;
+      }
+      s.hidden = !any;
+    }
+    toggle.hidden = !!words || (!all && !folded);
+    toggle.textContent = all ? "Show fewer settings" : `Show ${folded} more settings`;
+  };
+  form.refresh();
+  return form;
 }
 
 function number(f, value, set, props) {
@@ -151,10 +211,24 @@ function number(f, value, set, props) {
   return input;
 }
 const cell = (name, input) => el("label", {}, name, input);
-/** One control per team, where the stored list may be shorter. */
-function perTeam(get, make) {
-  const colors = get("TEAM_COLORS") ?? [];
-  return el("div", { className: "cells" }, range(1, get("TEAM_COUNT")).map((t, i) => make(i, COLORS[(colors[i] ?? t) - 1][0])));
+
+// The server stores the teams as a number and lists by position, which may be shorter.
+const TEAM_KEYS = ["TEAM_COUNT", "TEAM_COLORS", "TEAM_NAMES", "MAX_TEAM_PLAYER_PERCENTAGE"];
+/** All twelve possible teams: those that play, then the others in the colors that are left. */
+function teamRows(get) {
+  const [colors, names, shares] = TEAM_KEYS.slice(1).map((k) => get(k) ?? []);
+  const teams = range(1, get("TEAM_COUNT")).map((n, i) => ({ on: true, color: colors[i] ?? n, name: names[i] ?? "", share: shares[i] ?? 0 }));
+  const free = range(1, COLORS.length).filter((c) => !teams.some((t) => t.color === c));
+  return [...teams, ...free.slice(0, COLORS.length - teams.length).map((color) => ({ on: false, color, name: "", share: 0 }))];
+}
+function storeTeams(teams, set) {
+  const on = teams.filter((t) => t.on);
+  const list = (values, empty) => { while (values.length && values.at(-1) === empty) values.pop(); return values; };
+  const colors = on.map((t) => t.color);
+  set("TEAM_COLORS", same(colors, range(1, on.length)) ? [] : colors);
+  set("TEAM_NAMES", list(on.map((t) => t.name), ""));
+  set("MAX_TEAM_PLAYER_PERCENTAGE", list(on.map((t) => t.share), 0));
+  set("TEAM_COUNT", on.length);
 }
 const CONTROLS = {
   maps: (f, v, set, get, mode, setOther) => {
@@ -182,6 +256,10 @@ const CONTROLS = {
   },
   int: (f, v, set) => [number(f, v, set, { min: f.kind.min, max: f.kind.max, step: 1 }), el("span", { className: "unit" }, f.kind.unit)],
   number: (f, v, set) => [number(f, v, set, { min: f.kind.min, max: f.kind.max, step: "any" }), el("span", { className: "unit" }, f.kind.unit)],
+  frames: (f, v, set) => [number(f, +(v / 60).toFixed(3), (n) => set(Math.round(n * 60)), { min: 0, max: f.kind.max / 60, step: "any" }), el("span", { className: "unit" }, "seconds")],
+  share: (f, v, set) => [number(f, +(v * 100).toFixed(2), (n) => set(+(n / 100).toFixed(4)), { min: 0, max: 100, step: "any" }), el("span", { className: "unit" }, "percent")],
+  // Stored as "disable", shown the right way round.
+  off: (f, v, set) => CONTROLS.bool(f, !v, (on) => set(!on)),
   bool: (f, v, set) => el("input", { type: "checkbox", className: "switch", checked: v, ariaLabel: f.label, onchange: (e) => set(e.target.checked) }),
   choice: (f, v, set) => el("select", { ariaLabel: f.label, onchange: (e) => set(+e.target.value) }, f.kind.options.map((o, i) => el("option", { value: i, selected: i === v }, o))),
   xp: (f, v, set) => {
@@ -196,42 +274,54 @@ const CONTROLS = {
     return el("div", { className: "cells" }, POWERS.map((name, i) => cell(name, inputs[i])));
   },
   skills: (f, v, set) => {
-    const inputs = SKILLS.map((name, i) => number(f, v[i], () => set(inputs.map((n) => +n.value)), { min: 0, max: 8, step: 1, ariaLabel: name }));
+    const inputs = SKILLS.map((name, i) => number(f, v[i], () => set(inputs.map((n) => +n.value)), { min: 0, max: 32, step: 1, ariaLabel: name }));
     return el("div", { className: "cells" }, SKILLS.map((name, i) => cell(name, inputs[i])));
   },
   powers: (f, v, set) => {
     const boxes = POWERS.map((_, i) => el("input", { type: "checkbox", checked: v.includes(i), onchange: () => set(range(0, 6).filter((n) => boxes[n].checked)) }));
     return el("div", { className: "checks" }, POWERS.map((name, i) => el("label", {}, boxes[i], name)));
   },
-  percents: (f, v, set, get) => {
-    const inputs = [];
-    return perTeam(get, (i, color) => cell(color, inputs[i] = number(f, v[i] ?? 0, () => {
-      const list = inputs.map((n) => +n.value);
-      while (list.at(-1) === 0) list.pop();
-      set(list);
-    }, { min: 0, max: 100, step: "any", ariaLabel: `${color}, percent` })));
-  },
-  names: (f, v, set, get) => {
-    const inputs = [];
-    return perTeam(get, (i, color) => cell(color, inputs[i] = el("input", { value: v[i] ?? "", maxLength: 20, placeholder: color, onchange: () => {
-      const list = inputs.map((n) => n.value.trim());
-      while (list.at(-1) === "") list.pop();
-      set(list);
-    } })));
-  },
-  colors: (f, v, set, get) => {
-    const count = get("TEAM_COUNT");
-    const list = range(1, count).map((n, i) => v[i] ?? n);
-    return perTeam(get, (i) => {
-      const dot = el("span", { className: "swatch" });
-      const paint = () => (dot.style.background = `#${COLORS[list[i] - 1][1].toString(16).padStart(6, "0")}`);
-      paint();
-      return el("label", {}, el("span", {}, dot, `Team ${i + 1}`), el("select", { onchange: (e) => {
-        list[i] = +e.target.value;
-        paint();
-        set(same(list, range(1, count)) ? [] : [...list]);
-      } }, COLORS.map(([name], n) => el("option", { value: n + 1, selected: n + 1 === list[i] }, name))));
-    });
+  teams: (f, v, set, get, mode, setOther, setAny) => {
+    const fixed = mode !== 1; // Defuse always has a blue and a red team.
+    const teams = teamRows(get).filter((t) => t.on || !fixed);
+    const list = el("div", { className: "teams" });
+    const store = () => storeTeams(teams, setAny);
+    const draw = () => {
+      const on = teams.filter((t) => t.on).length;
+      list.replaceChildren(...teams.map((t) => {
+        const [color, shade] = COLORS[t.color - 1];
+        const swatch = el("span", { className: "swatch" });
+        swatch.style.background = `#${shade.toString(16).padStart(6, "0")}`;
+        const share = number({ label: `${color}: largest share of players in percent` }, t.share, (n) => { t.share = n; store(); }, { min: 0, max: 100, step: "any", disabled: !t.on });
+        return el("div", { className: `team${t.on ? "" : " off"}` },
+          !fixed && el("input", { type: "checkbox", className: "switch", checked: t.on, disabled: t.on && on === 2, title: t.on && on === 2 ? "At least two teams have to play" : "", ariaLabel: `${color} plays`, onchange: (e) => {
+            t.on = e.target.checked;
+            store();
+            draw();
+            list.children[teams.indexOf(t)].querySelector(".switch").focus();
+          } }),
+          fixed ? el("div", { className: "color" }, swatch, color) : el("div", { className: "color" }, swatch, el("select", { ariaLabel: `Color of ${t.name || color}`, disabled: !t.on, onchange: (e) => {
+            const picked = +e.target.value;
+            // Two teams never look the same: the other one takes the old color.
+            const other = teams.find((o) => o !== t && o.color === picked);
+            if (other) other.color = t.color;
+            t.color = picked;
+            store();
+            draw();
+            list.children[teams.indexOf(t)].querySelector("select").focus();
+          } }, COLORS.map(([name], n) => el("option", { value: n + 1, selected: n + 1 === t.color }, name)))),
+          !fixed && el("input", { className: "title", value: t.name, maxLength: 20, placeholder: color, ariaLabel: `Name of ${color}`, disabled: !t.on, onchange: (e) => { t.name = e.target.value = e.target.value.trim(); store(); } }),
+          el("label", { className: "share" }, "Max", share, "%"));
+      }));
+    };
+    draw();
+    const bases = mode === 1 && (get("MAP_FILE") ?? []).map(findMap).some((m) => m?.teams > 0);
+    const more = el("div", { className: "advanced" }, soft("Max is the largest share of all players a team may have. It is closed when one more would exceed that. 0 means no limit."));
+    const open = (yes) => { list.classList.toggle("shares", yes); more.hidden = !yes; toggle.ariaExpanded = yes; };
+    const toggle = button("Advanced", "small quiet", () => open(more.hidden));
+    open(fixed || teams.some((t) => t.share > 0));
+    return [bases && el("p", { className: "warning" }, "A chosen map has team bases. They go to the teams in this order, so turning one off in the middle moves the later teams to other bases."),
+      !fixed && toggle, more, list].filter(Boolean);
   },
   skins: (f, v, set) => {
     const read = () => (input.value.match(/\d+/g) ?? []).map(Number);
@@ -260,7 +350,7 @@ async function settings() {
       markNav();
       bar.hidden = !unsaved(mode);
       const keys = new Set([...Object.keys(draft), ...Object.keys(info.changes)]);
-      const n = [...keys].filter((k) => !same(draft[k], info.changes[k])).length;
+      const n = new Set([...keys].filter((k) => !same(draft[k], info.changes[k])).map((k) => (TEAM_KEYS.includes(k) ? "teams" : k))).size;
       status.textContent = count(n, "unsaved change");
     };
     const save = (restart) => act(() => api(`/api/admin/settings/${mode}`, "PUT", { changes: draft, restart }), async () => {
@@ -274,7 +364,7 @@ async function settings() {
       button("Save and restart rooms", "", () => confirm(`Everybody in a running ${MODES[mode]} room is disconnected after 10 seconds. Continue?`) && save(true)),
       button("Save", "primary", () => save(false)));
     const form = settingsForm(mode, info.defaults, draft, changed);
-    const search = el("input", { type: "search", placeholder: "Find a setting", ariaLabel: "Find a setting", oninput: () => filter(form, search.value.trim().toLowerCase()) });
+    const search = el("input", { type: "search", placeholder: "Find a setting", ariaLabel: "Find a setting", oninput: () => form.refresh(search.value.trim().toLowerCase()) });
     page.replaceChildren(head("Settings", tabs(MODES, mode, (id) => { mode = id; draw(); })),
       el("div", { className: "actions" }, el("div", { className: "grow" }, search),
         button("Reset all", "", () => { if (confirm(`Set everything in ${MODES[mode]} back to its default? Nothing is saved yet.`)) { drafts[mode] = {}; draw(); } })),
@@ -291,54 +381,88 @@ async function tournaments() {
   [schema] = await Promise.all([api("/api/admin/settings"), loadAtlas()]);
   const list = el("div");
   const form = el("div", { hidden: true });
-  const open = button("New tournament", "primary", () => { form.hidden = !form.hidden; if (!form.hidden) newTournament(form, load); });
+  const open = button("New tournament", "primary", () => { if (form.hidden) act(() => newTournament(form, load)); else form.hidden = true; });
   const load = async () => {
     const all = (await api("/api/tournaments")).tournaments.sort((a, b) => b.starts_at - a.starts_at);
-    list.replaceChildren(...(all.length ? all.map((t) => tournament(t, load)) : [el("p", { className: "empty" }, "No tournaments yet.")]));
+    list.replaceChildren(...(all.length ? all.map((t) => tournament(t, load, () => act(() => newTournament(form, load, t), () => scrollTo(0, 0)))) : [el("p", { className: "empty" }, "No tournaments yet.")]));
   };
   page.replaceChildren(head("Tournaments", open), form, list);
   await load();
 }
-function tournament(t, load) {
+function tournament(t, load, again) {
   const over = t.status === "finished";
   const held = t.settings.KOTH_MODE;
   return el("div", { className: "item" },
     el("div", { className: "actions" },
       el("div", {}, el("h2", {}, t.name), soft(`${MODES[t.mode]}, ${new Date(t.starts_at * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}, ${t.minutes} minutes, ${t.status}`),
-        !over && el("p", { className: "soft" }, "Organizer code ", el("code", {}, t.organizer_code))),
+        !over && el("p", { className: "soft" }, "To watch it as an invisible organizer, ", el("a", { href: "/?streamTourney", target: "_blank" }, "open the game"), ", join the tournament and enter ", el("code", {}, t.organizer_code))),
+      button("Copy", "small", again),
       button(over ? "Delete" : "Cancel", "small bad", () => confirm(`Remove "${t.name}"${over ? " and its results" : ""}?`) && act(() => api(`/api/tournaments/${t.code}`, "DELETE"), load))),
     t.results.length > 0 && table(["#Place", "Name", "#Kills", "#Deaths", ...(held ? ["#Seconds held"] : []), "#Score"],
       t.results.slice(0, 20).map((r, i) => [i + 1, r.name, r.kills, r.deaths, ...(held ? [r.held] : []), r.score])));
 }
-function newTournament(box, load) {
+/** The form for a new tournament. `from` is a saved config or an earlier tournament to copy. */
+async function newTournament(box, load, from) {
+  let presets = (await api("/api/admin/presets")).presets;
   let id = 0;
   let draft = {};
   const soon = new Date(Date.now() + 3600e3 - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 14) + "00";
   const f = {
-    name: el("input", { maxLength: 60, required: true }),
+    name: el("input", { maxLength: 60, required: true, value: from?.name ?? "" }),
     starts: el("input", { type: "datetime-local", value: soon, required: true }),
     minutes: el("input", { type: "number", min: 1, max: 360, value: 30, required: true }),
   };
-  const more = el("details", {}, el("summary", {}, "Settings"));
+  const more = el("details", { className: "more" }, el("summary", {}, "Settings"));
   const modes = el("div");
-  const pick = (m) => {
+  // Two large teams, unless something else is loaded.
+  const pick = (m, values = m === 1 ? { TEAM_COUNT: 2, PLAYERS_PER_TEAM: 50, TOURNAMENT_MODE: true } : {}) => {
     id = m;
-    draft = m === 1 ? { TEAM_COUNT: 2, PLAYERS_PER_TEAM: 50, TOURNAMENT_MODE: true } : {};
-    modes.replaceChildren(tabs({ 0: "FFA", 1: "Team" }, m, pick));
+    draft = { ...values };
+    modes.replaceChildren(tabs({ 0: "FFA", 1: "Team" }, m, (n) => n !== id && pick(n)));
     more.replaceChildren(more.firstChild, settingsForm(m, modeInfo(m).defaults, draft, () => {}, ["BOTS"]));
   };
-  pick(0);
+  const use = (p) => {
+    f.minutes.value = p.minutes;
+    pick(p.mode, p.settings);
+  };
+  const saved = el("div", { className: "actions presets" });
+  const drawSaved = (current = "") => {
+    saved.hidden = !presets.length;
+    const choice = el("select", { ariaLabel: "Saved config", onchange: () => {
+      const p = presets.find((p) => p.name === choice.value);
+      if (p) use(p); else { f.minutes.value = 30; pick(id); }
+      drawSaved(choice.value);
+    } }, el("option", { value: "" }, "Default settings"), presets.map((p) => el("option", { value: p.name, selected: p.name === current }, `${p.name} (${MODES[p.mode]}, ${p.minutes} min)`)));
+    saved.replaceChildren(cell("Saved config", choice), ...(current ? [button("Delete config", "small bad", () => confirm(`Delete the config "${current}"? Tournaments that used it stay as they are.`)
+      && act(() => api(`/api/admin/presets/${encodeURIComponent(current)}`, "DELETE"), async () => { presets = (await api("/api/admin/presets")).presets; drawSaved(); }))] : []));
+  };
+  /** Everything that differs from the defaults, and the team rules even if they do not. */
+  const values = () => {
+    const usual = modeInfo(id).defaults;
+    return { ...(id === 1 && { TEAM_COUNT: usual.TEAM_COUNT, PLAYERS_PER_TEAM: usual.PLAYERS_PER_TEAM, TOURNAMENT_MODE: usual.TOURNAMENT_MODE }), ...draft };
+  };
+  const save = () => {
+    if (!f.minutes.reportValidity()) return;
+    const name = prompt("Name of the config", saved.querySelector("select")?.value || f.name.value)?.trim();
+    if (!name || presets.some((p) => p.name === name) && !confirm(`Replace the config "${name}"?`)) return;
+    act(() => api("/api/admin/presets", "POST", { name, mode: id, minutes: +f.minutes.value, settings: values() }), async () => {
+      presets = (await api("/api/admin/presets")).presets;
+      drawSaved(name);
+    });
+  };
+  if (from) use(from); else pick(0);
+  drawSaved();
   box.replaceChildren(el("form", { onsubmit: (e) => {
     e.preventDefault();
-    const usual = modeInfo(id).defaults;
-    const teams = id === 1 ? { TEAM_COUNT: usual.TEAM_COUNT, PLAYERS_PER_TEAM: usual.PLAYERS_PER_TEAM, TOURNAMENT_MODE: usual.TOURNAMENT_MODE } : {};
     act(async () => {
-      await api("/api/tournaments", "POST", { name: f.name.value, mode: id, starts_at: Math.floor(new Date(f.starts.value) / 1000), minutes: +f.minutes.value, settings: { ...teams, ...draft } });
+      await api("/api/tournaments", "POST", { name: f.name.value, mode: id, starts_at: Math.floor(new Date(f.starts.value) / 1000), minutes: +f.minutes.value, settings: values() });
       box.hidden = true;
       return { message: "Tournament created" };
     }, load);
-  } }, el("div", { className: "fields" }, cell("Name", f.name), cell("Starts", f.starts), cell("Minutes", f.minutes)),
-    el("div", { className: "actions" }, modes, el("button", { className: "primary" }, "Create")), more));
+  } }, saved, el("div", { className: "fields" }, cell("Name", f.name), cell("Starts", f.starts), cell("Minutes", f.minutes)),
+    el("div", { className: "actions" }, modes), more,
+    el("div", { className: "actions" }, el("button", { className: "primary" }, "Create"), button("Save as config", "", save))));
+  box.hidden = false;
   f.name.focus();
 }
 

@@ -1,11 +1,18 @@
 //! The maps that come with the server, and what the dashboard shows of any map.
 
 use crate::geom::{dist_to_segment, in_polygon, Shape, P};
-use crate::maps::Map;
-use crate::room::Mode;
+use crate::maps::{Map, MapDot, MapLine};
+use crate::room::{Mode, World};
 use serde::Serialize;
 use std::fmt::Write;
 use std::sync::LazyLock;
+
+/// Walls, then the colors of the teams in the client.
+const COLORS: [&str; 13] = [
+    "#4d4d4d", "#3d5dff", "#fd3535", "#008037", "#ff8b42", "#924bff", "#55d5ff", "#18e21f", "#f65aff", "#f7fe3a", "#ff5fae", "#93fd00", "#00ffbc",
+];
+/// Longer side of the pictures.
+const PICTURE: f64 = 480.0;
 
 static FILES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/library.rs"));
 
@@ -102,6 +109,41 @@ pub fn infos() -> &'static [Info] {
     &INFOS
 }
 
+/// The number under which `Map::svg` paints this owner. Everybody in FFA gets one of the colors.
+fn paint(w: &World, owner: i32) -> i32 {
+    match owner {
+        ..=1 => 1,
+        o if w.cfg.mode.teams() => w.cfg.s.team_colors.get(o as usize - 2).map_or(o, |c| *c as i32 + 1).min(13),
+        o => 2 + o % 12,
+    }
+}
+
+/// What is happening in a room, for the dashboard.
+pub fn live(w: &World) -> String {
+    let t = &w.t;
+    let map = Map {
+        name: String::new(),
+        bounds: t.bounds,
+        koth: w.hill(),
+        dots: t.dots.values().map(|d| MapDot { id: d.id, x: d.p.0, y: d.p.1, owner: paint(w, d.owner) }).collect(),
+        lines: t.lines.values().map(|l| MapLine { from: l.a, to: l.b, owner: paint(w, l.owner) }).collect(),
+        zones: t.zones.values().map(|z| z.dots.clone()).collect(),
+        spawns: vec![],
+        bombs: if w.cfg.mode == Mode::Defuse { w.map.bombs.clone() } else { vec![] },
+    };
+    let mut s = map.svg();
+    s.truncate(s.len() - "</svg>".len());
+    let scale = PICTURE / t.bounds.w.max(t.bounds.h);
+    for p in w.players.values().filter(|p| p.alive) {
+        let color = COLORS[paint(w, w.owner_of(p)) as usize - 1];
+        let (x, y) = (p.p.0 * scale, p.p.1 * scale);
+        let name = p.name.replace('&', "&amp;").replace('<', "&lt;");
+        let _ = write!(s, "<circle cx=\"{x:.1}\" cy=\"{y:.1}\" r=\"4\" fill=\"{color}\" stroke=\"#000\"/>\
+            <text x=\"{x:.1}\" y=\"{:.1}\" text-anchor=\"middle\" font-family=\"sans-serif\" font-size=\"9\" fill=\"#111\">{name}</text>", y - 7.0);
+    }
+    s + "</svg>"
+}
+
 impl Map {
     /// Bases are towers in a team's color, starting with number 2.
     pub fn teams(&self) -> i32 {
@@ -142,11 +184,8 @@ impl Map {
 
     /// A small picture of the map.
     pub fn svg(&self) -> String {
-        const COLORS: [&str; 13] = [
-            "#4d4d4d", "#3d5dff", "#fd3535", "#008037", "#ff8b42", "#924bff", "#55d5ff", "#18e21f", "#f65aff", "#f7fe3a", "#ff5fae", "#93fd00", "#00ffbc",
-        ];
         let b = self.bounds;
-        let scale = 480.0 / b.w.max(b.h);
+        let scale = PICTURE / b.w.max(b.h);
         let at = |p: P| ((p.0 * scale).round() as i32, (p.1 * scale).round() as i32);
         let (w, h) = at((b.w, b.h));
         let mut s = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-3 -3 {} {}\">", w + 6, h + 6);

@@ -5,6 +5,7 @@
 
 pub mod bots;
 pub mod consts;
+pub mod duelist;
 pub mod geom;
 pub mod hub;
 pub mod library;
@@ -13,4 +14,5 @@ pub mod modes;
 pub mod proto;
 pub mod room;
 pub mod settings;
+pub mod spawn;
 pub mod territory;

@@ -857,18 +857,6 @@ function sl(z, V, l) {
   W.addEventListener("click", () => g(false));
 }
 
-/** Calls the admin API with the login made on /admin. */
-function adminFetch(path, options = {}) {
-  const basic = localStorage.getItem("admin"); // "user:password", for `pnpm dev`
-  return fetch(SERVER_URL + path, {
-    ...options,
-    headers: {
-      ...options.headers,
-      ...(basic ? { Authorization: `Basic ${btoa(basic)}` } : {}),
-    },
-  });
-}
-
 function getWebsocketUri(z) {
   let clean = (z || "").replace(/^wss?:\/\//, "");
   const isHttps = window.location.protocol.toLowerCase() === "https:";
@@ -899,8 +887,12 @@ var yl = 0;
 function bl() {
   clearTimeout(Sl);
   regions = null; // Every mode has its own list
+  const mode = gameMode;
   var z = new XMLHttpRequest();
   z.onreadystatechange = () => {
+    if (mode !== gameMode) {
+      return; // Another mode was chosen in the meantime
+    }
     if (z.readyState == 4 && z.status == 200) {
       try {
         // The server list, then lines such as "event={...}"
@@ -10254,15 +10246,7 @@ function wL() {
     moveDirection: 0,
   };
   (z = document.createElement("div")).setAttribute("id", "defuse-editor-help");
-  z.innerHTML = `<div style="text-align:center"><div id="defuse-help-hide" class="button" onclick="$(\'#defuse-help-content\').toggle();$(\'#defuse-help-hide\').toggle();$(\'#defuse-help-show\').toggle();">Hide menu</div><div style="display:none" id="defuse-help-show" class="button" onclick="$(\'#defuse-help-content\').toggle();$(\'#defuse-help-hide\').toggle();$(\'#defuse-help-show\').toggle();">Show menu</div></div><div id="defuse-help-content"><div onclick="defly.editor.downloadMap();" class="button">Download the map file</div><div onclick="defly.editor.loadMap();" class="button">Load a map file</div><div onclick="defly.editor.uploadMap();" id="upload-button" class="button">Upload map to server</div><div onclick="defly.editor.mapDim();" class="button">Change map dimensions</div><div onclick="defly.editor.mapShape();" class="button">Switch map shape</div><div onclick="defly.editor.kothBounds();" class="button">Edit KOTH Bounds</div><div style="margin-top:16px;">Key bindings:</div><ul><li> WASD: move</li><li>Right-Click/space: build a tower</li><li>Left-Click: remove tower/cancel wall</li><li>+/- and mouse wheel: zoom</li><li>=: Reset zoom</li><li>F: color grey enclosed area (grey areas appear on the minimap)</li><li>G: snap cursor to grid</li><li>X: view/hide helicopter</li><li>Y: (DEFUSE) place bomb spot A</li><li>U: (DEFUSE) place bomb spot B</li><li>R: (DEFUSE) place blue spawn area / rotate blue spawn</li><li>T: (DEFUSE) place red spawn area / rotate red spawn</li><li>N: Change Team Color</li><li>B: Load background image trace</li></ul></div>`;
-  // Uploading needs an admin login, see /admin
-  adminFetch("/api/session")
-    .then((res) => {
-      if (res.ok) {
-        document.getElementById("upload-button").style.display = "block";
-      }
-    })
-    .catch(() => {});
+  z.innerHTML = `<div style="text-align:center"><div id="defuse-help-hide" class="button" onclick="$(\'#defuse-help-content\').toggle();$(\'#defuse-help-hide\').toggle();$(\'#defuse-help-show\').toggle();">Hide menu</div><div style="display:none" id="defuse-help-show" class="button" onclick="$(\'#defuse-help-content\').toggle();$(\'#defuse-help-hide\').toggle();$(\'#defuse-help-show\').toggle();">Show menu</div></div><div id="defuse-help-content"><div onclick="defly.editor.downloadMap();" class="button">Download the map file</div><div onclick="defly.editor.loadMap();" class="button">Load a map file</div><div onclick="defly.editor.mapDim();" class="button">Change map dimensions</div><div onclick="defly.editor.mapShape();" class="button">Switch map shape</div><div onclick="defly.editor.kothBounds();" class="button">Edit KOTH Bounds</div><div style="margin-top:16px;">Key bindings:</div><ul><li> WASD: move</li><li>Right-Click/space: build a tower</li><li>Left-Click: remove tower/cancel wall</li><li>+/- and mouse wheel: zoom</li><li>=: Reset zoom</li><li>F: color grey enclosed area (grey areas appear on the minimap)</li><li>G: snap cursor to grid</li><li>X: view/hide helicopter</li><li>Y: (DEFUSE) place bomb spot A</li><li>U: (DEFUSE) place bomb spot B</li><li>R: (DEFUSE) place blue spawn area / rotate blue spawn</li><li>T: (DEFUSE) place red spawn area / rotate red spawn</li><li>N: Change Team Color</li><li>B: Load background image trace</li></ul></div>`;
   document.body.appendChild(z);
   (z = document.createElement("div")).setAttribute(
     "id",
@@ -10610,28 +10594,6 @@ function wL() {
         z.click();
       }, 200);
     },
-    uploadMap: () => {
-      const name = prompt(
-        "Map name? Start it with [ffa], [team], [defuse] or [1v1] to use it in that mode.",
-        yL.length > 0 ? "[defuse] My map" : "[ffa] My map",
-      );
-      if (!name) {
-        return;
-      }
-      adminFetch("/api/createMap", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, data: getMap() }),
-      })
-        .then((res) => res.json())
-        .then((res) => {
-          xD(
-            res.id ? "Map uploaded" : "Upload failed: " + res.message,
-            res.id ? "" : "error",
-          );
-        })
-        .catch(() => xD("Upload failed: no connection", "error"));
-    },
     mapDim: () => {
       var z = parseInt(prompt("Map Width?", Oz));
       if (z) {
@@ -10719,6 +10681,7 @@ function GL() {
     // A shared link: the server itself is always the same, only the mode counts.
     gameMode = [0, 1, 2, 4].includes(parseInt(mode)) ? parseInt(mode) : 0;
     il();
+    bl(); // The list of this mode; the one of FFA may already be loading
     z = server.join("-");
   }
 }

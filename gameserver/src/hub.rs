@@ -12,6 +12,7 @@ use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::HashMap;
+use std::net::IpAddr;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::Relaxed};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
@@ -23,6 +24,8 @@ pub enum Cmd {
     Join { tx: mpsc::Sender<Bytes>, reply: oneshot::Sender<i32> },
     Message { id: i32, data: Bytes },
     Leave { id: i32 },
+    /// Admin: a picture of everything that is going on.
+    Picture { reply: oneshot::Sender<String> },
     /// Admin: who is playing.
     Report { reply: oneshot::Sender<Vec<PlayerInfo>> },
     /// Admin: disconnect a player.
@@ -130,6 +133,16 @@ fn sixty() -> i32 {
     60
 }
 
+/// A saved way to run a tournament.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Preset {
+    pub name: String,
+    pub mode: i32,
+    pub minutes: i32,
+    #[serde(default)]
+    pub settings: Values,
+}
+
 impl Tournament {
     fn mode(&self) -> Mode {
         if self.mode == 1 { Mode::Team } else { Mode::Ffa }
@@ -201,7 +214,22 @@ pub struct Hub {
     settings: Mutex<HashMap<i32, Values>>,
     pub store: Mutex<Store>,
     pub tournaments: Mutex<Vec<Tournament>>,
+    /// Where the players of each room connect from, by (room, player).
+    addresses: Mutex<HashMap<(u32, i32), IpAddr>>,
+    /// Kept in memory only, so a restart forgets them.
+    bans: Mutex<Vec<Ban>>,
 }
+
+/// Somebody who may not play for a while.
+#[derive(Clone, Serialize)]
+pub struct Ban {
+    pub id: u32,
+    pub name: String,
+    pub until: i64,
+    #[serde(skip)]
+    address: IpAddr,
+}
+pub const BAN_SECONDS: i64 = 24 * 3600;
 
 /// Extra rooms close after being empty this long.
 const EMPTY_SECONDS: u64 = 60;
@@ -229,6 +257,8 @@ impl Hub {
             settings: Mutex::new(settings),
             store: Mutex::new(store),
             tournaments: Mutex::new(tournaments),
+            addresses: Mutex::default(),
+            bans: Mutex::default(),
         };
         hub.bots.store(hub.settings(Mode::Ffa).bots, Relaxed);
         for r in lock(&hub.store).all().unwrap_or_default().iter().filter(|r| r.name.trim_start().starts_with('[')).map(|r| r.id).collect::<Vec<_>>() {
@@ -361,6 +391,21 @@ impl Hub {
         self.configure(mode, &v, false)
     }
 
+    /// Stores a preset; one with the same name is replaced.
+    pub fn save_preset(&self, mut p: Preset) -> Result<(), String> {
+        p.name = crate::proto::clean(&p.name, 60);
+        if p.name.is_empty() {
+            return Err("a name is required".into());
+        }
+        if !(0..=1).contains(&p.mode) || !(1..=360).contains(&p.minutes) {
+            return Err("the mode or the length is not possible".into());
+        }
+        let mode = if p.mode == 1 { Mode::Team } else { Mode::Ffa };
+        p.settings = Settings::changes(mode, &p.settings)?;
+        self.check_maps(mode, &p.settings)?;
+        lock(&self.store).save_preset(&p).map_err(|e| e.to_string())
+    }
+
     /// Takes a deleted map out of the modes that used it.
     pub fn forget_map(&self, id: i64) {
         for mode in [Mode::Ffa, Mode::Team, Mode::Defuse, Mode::Duel] {
@@ -431,6 +476,40 @@ impl Hub {
 
     pub fn room(&self, id: u32) -> Option<Arc<Room>> {
         lock(&self.rooms).iter().find(|r| r.id == id).cloned()
+    }
+
+    pub fn arrived(&self, room: u32, player: i32, from: Option<IpAddr>) {
+        if let Some(a) = from {
+            lock(&self.addresses).insert((room, player), a);
+        }
+    }
+    pub fn left(&self, room: u32, player: i32) {
+        lock(&self.addresses).remove(&(room, player));
+    }
+
+    /// Keeps the address of a player out for a day.
+    pub fn ban(&self, room: u32, player: i32, name: &str) -> Result<(), String> {
+        let address = lock(&self.addresses).get(&(room, player)).copied()
+            .ok_or("The address of this player is unknown, so they can only be kicked")?;
+        let id = self.next.fetch_add(1, Relaxed);
+        let mut bans = lock(&self.bans);
+        bans.retain(|b| b.address != address);
+        bans.push(Ban { id, name: crate::proto::clean(name, 60), until: now() + BAN_SECONDS, address });
+        Ok(())
+    }
+    pub fn banned(&self, from: Option<IpAddr>) -> bool {
+        from.is_some_and(|a| self.bans().iter().any(|b| b.address == a))
+    }
+    pub fn bans(&self) -> Vec<Ban> {
+        let mut bans = lock(&self.bans);
+        bans.retain(|b| b.until > now());
+        bans.clone()
+    }
+    pub fn unban(&self, id: u32) -> bool {
+        let mut bans = lock(&self.bans);
+        let before = bans.len();
+        bans.retain(|b| b.id != id);
+        bans.len() < before
     }
 
     pub fn announce(&self, text: &str) {
@@ -642,6 +721,8 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, mut cfg: Config, rx: Receiver<Cmd>) {
                 // Bots make room for people.
                 let wanted = Crew::scaled(hub.bots.load(Relaxed), &world).saturating_sub(people(&world));
                 crew.tick(&mut world, wanted);
+            } else if world.cfg.mode == Mode::Duel {
+                crew.host.tick(&mut world, cfg.s.duel_bot);
             }
             world.step();
             true
@@ -704,6 +785,9 @@ fn apply(w: &mut World, crew: &Crew, c: Cmd) -> bool {
         }
         Cmd::Message { id, data } => w.message(id, &data),
         Cmd::Leave { id } => w.leave(id),
+        Cmd::Picture { reply } => {
+            let _ = reply.send(crate::library::live(w));
+        }
         Cmd::Report { reply } => {
             let mut all: Vec<PlayerInfo> = w.players.values().filter(|p| !p.name.is_empty()).map(|p| PlayerInfo {
                 id: p.id,
