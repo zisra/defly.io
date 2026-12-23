@@ -381,8 +381,6 @@ var PV = false;
 var LV = false;
 var WV = false;
 var gV = 2;
-var qV = false;
-var mV = false;
 var hV = false;
 var UV = false;
 var tV = false;
@@ -1958,8 +1956,8 @@ function Ol(z) {
             var m = "shoot-enemy";
           }
           var q = new PIXI.Sprite(F[m]);
-          q.width = Az * 2 * (qV ? 1.1 : 1);
-          q.height = Az * 2 * (qV ? 1.1 : 1);
+          q.width = Az * 2;
+          q.height = Az * 2;
           q.anchor.set(0.5);
           q.owner = D;
           q.creator = v;
@@ -6009,9 +6007,7 @@ function $v(z, V, l) {
   D.x = z;
   D.y = V;
   D.anchor.set(0.5);
-  if (!mV) {
-    D.tint = 16739353;
-  }
+  D.tint = 16739353;
   p.addChild(D);
   anime({
     targets: D,
@@ -11130,22 +11126,10 @@ function onLoad() {
       for (var D in PIXI.loader.resources["img/spritesheet92.json"].textures) {
         F[D] = PIXI.loader.resources["img/spritesheet92.json"].textures[D];
       }
-      var v;
       F.gridpixel = PIXI.loader.resources.gridpixel.texture;
       F.gridpixel.baseTexture.mipmap = false;
       F["wall-line"] = PIXI.loader.resources["wall-line"].texture;
 
-      if (
-        ((v = new Date()).getMonth() == 11 &&
-          v.getDate() >= 21 &&
-          v.getDate() <= 27) ||
-        window.location.search.indexOf("winter") != -1
-      ) {
-        F.dot1 = PIXI.Texture.fromImage("img/tower-gift.png");
-        F.shoot = PIXI.Texture.fromImage("img/bullet-snowflake.png");
-        F["death-blast"] = PIXI.Texture.fromImage("img/death-santa.png");
-        mV = true;
-      }
       if (window.location.search.indexOf("starwars") != -1) {
         F.dot1 = PIXI.Texture.fromImage("img/tower-starwars.png");
         F.shoot = PIXI.Texture.fromImage("img/bullet-laser.png");
@@ -11202,15 +11186,6 @@ function onLoad() {
       M.anchor.set(0.5);
       M.alpha = 0.5;
       R.addChild(M);
-      if (qV && PIXI.loader.resources.pumpkin) {
-        F.dot1 = PIXI.loader.resources.dot1s.texture;
-        F.debris = PIXI.loader.resources.debris.texture;
-        F.shoot = PIXI.loader.resources.pumpkin.texture;
-      }
-      if (mV && PIXI.loader.resources["tower-winter"]) {
-        F.dot1 = PIXI.loader.resources["tower-winter"].texture;
-        F.debris = PIXI.loader.resources["debris-winter"].texture;
-      }
       if (window.location.search == "?skin-editor") {
         skinEditorPreview();
       }

@@ -114,3 +114,13 @@ fn bases_of_missing_teams_are_left_out() {
     assert!(ffa.dots.iter().all(|d| d.owner == 1), "color 14 is decoration");
     assert_eq!(library::get("superlargehex").unwrap().bounds.shape, Shape::Hexagon);
 }
+
+/// Small Defuse maps used to be offered for 1v1 as well.
+#[test]
+fn only_arenas_are_offered_for_1v1() {
+    let duel: Vec<&str> = library::infos().iter().filter(|i| i.modes.contains(&4)).map(|i| i.id.as_str()).collect();
+    assert_eq!(duel, ["arena"]);
+    for i in library::infos().iter().filter(|i| i.bombs > 0) {
+        assert_eq!(i.modes, [2], "{} is only for Defuse", i.id);
+    }
+}

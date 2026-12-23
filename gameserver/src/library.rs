@@ -165,10 +165,11 @@ impl Map {
         match mode {
             Mode::Ffa | Mode::Team => self.bombs.is_empty(),
             Mode::Defuse => !self.bombs.is_empty(),
-            // Fifty copies are loaded side by side.
+            // Maps made for another mode are no arenas. Fifty copies are loaded side by side.
             Mode::Duel => {
                 let b = self.bounds;
-                b.shape == Shape::Square && b.w <= 240.0 && b.h <= 240.0 && self.dots.len() <= 600
+                self.bombs.is_empty() && self.koth.is_none() && self.teams() == 0
+                    && b.shape == Shape::Square && b.w <= 240.0 && b.h <= 240.0 && self.dots.len() <= 600
                     && self.duel_spawns().iter().all(|p| b.margin(*p) > 2.0 && self.free(*p))
             }
         }
