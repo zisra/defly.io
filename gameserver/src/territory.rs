@@ -12,7 +12,8 @@
 //! * destroying a tower removes every area that touches it.
 //!
 //! Loops nested inside another area do not count twice: the inner one is kept
-//! in `buried` and comes back when the outer area is gone.
+//! in `buried` and comes back when the outer area is gone. That goes for the grey
+//! areas of a map, too: inside the area of a player only their walls remain.
 
 use crate::consts::*;
 use crate::geom::*;
@@ -202,6 +203,16 @@ impl Territory {
         ((tick - d.created).rem_euclid(SHIELD_CYCLE) as f64) < d.shield * SHIELD_CYCLE as f64
     }
 
+    /// All grey areas of the map, also those inside the area of a player.
+    pub fn grey_areas(&self) -> impl Iterator<Item = &Zone> {
+        self.zones.values().chain(self.buried.values()).filter(|z| z.owner == MAP_OWNER)
+    }
+    /// Whether `p` lies behind grey walls, surrounded or not.
+    pub fn walled_in(&self, p: P) -> bool {
+        self.zone_at(p, |z| z.owner == MAP_OWNER).is_some()
+            || self.buried.values().any(|z| z.owner == MAP_OWNER && z.rect.has(p) && in_polygon(p, &z.poly))
+    }
+
     pub fn area_of(&self, owner: i32) -> f64 {
         self.zones.values().filter(|z| z.owner == owner).map(|z| z.area).sum()
     }
@@ -257,14 +268,6 @@ impl Territory {
             d.hp = d.base_hp;
             d.max_hp = d.base_hp;
             d.shield = d.base_shield;
-            self.events.push(Event::DotChanged(id));
-        }
-    }
-
-    /// Switches a tower's shield off for good (EMP).
-    pub fn disable_shield(&mut self, id: i32) {
-        if let Some(d) = self.dots.get_mut(&id) {
-            (d.shield, d.base_shield) = (0.0, 0.0);
             self.events.push(Event::DotChanged(id));
         }
     }
@@ -504,7 +507,7 @@ impl Territory {
         let mut own_area = 0.0;
         for i in ids {
             let o = &self.zones[&i];
-            if o.owner == MAP_OWNER || o.area >= z.area || !in_polygon(Self::inner_point(&o.poly), &z.poly) {
+            if o.area >= z.area || !in_polygon(Self::inner_point(&o.poly), &z.poly) {
                 continue;
             }
             let own = o.owner == z.owner;
@@ -532,14 +535,15 @@ impl Territory {
             return;
         }
         let mut buried = std::mem::take(&mut self.buried);
-        buried.retain(|_, z| self.intact(z));
+        // Nothing destroys the walls of the map, and its areas may overlap.
+        buried.retain(|_, z| z.owner == MAP_OWNER || self.intact(z));
         self.buried = buried;
         let mut order: Vec<(f64, i32)> = self.buried.values().map(|z| (z.area, z.id)).collect();
         order.sort_by(|a, b| b.0.total_cmp(&a.0));
         for (_, id) in order {
             let z = &self.buried[&id];
             // Its boundary may have been re-used by a newer area.
-            let taken = z.lines.iter().any(|&(l, s)| self.side_zone((l, s == 1)) != 0);
+            let taken = z.owner != MAP_OWNER && z.lines.iter().any(|&(l, s)| self.side_zone((l, s == 1)) != 0);
             if taken {
                 self.buried.remove(&id);
             } else if self.cover_of(z).is_none() {
@@ -688,16 +692,15 @@ impl Territory {
         self.dot_grid.query(&Rect::around(p, self.min_gap, self.min_gap), &mut ids);
         for i in &ids {
             let d = &self.dots[i];
-            let min = if d.owner == MAP_OWNER { 0.05 } else { self.min_gap };
-            if dist(d.p, p) < min {
+            if dist(d.p, p) < self.min_gap {
                 return Err(BuildError::TooCloseToDot);
             }
         }
-        self.line_grid.query(&Rect::around(p, 1.0, 1.0), &mut ids);
+        self.line_grid.query(&Rect::around(p, WALL_GAP, WALL_GAP), &mut ids);
         for i in &ids {
             let l = &self.lines[i];
-            let min = if l.owner == MAP_OWNER { 0.25 } else { WALL_WIDTH };
-            if dist_to_segment(p, l.pa, l.pb) < min {
+            // Right next to a gray wall is fine (0.02 worked in the live game).
+            if l.owner != MAP_OWNER && dist_to_segment(p, l.pa, l.pb) < WALL_GAP {
                 return Err(BuildError::TooCloseToWall);
             }
         }
@@ -788,9 +791,7 @@ impl Territory {
         for d in &map.dots {
             let id = self.id();
             let p = (d.x + offset.0, d.y + offset.1);
-            // Only grey towers come with a shield; bases of teams have none.
-            let shield = if d.owner == MAP_OWNER { 1.0 } else { 0.0 };
-            self.insert_dot(id, d.owner, d.owner, p, 1, shield, 0);
+            self.insert_dot(id, d.owner, d.owner, p, 1, 0.0, 0);
             ids.insert(d.id, id);
         }
         for l in &map.lines {
@@ -824,6 +825,18 @@ impl Territory {
             let owner = self.dots[&dots[0]].owner;
             let z = self.zone_from(Cycle { halves, dots, poly, area }, owner, owner);
             self.show(z, false);
+        }
+        // Only grey towers come with a shield, and only on the outside: bases of teams
+        // have none, and nothing gets at towers with grey all around them.
+        for id in ids.into_values().filter(|id| self.dots[id].owner == MAP_OWNER).collect::<Vec<_>>() {
+            let at = self.dots[&id].p;
+            let outside = (0..16).any(|i| {
+                let (s, c) = ((i as f64 + 0.37) / 16.0 * std::f64::consts::TAU).sin_cos();
+                self.zone_at((at.0 + c * 0.3, at.1 + s * 0.3), |z| z.owner == MAP_OWNER).is_none()
+            });
+            let d = self.dots.get_mut(&id).unwrap();
+            d.base_shield = outside as u8 as f64;
+            d.shield = d.base_shield;
         }
         self.events.clear();
     }

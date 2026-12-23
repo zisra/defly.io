@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import skinData from "../skins/skinData.json";
 
 type SkinData = {
@@ -81,14 +81,7 @@ function buildSkins(skinData: SkinData) {
   ];
 
   for (const skin of skinList) {
-    let filePath = `./skins${skin.path}.txt`;
-    if (!existsSync(filePath)) {
-      const alt1 = `./skins${skin.path.replace("/[In-Game]/", "/[In-game]/")}.txt`;
-      const alt2 = `./skins${skin.path.replace("/[In-game]/", "/[In-Game]/")}.txt`;
-      if (existsSync(alt1)) filePath = alt1;
-      else if (existsSync(alt2)) filePath = alt2;
-    }
-    const skinFile = JSON.parse(readFileSync(filePath, "utf8"));
+    const skinFile = JSON.parse(readFileSync(`./skins${skin.path}.txt`, "utf8"));
     output.specs[skin.id] = skinFile.spec;
 
     for (const image in skinFile.images) {

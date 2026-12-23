@@ -7,11 +7,11 @@ use std::time::{Duration, Instant};
 
 #[test]
 fn all_maps_are_complete() {
-    assert_eq!(library::infos().len(), 142, "140 original maps, the crossing and the arena");
+    assert_eq!(library::infos().iter().filter(|i| !i.generated).count(), 143, "140 original maps, the crossing and two arenas");
     let mut titles: Vec<String> = library::infos().iter().map(|i| i.title.to_lowercase()).collect();
     titles.sort();
     titles.dedup();
-    assert_eq!(titles.len(), 142, "players must be able to tell maps apart in a vote");
+    assert_eq!(titles.len(), library::infos().len(), "players must be able to tell maps apart in a vote");
     for i in library::infos() {
         let (m, text) = (library::get(&i.id).unwrap(), library::text(&i.id).unwrap());
         let lines = |k: &str| text.lines().filter(|l| l.split_whitespace().next() == Some(k)).count();
@@ -24,6 +24,11 @@ fn all_maps_are_complete() {
         assert!(out <= 16, "{}: {out} towers are outside", i.id);
     }
     println!("all pictures: {} KB", library::infos().iter().map(|i| library::get(&i.id).unwrap().svg().len()).sum::<usize>() / 1024);
+    for i in library::infos().iter().filter(|i| i.generated) {
+        let mode = library::text(&i.id).unwrap().lines().find_map(|l| l.strip_prefix("# Mode ")).expect("made by maps/build.js");
+        let mode = ["ffa", "team", "defuse", "", "duel"].iter().position(|m| *m == mode).unwrap() as i32;
+        assert!(i.modes.contains(&mode), "{} does not fit its mode", i.id);
+    }
     for id in library::DEFUSE_MAPS {
         assert!(library::get(id).unwrap().suits(Mode::Defuse), "{id}");
     }
@@ -118,8 +123,8 @@ fn bases_of_missing_teams_are_left_out() {
 /// Small Defuse maps used to be offered for 1v1 as well.
 #[test]
 fn only_arenas_are_offered_for_1v1() {
-    let duel: Vec<&str> = library::infos().iter().filter(|i| i.modes.contains(&4)).map(|i| i.id.as_str()).collect();
-    assert_eq!(duel, ["arena"]);
+    let duel: Vec<&str> = library::infos().iter().filter(|i| !i.generated && i.modes.contains(&4)).map(|i| i.id.as_str()).collect();
+    assert_eq!(duel, ["arena", "whirlpool"]);
     for i in library::infos().iter().filter(|i| i.bombs > 0) {
         assert_eq!(i.modes, [2], "{} is only for Defuse", i.id);
     }

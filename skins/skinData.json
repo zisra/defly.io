@@ -206,7 +206,7 @@
     },
     {
       "name": "Star Wars",
-      "hidden": "true",
+      "hidden": true,
       "list": [
         { "id": 114, "path": "/[In-game]/Star Wars/skin114" },
         { "id": 115, "path": "/[In-game]/Star Wars/skin115" },
@@ -220,7 +220,6 @@
     },
     {
       "name": "Creeper",
-      "hidden": true,
       "list": [
         { "id": 72, "path": "/[In-game]/Creeper/skin72" },
         { "id": 73, "path": "/[In-game]/Creeper/skin73" },

@@ -1,4 +1,4 @@
-import { el, length, MODES, paint, when } from "./lib.js";
+import { el, fill, length, MODES, paint, ranking, when, WINS } from "./lib.js";
 
 paint();
 const page = document.getElementById("results");
@@ -60,21 +60,21 @@ function players(rows) {
 async function load() {
   const [info, table] = await Promise.all([fetch(`${url}.json`), fetch(`${url}.csv`)]);
   if (!info.ok || !table.ok) {
-    page.replaceChildren(el("div", { className: "head" }, el("h1", {}, "No results yet")), el("p", { className: "soft" }, "They are published when the tournament is over."));
+    fill(page, el("div", { className: "head" }, el("h1", {}, "No results yet")), el("p", { className: "soft" }, "They are published when the tournament is over."));
     return false;
   }
   const [t, rows] = [await info.json(), parse(await table.text())];
   const running = t.status !== "finished";
-  const held = t.settings.KOTH_MODE;
+  const { heads, cells } = ranking(t);
   const day = new Date(t.starts_at * 1000).toISOString().slice(0, 10);
   document.title = `${t.name}: results`;
-  page.replaceChildren(
-    el("div", { className: "head" }, el("div", {}, el("h1", {}, t.name), el("p", { className: "soft" }, `${MODES[t.mode]}, ${when(t.starts_at)}, ${length(t.minutes)}`)),
+  fill(page,
+    el("div", { className: "head" }, el("div", {}, el("h1", {}, t.name), el("p", { className: "soft" }, `${MODES[t.mode]}, ${when(t.starts_at)}, ${length(t.minutes)}. Decided by: ${WINS[t.win]}`)),
       rows.length > 0 && el("a", { className: "button", href: `${url}.csv`, download: `stats-${day}.csv` }, "Download CSV")),
     t.winner && el("p", { className: "winner" }, el("span", { className: "soft" }, running ? "In the lead" : "Winner"), el("strong", {}, t.winner)),
-    (t.mode === 1 || held) && t.results.length > 0 && el("section", {}, el("h2", {}, t.mode === 1 ? "Teams" : "King of the hill"), el("div", { className: "scroll" }, el("table", {},
-      el("thead", {}, el("tr", {}, ["Name", ...(held ? ["Time on the hill"] : []), "Kills", "Deaths"].map((h, i) => el("th", { className: i ? "num" : "" }, h)))),
-      el("tbody", {}, t.results.slice(0, 12).map((r) => el("tr", {}, [r.name, ...(held ? [`${Math.floor(r.held / 60)}:${String(r.held % 60).padStart(2, "0")}`] : []), r.kills, r.deaths].map((c, i) => el("td", { className: i ? "num" : "" }, c)))))))),
+    t.results.length > 0 && el("section", {}, el("h2", {}, "Ranking"), el("div", { className: "scroll" }, el("table", {},
+      el("thead", {}, el("tr", {}, ["Name", ...heads].map((h, i) => el("th", { className: i ? "num" : "" }, h)))),
+      el("tbody", {}, t.results.slice(0, 12).map((r) => el("tr", {}, [r.name, ...cells(r)].map((c, i) => el("td", { className: i ? "num" : "" }, c)))))))),
     el("section", {}, el("h2", {}, "Players"), rows.length ? players(rows) : el("p", { className: "empty" }, "Nobody has played.")));
   return running;
 }

@@ -3,7 +3,6 @@
 use bytes::Bytes;
 use defly::consts::*;
 use defly::maps::Map;
-use defly::modes::BURST;
 use defly::room::{Config, Mode, World};
 use tokio::sync::mpsc::{channel, Receiver};
 
@@ -186,8 +185,9 @@ fn organizer_watches_and_restarts() {
     let b = Client::join(&mut w, "b");
     let mut o = Client::join(&mut w, "org");
     let id = o.id;
-    organizer(&mut w, id, 1, "WRONG");
-    assert!(!w.players[&id].ghost);
+    let guess = Client::join(&mut w, "guess");
+    organizer(&mut w, guess.id, 1, "WRONG");
+    assert!(!w.players.contains_key(&guess.id), "the client could not play any more");
     a.read();
     organizer(&mut w, id, 1, "CODE");
     assert_eq!(i32_at(&a.only(52)[0], 1), id, "others clear what the organizer had built");
@@ -241,7 +241,7 @@ fn defuse_kill_is_worth_1000_and_the_rest_may_practise() {
     steps(&mut w, 11 * TICK_RATE);
     a.read();
     w.kill(b.id, 1, a.id, a.id);
-    assert_eq!(w.players[&a.id].score, 1000);
+    assert_eq!(w.players[&a.id].score, 1500, "1000 for the kill, 500 for winning the round");
     steps(&mut w, 2);
     let end = a.read().into_iter().rfind(|p| p[0] == 44).unwrap();
     assert_eq!((end[1], end[6], end[7]), (3, 2, 1));
@@ -341,7 +341,7 @@ fn defusing_takes_ten_seconds_and_the_bomb_clears_the_map() {
             w.players.get_mut(&blue.id).unwrap().p = (30.0, 60.0);
         }
         steps(&mut w, 2 * TICK_RATE);
-        assert_eq!(actions(&blue.read()), [(0, 0, 10000), (2, 0, 0)], "the spot stays marked");
+        assert_eq!(actions(&blue.read()), [(0, 0, 10000), (if defused { 1 } else { 2 }, 0, 0)], "the spot stays marked until the bomb is defused");
         if !defused {
             steps(&mut w, 60 * TICK_RATE);
             assert!(w.t.dots.len() == 2 && w.t.dots.values().all(|d| d.owner == 1), "only the map is left");
@@ -352,29 +352,70 @@ fn defusing_takes_ten_seconds_and_the_bomb_clears_the_map() {
     }
 }
 
+/// Measured in the live game on 2026-12-23: ticks between shots, bullets per shot,
+/// speed, lifetime and the largest deviation in degrees.
 #[test]
-fn machine_gun_fires_bursts_and_the_shop_stays_open() {
+fn vehicles_shoot_as_in_the_live_game() {
     let map = Map::parse("d", "MAP_WIDTH 120\nMAP_HEIGHT 80\nBOMB 0 60 20 6\nBOMB 1 60 60 6").unwrap();
     let mut w = World::new(Config::new(Mode::Defuse, vec![map.clone(), map]));
     let mut a = Client::join(&mut w, "a");
     let b = Client::join(&mut w, "b");
     pick(&mut w, a.id, 2);
     pick(&mut w, b.id, 3);
-    w.players.get_mut(&a.id).unwrap().gear.money = 3000;
-    steps(&mut w, 60 * TICK_RATE);
-    a.read();
     // Buying still works long after the round started.
-    w.trade(a.id, 4, false);
-    assert_eq!(w.players[&a.id].gear.vehicle, 4);
-    assert_eq!(w.players[&a.id].skills, [0, 0, -2, -56, 0, 0, 0], "as in the live game");
-    w.players.get_mut(&a.id).unwrap().input.shoot = true;
-    let mut fired = |w: &mut World, n: i32| {
-        steps(w, n);
-        a.only(13).iter().map(|b| i32_at(b, 5)).collect::<std::collections::HashSet<_>>().len()
+    steps(&mut w, 30 * TICK_RATE);
+    let live = [(45, 1, 10.0, 112, 0.0), (60, 5, 10.0, 75, 30.0), (30, 1, 11.25, 100, 10.0), (45, 1, 12.5, 125, 5.0), (12, 1, 10.0, 87, 15.0), (120, 1, 20.0, 150, 1.0)];
+    for (v, (reload, bullets, speed, life, spread)) in live.into_iter().enumerate() {
+        w.players.get_mut(&a.id).unwrap().gear.money = 5000;
+        w.trade(a.id, v as u8, false);
+        assert_eq!(w.players[&a.id].gear.vehicle, v as u8);
+        steps(&mut w, 125);
+        a.read();
+        w.players.get_mut(&a.id).unwrap().input.shoot = true;
+        steps(&mut w, 10 * reload);
+        w.players.get_mut(&a.id).unwrap().input.shoot = false;
+        let f = |m: &[u8], i: usize| f32::from_be_bytes(m[i..i + 4].try_into().unwrap()) as f64;
+        let mut seen = std::collections::HashSet::new();
+        let shots: Vec<(i32, f64, f64, i32)> = a.only(13).iter().filter(|m| seen.insert(i32_at(m, 5)))
+            .map(|m| (i32_at(m, 1), f(m, 25).hypot(f(m, 29)), f(m, 29).atan2(f(m, 25)).to_degrees(), i32_at(m, 33))).collect();
+        assert_eq!(shots.len(), 10 * bullets, "vehicle {v}");
+        assert!(shots.chunks(bullets).collect::<Vec<_>>().windows(2).all(|s| s[1][0].0 - s[0][0].0 == reload), "vehicle {v}");
+        assert!(shots.iter().all(|s| (s.1 - speed).abs() < 1e-3 && s.3 == life && s.2.abs() <= spread + 1e-3), "vehicle {v}: {shots:?}");
+        let widest = shots.iter().map(|s| s.2.abs()).fold(0.0, f64::max);
+        assert!(widest >= spread * 0.3, "vehicle {v}: {widest}");
+    }
+}
+
+/// In the live game, bullets keep flying during the countdown.
+#[test]
+fn shots_during_the_defuse_countdown_do_no_harm() {
+    let map = Map::parse("d", "MAP_WIDTH 120\nMAP_HEIGHT 80\nBOMB 0 60 20 6\nBOMB 1 60 60 6").unwrap();
+    let mut w = World::new(Config::new(Mode::Defuse, vec![map.clone(), map]));
+    let mut a = Client::join(&mut w, "a");
+    let b = Client::join(&mut w, "b");
+    pick(&mut w, a.id, 2);
+    pick(&mut w, b.id, 3);
+    let phase = |w: &World| w.round.phase as u8;
+    while phase(&w) != 1 { steps(&mut w, 1); }
+    a.read();
+    let near = |w: &mut World| {
+        let at = w.players[&a.id].p;
+        w.players.get_mut(&b.id).unwrap().p = (at.0 + 5.0, at.1);
     };
-    assert_eq!(fired(&mut w, 100), BURST as usize, "one burst");
-    assert_eq!(fired(&mut w, 90), 0, "reloading");
-    assert!(fired(&mut w, 60) > 4, "the next burst");
+    near(&mut w);
+    let at = w.players[&a.id].p;
+    let p = w.players.get_mut(&a.id).unwrap();
+    (p.input.shoot, p.input.moving) = (true, true);
+    steps(&mut w, 200);
+    assert_eq!(phase(&w), 1);
+    let ids: std::collections::HashSet<i32> = a.only(13).iter().map(|m| i32_at(m, 5)).collect();
+    assert!(ids.len() >= 4, "the bullets are shown: {}", ids.len());
+    assert!(w.players[&b.id].alive, "and hurt nobody");
+    assert_eq!(w.players[&a.id].p, at, "nobody can move yet");
+    w.players.get_mut(&a.id).unwrap().input.moving = false;
+    while phase(&w) != 2 { steps(&mut w, 1); }
+    steps(&mut w, 100);
+    assert!(!w.players[&b.id].alive, "the round has started");
 }
 
 /// Packet 12 names the last tower. The client looks it up at once, and without it
@@ -482,4 +523,133 @@ fn only_organizers_see_where_somebody_aims() {
     let got = a.read();
     assert!(got.iter().any(|p| p[0] == 28 && i32_at(p, 1) == b.id));
     assert!(got.iter().all(|p| p[0] != 58));
+}
+
+#[test]
+fn a_crash_leaves_the_walls_on_the_screen() {
+    let mut w = World::new(Config::new(Mode::Ffa, vec![field("One", 400.0, 400.0)]));
+    let (mut a, b) = (Client::join(&mut w, "anna"), Client::join(&mut w, "ben"));
+    w.players.get_mut(&b.id).unwrap().p = (350.0, 350.0); // Far away from the own walls.
+    let at = (60.0, 60.0);
+    let dots = triangle(&mut w, b.id, b.id, at, 8.0);
+    w.players.get_mut(&a.id).unwrap().p = (50.0, 50.0);
+    steps(&mut w, 5);
+    assert!(a.only(49).iter().any(|p| i32_at(p, 3) == dots[0] || p.len() > 40), "the towers are known");
+    w.players.get_mut(&a.id).unwrap().p = (64.0, 60.0);
+    let gone = |all: &[Bytes]| all.iter().any(|p| match p[0] {
+        16 | 18 => 60.0 < f32_at(p, 1),
+        17 | 19 => 60.0 >= f32_at(p, 1),
+        _ => false,
+    });
+    steps(&mut w, 1);
+    assert!(!w.players[&a.id].alive && w.players[&b.id].alive && w.t.dots.len() == 3);
+    assert_eq!(w.players[&a.id].spectate, b.id);
+    steps(&mut w, CAMERA_ARRIVES - 2);
+    assert!(!gone(&a.read()), "the camera still shows them");
+    steps(&mut w, 5);
+    assert!(gone(&a.read()), "the camera is with ben now");
+}
+
+/// Measured live in Defuse on 2026-12-23.
+#[test]
+fn an_emp_destroys_towers_but_not_helicopters() {
+    let map = Map::parse("d", BOMBS).unwrap();
+    let mut w = World::new(Config::new(Mode::Defuse, vec![map.clone(), map]));
+    let (blue, red) = (Client::join(&mut w, "b"), Client::join(&mut w, "r"));
+    pick(&mut w, blue.id, 2);
+    pick(&mut w, red.id, 3);
+    steps(&mut w, 11 * TICK_RATE);
+    w.players.get_mut(&red.id).unwrap().p = (40.0, 40.0);
+    let b = w.players.get_mut(&blue.id).unwrap();
+    b.p = (60.0, 40.0);
+    (b.gear.items[0], b.gear.shield) = (1, 1);
+    w.players.get_mut(&red.id).unwrap().gear.items[1] = 1;
+    let near = w.t.add_dot(2, blue.id, (60.0, 45.7), 1, 0.0, 0);
+    let strong = w.t.add_dot(2, blue.id, (63.0, 42.0), 5, 1.0, 0);
+    let far = w.t.add_dot(2, blue.id, (60.0, 34.1), 1, 0.0, 0);
+    let own = w.t.add_dot(3, red.id, (57.0, 40.0), 1, 0.0, 0);
+    let money = w.players[&red.id].gear.money;
+    w.use_emp(red.id, 0.0, 20.0);
+    steps(&mut w, 170);
+    assert!(w.t.dots.contains_key(&near), "it takes 3 seconds");
+    steps(&mut w, 20);
+    assert!(!w.t.dots.contains_key(&strong), "health and shields do not help");
+    assert!(!w.t.dots.contains_key(&near) && w.t.dots.contains_key(&far) && w.t.dots.contains_key(&own));
+    assert!(w.players[&blue.id].alive && w.players[&blue.id].gear.shield == 0, "only the shield breaks");
+    assert_eq!(w.players[&red.id].gear.money, money, "no money for towers");
+}
+
+/// Three crashes of the last two players, seen live: Red won each time.
+#[test]
+fn red_wins_when_the_last_two_crash() {
+    for red_first in [true, false] {
+        let map = Map::parse("d", BOMBS).unwrap();
+        let mut w = World::new(Config::new(Mode::Defuse, vec![map.clone(), map]));
+        let (mut a, b) = (Client::join(&mut w, "a"), Client::join(&mut w, "b"));
+        pick(&mut w, a.id, if red_first { 3 } else { 2 });
+        pick(&mut w, b.id, if red_first { 2 } else { 3 });
+        steps(&mut w, 11 * TICK_RATE);
+        a.read();
+        w.players.get_mut(&a.id).unwrap().p = (40.0, 40.0);
+        w.players.get_mut(&b.id).unwrap().p = (41.36, 40.0);
+        steps(&mut w, 2);
+        assert!(w.players[&a.id].alive, "1.36 apart is fine");
+        w.players.get_mut(&b.id).unwrap().p = (41.34, 40.0);
+        steps(&mut w, 2);
+        assert!(!w.players[&a.id].alive && !w.players[&b.id].alive);
+        let end = a.only(44).pop().unwrap();
+        assert_eq!((end[1], end[6], end[7]), (3, 3, 1));
+    }
+}
+
+/// Recorded on the live server.
+#[test]
+fn duels_start_and_end_like_the_live_ones() {
+    let mut w = World::new(Config::new(Mode::Duel, vec![field("arena", 164.0, 164.0)]));
+    let mut a = Client::join(&mut w, "a");
+    let b = Client::join(&mut w, "b");
+    let start = |w: &mut World, a: &mut Client| {
+        let mut m = vec![14];
+        m.extend(b.id.to_be_bytes());
+        w.message(a.id, &m);
+        let mut m = vec![15];
+        m.extend(a.id.to_be_bytes());
+        m.push(1);
+        w.message(b.id, &m);
+        assert_eq!(w.players[&b.id].p.0 - w.players[&a.id].p.0, 56.0);
+        a.read();
+    };
+    let ops = |p: &[Bytes]| p.iter().map(|p| p[0]).filter(|o| [10, 40, 41, 60, 61].contains(o)).collect::<Vec<_>>();
+    // Shooting is possible at once, moving after 5 seconds.
+    start(&mut w, &mut a);
+    let from = w.players[&a.id].p;
+    let mut m = vec![2, 3];
+    m.extend([0; 14]);
+    w.message(a.id, &m);
+    steps(&mut w, 290);
+    assert_eq!(w.players[&a.id].p, from);
+    assert!(a.read().iter().filter(|p| p[0] == 13).count() >= 6);
+    fly(&mut w, a.id, true);
+    steps(&mut w, 20);
+    assert!(w.players[&a.id].p.0 > from.0);
+    // A crash: a death for each, a kill for nobody.
+    let at = w.players[&b.id].p;
+    w.players.get_mut(&a.id).unwrap().p = at;
+    a.read();
+    steps(&mut w, 2);
+    let got = a.read();
+    assert_eq!(ops(&got), [10, 10, 40, 60, 41]);
+    let end = got.iter().find(|p| p[0] == 40).unwrap();
+    assert_eq!((i32_at(end, 1), i32_at(end, 5), end[9]), (0, b.id, 0));
+    let count = |w: &World, i: i32| (w.players[&i].kills, w.players[&i].deaths);
+    assert_eq!((count(&w, a.id), count(&w, b.id)), ((0, 1), (0, 1)));
+    // Leaving: cancelled, no kill for the other one.
+    start(&mut w, &mut a);
+    w.leave(b.id);
+    let got = a.read();
+    assert_eq!(ops(&got), [10, 10, 40, 60, 41, 61]);
+    let out: Vec<u8> = got.iter().filter(|p| p[0] == 10).map(|p| p[5]).collect();
+    assert_eq!(out, [0, 6]);
+    assert_eq!(got.iter().find(|p| p[0] == 40).unwrap()[9], 1);
+    assert_eq!(count(&w, a.id), (0, 1));
 }

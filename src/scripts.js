@@ -4,7 +4,6 @@ import addSkins from "./skins.json";
 import skinCategoriesImport from "./skin-categories.json";
 
 const BADGE_COUNT = 61;
-const LOAD_COOLDOWN = 10;
 var skinCategories = skinCategoriesImport.categories;
 
 function loadBadges() {
@@ -924,6 +923,10 @@ function bl() {
                   L.details,
                 );
               }
+              if (h && L.results && L.code && isTourneyOrganizer) {
+                document.getElementById("tourney-countdown").innerHTML =
+                  '<button class="accent button" onclick="defly.joinTourney()">Look around</button>';
+              }
               if (h && !L.results && untilStart >= m * -3600000) {
                 var t = () => {
                   var z = Date.now();
@@ -982,7 +985,16 @@ function bl() {
       Sl = setTimeout(bl, 3000);
     }
   };
-  z.open("GET", "/servers/" + gameMode + ".json", true);
+  // ?t=<code> asks for a certain tournament instead of the next one.
+  const code = new URLSearchParams(window.location.search).get("t");
+  z.open(
+    "GET",
+    "/servers/" +
+      gameMode +
+      ".json" +
+      (code ? "?t=" + encodeURIComponent(code) : ""),
+    true,
+  );
   z.send();
 }
 function startSession() {
@@ -2147,6 +2159,7 @@ function Ol(z) {
         generateColor(v);
       }
       cl[D] = cl[v];
+      clones.add(D);
       if (v == HV) {
         rV = D;
       }
@@ -4568,6 +4581,38 @@ function BD(z) {
   }
   document.getElementById("upgrade-block").classList.remove("ask-redo");
 }
+/** Escape closes the popup on top. While a key is being assigned, it never gets here. */
+function closePopup(event) {
+  if (event.key !== "Escape") {
+    return;
+  }
+  // One that was just closed still fades out for a moment.
+  const dialogs = document.querySelectorAll(
+    ".alert-popup:not([data-closed]), .confirm-popup:not([data-closed])",
+  );
+  const open = (id) => {
+    const popup = document.getElementById(id);
+    return popup && popup.offsetHeight > 0 && getComputedStyle(popup).display !== "none";
+  };
+  if (dialogs.length > 0) {
+    const top = dialogs[dialogs.length - 1];
+    top.dataset.closed = "";
+    top.querySelector(".close-button, .no-button").click();
+  } else if (document.getElementById("skin-popup").style.display === "block") {
+    defly.closeSkinSelector();
+  } else if (document.getElementById("badge-popup").style.display === "block") {
+    defly.closeBadgeSelector();
+  } else if (open("event-popup")) {
+    document.getElementById("event-popup").style.display = "none";
+  } else if (open("settings-popup")) {
+    document.getElementById("settings-popup").style.display = "none";
+  } else if (document.querySelector("#upgrade-block.ask-redo")) {
+    BD(false);
+  } else {
+    return;
+  }
+  event.preventDefault();
+}
 function CD() {
   document.getElementById("respawn").style.color = PV ? "white" : "";
   document.getElementById("respawn").style.backgroundColor = PV
@@ -4689,7 +4734,7 @@ function YD(z) {
         var isDominantRadar = cv != 0 && cv == HV;
         var CLOSE_PLAYER_MINIMAP_DISTANCE = 68.0;
         for (var c in XV) {
-          if (c == "ghost" || c == HV || c == trackedPlayerId) {
+          if (c == "ghost" || c == HV || c == trackedPlayerId || clones.has(+c)) {
             continue;
           }
           var otherPlayer = XV[c];
@@ -8593,14 +8638,23 @@ function YP(z) {
   }
 }
 var TP = false;
+/** Ids of the clones made by the superpower, which the minimap leaves out. */
+var clones = new Set();
+var shownPing = "-";
+var pingShownAt = 0;
 function $P(z, V) {
+  // The average moves with every answer, which is too fast to read.
+  if (L && Date.now() - pingShownAt >= 2000) {
+    pingShownAt = Date.now();
+    shownPing = Math.round(L);
+  }
   document.getElementById("fps").textContent =
     "server: " +
     serverUri +
     " fps: " +
     Math.round(z) +
     " ping: " +
-    Math.round(L) +
+    shownPing +
     (showFrameShift ? " net-shift: " + frameShift : "");
   if (V) {
     console.log("panic: simulation is too late, dropping updates");
@@ -10405,6 +10459,7 @@ function onLoad() {
   window.addEventListener("mouseup", xc, true);
   window.addEventListener("wheel", wc, true);
   window.addEventListener("keydown", uc, true);
+  document.addEventListener("keydown", closePopup);
   window.addEventListener("keyup", _c, true);
   window.oncontextmenu = (z) => {
     z.preventDefault();
@@ -10469,10 +10524,8 @@ function onLoad() {
           document.getElementById("gamemode-4").style.display = "none";
         }
       }
-      if (
-        window.location.search == "?streamTourney" ||
-        window.location.search == "?streamEpicTourney"
-      ) {
+      const options = new URLSearchParams(window.location.search);
+      if (options.has("streamTourney") || options.has("streamEpicTourney")) {
         isTourneyOrganizer = true;
         BV = true;
       }
@@ -10545,27 +10598,25 @@ function onLoad() {
           defaultSkins[parseInt(c)] = addSkins.specs[c];
           D.push(parseInt(c));
         }
-        setTimeout(() => {
-          showSkins(true);
-          for (var z in cachedSkins) {
-            if (XV[z] && D.indexOf(cachedSkins[z]) !== -1) {
-              var V = XV[z];
-              Z.removeChild(V);
-              Y.removeChild(V.usernameText);
-              if (V.shield) {
-                Z.removeChild(V.shield);
-              }
-              if (V.badge) {
-                Y.removeChild(V.badge);
-              }
-              gD(z);
-              XV[z].x = V.x;
-              XV[z].y = V.y;
-              XV[z].sx = V.sx;
-              XV[z].sy = V.sy;
+        showSkins(true);
+        for (var z in cachedSkins) {
+          if (XV[z] && D.indexOf(cachedSkins[z]) !== -1) {
+            var V = XV[z];
+            Z.removeChild(V);
+            Y.removeChild(V.usernameText);
+            if (V.shield) {
+              Z.removeChild(V.shield);
             }
+            if (V.badge) {
+              Y.removeChild(V.badge);
+            }
+            gD(z);
+            XV[z].x = V.x;
+            XV[z].y = V.y;
+            XV[z].sx = V.sx;
+            XV[z].sy = V.sy;
           }
-        }, LOAD_COOLDOWN);
+        }
       });
       if (window.location.search == "?map-editor") {
         wL();
@@ -10624,10 +10675,13 @@ window.defly = (() => {
       }
     },
     clickPlay: () => {
-      if (isTourneyOrganizer && !tourneyOrganizerCode) {
-        tourneyOrganizerCode = window.prompt("?", "");
-      }
-      if (true) {
+      if (isTourneyOrganizer) {
+        if (regions?.TR) {
+          defly.joinTourney();
+        } else {
+          dl("No tournament is open right now.");
+        }
+      } else if (true) {
         _l();
         try {
           localStorage.setItem("gameMode", gameMode);
@@ -10776,12 +10830,16 @@ window.defly = (() => {
       // Always allow joining tourneys
 
       if (isTourneyOrganizer || true) {
+        if (isTourneyOrganizer) {
+          const code = window.prompt("Organizer code", "");
+          if (!code) {
+            return;
+          }
+          tourneyOrganizerCode = code.trim().toUpperCase();
+        }
         N = true;
         BV = true;
         YV = true;
-        if (isTourneyOrganizer) {
-          tourneyOrganizerCode = window.prompt("?", "");
-        }
         gameMode = tourneyEvent?.mode || 0;
         for (var z = 0; z <= 4; z++) {
           if (document.getElementById("gamemode-" + z)) {

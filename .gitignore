@@ -1,8 +1,12 @@
 node_modules
 dist
 .env
+# Settings, maps, tournaments and results of this computer
+/data
 .DS_Store
 # Made from skins/ by scripts/buildSkins.ts
 public/assets
 src/skins.json
 src/skin-categories.json
+# Written by maps/build.js
+/maps/preview.html

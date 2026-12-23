@@ -16,12 +16,15 @@ async fn start(port: u16) -> Server {
     let dir = std::env::temp_dir().join(format!("defly-test-{port}"));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
+    // No bots, unless a test wants them.
+    let store = defly::maps::Store::open(dir.join("test.db").to_str().unwrap()).unwrap();
+    store.save_settings(0, serde_json::json!({"BOTS": 0}).as_object().unwrap()).unwrap();
+    drop(store);
     let c = Command::new(env!("CARGO_BIN_EXE_defly-server"))
         .current_dir(&dir)
         .env("PORT", port.to_string())
         .env("DATABASE", dir.join("test.db"))
         .env("ADMIN_PASS", "test-only")
-        .env("BOTS", "0")
         .stdout(Stdio::null())
         .spawn()
         .unwrap();
@@ -129,7 +132,8 @@ async fn ffa_join_build_and_capture() {
     let lb = a.wait(11, |b| i32_at(b, 5) > 0).await;
     assert_eq!(i32_at(&lb, 5), (area / 4.0) as i32);
     let level = a.seen.iter().rfind(|b| b[0] == 21).unwrap();
-    assert_eq!(level[1], 1, "area {area} is worth level 1");
+    assert_eq!(level[1], 0);
+    assert!((f32_at(level, 2) - area / 4.0 / 22.0).abs() < 1e-3, "one XP for four square units");
 }
 
 /// Phones have no cursor, so the client sends NaN as its distance.
@@ -196,12 +200,12 @@ async fn duel_from_challenge_to_result() {
     let d = b.wait(10, |d| i32_at(d, 1) == ib).await;
     assert!(Instant::now() < end);
     assert_eq!((d[5], i32_at(&d, 6)), (1, ia), "killed by anna's bullet");
+    // The winner is taken out with the special cause 4, before the result.
+    assert_eq!(a.wait(10, |d| i32_at(d, 1) == ia).await[5], 4);
     let r = b.get(40).await;
     assert_eq!((i32_at(&r, 1), i32_at(&r, 5), r[9]), (ia, ib, 0));
     let r = a.get(40).await;
     assert_eq!(i32_at(&r, 1), ia);
-    // The winner is taken out with the special cause 4.
-    assert_eq!(a.wait(10, |d| i32_at(d, 1) == ia).await[5], 4);
 }
 
 #[tokio::test]
@@ -286,7 +290,7 @@ async fn admin_session_moderation_and_bots() {
     let mut a = Bot::join(p, "0", "anna").await;
     let id = i32_at(&a.get(2).await, 1);
     assert!(call(p, "POST", "/api/admin/announce", &cookie, r#"{"text":"hello all"}"#).await.starts_with("HTTP/1.1 200"));
-    let line = a.wait(41, |l| i32_at(l, 1) == 0).await;
+    let line = a.wait(41, |l| i32_at(l, 1) == -1).await;
     assert_eq!(line[5], 9);
 
     // Bots fill the room, and people can tell who is one.
@@ -297,7 +301,12 @@ async fn admin_session_moderation_and_bots() {
     a.wait(4, |m| i32_at(m, 1) > first).await;
     let turn = i32_at(&a.wait(4, |_| true).await, 1);
     assert_eq!(i32_at(&a.wait(4, |_| true).await, 1), turn + 1);
-    let bad = call(p, "PUT", "/api/admin/settings/-1", &cookie, r#"{"changes":{"PLAYER_SPEED":9}}"#).await;
+    // Rules reach every mode.
+    let set = call(p, "PUT", "/api/admin/settings/-1", &cookie, r#"{"changes":{"POSITION_INTERVAL":1,"PLAYER_SPEED":9}}"#).await;
+    assert!(set.starts_with("HTTP/1.1 200"), "{set}");
+    let init = Bot::join(p, "4", "carl").await.get(2).await;
+    assert_eq!(f32::from_be_bytes(init[37..41].try_into().unwrap()), 9.0);
+    let bad = call(p, "PUT", "/api/admin/settings/-1", &cookie, r#"{"changes":{"BOTS":9}}"#).await;
     assert!(bad.starts_with("HTTP/1.1 400"), "{bad}");
     let bad = call(p, "PUT", "/api/admin/settings/0", &cookie, r#"{"changes":{"POSITION_INTERVAL":1}}"#).await;
     assert!(bad.starts_with("HTTP/1.1 400") && bad.contains("same in all games"), "{bad}");
@@ -310,7 +319,7 @@ async fn admin_session_moderation_and_bots() {
     a.wait(29, |m| i32_at(m, 1) != id).await;
     let rooms = call(p, "GET", "/api/admin/rooms", &cookie, "").await;
     assert_eq!(rooms.matches("\"bot\":true").count(), 2, "{rooms}");
-    assert!(rooms.contains("\"name\":\"bot Rotor\"") && rooms.contains("\"players\":1,"), "{rooms}");
+    assert!(rooms.contains("\"name\":\"Bot Rotor\"") && rooms.contains("\"players\":1,"), "{rooms}");
 
     assert!(call(p, "DELETE", &format!("/api/admin/rooms/1/players/{id}"), &cookie, "").await.starts_with("HTTP/1.1 200"));
     let end = tokio::time::timeout(Duration::from_secs(5), async { while let Some(Ok(m)) = a.ws.next().await { if m.is_close() { break; } } }).await;
@@ -339,7 +348,7 @@ async fn maps_are_listed_chosen_and_forgotten() {
         assert!(out.starts_with("HTTP/1.1 401"), "{r}: {out}");
     }
     let list = ask(p, "GET /api/admin/maps", "").await;
-    assert_eq!(list.matches("\"library\":true").count(), 142);
+    assert_eq!(list.matches("\"library\":true").count(), defly::library::infos().len());
     let svg = ask(p, "GET /api/admin/maps/defuse-camerons%20map/preview", "").await;
     assert!(!svg.starts_with("HTTP/1.1 500"), "{svg}");
     let svg = ask(p, "GET /api/admin/maps/map-defuse-castle/preview", "").await;
@@ -460,14 +469,14 @@ async fn tournaments_start_and_end_by_hand_and_publish_results() {
     assert!(ask(p, to(format!("POST /api/tournaments/{code}/start")), "").await.starts_with("HTTP/1.1 200"));
     assert!(ask(p, to(format!("POST /api/tournaments/{code}/start")), "").await.starts_with("HTTP/1.1 400"), "only once");
     let list = public("/servers/0.json".into()).await;
-    assert!(list.contains(r"Prizes \u003d fun\nBring friends\n\nNo fixed end, free-for-all"), "{list}");
+    assert!(list.contains(r#""details":"Prizes \u003d fun\nBring friends""#), "{list}");
 
     let mut a = Bot::join(p, &format!("0?t={code}"), "anna").await;
     a.get(2).await;
     assert!(public(format!("/results/{code}.csv")).await.starts_with("HTTP/1.1 404"), "not before the end");
     assert!(ask(p, to(format!("GET /results/{code}.csv")), "").await.contains("anna,0,0,"), "admins see it live");
     assert!(ask(p, to(format!("POST /api/tournaments/{code}/end")), "").await.starts_with("HTTP/1.1 200"));
-    a.get(40).await;
+    a.wait(41, |m| i32_at(m, 1) == -2).await;
     tokio::time::sleep(Duration::from_millis(200)).await;
     let table = public(format!("/results/{code}.csv")).await;
     assert!(table.starts_with("HTTP/1.1 200") && table.contains("text/csv") && table.contains("\nanna,0,0,"), "{table}");
@@ -475,7 +484,23 @@ async fn tournaments_start_and_end_by_hand_and_publish_results() {
     assert!(info.contains("\"winner\":\"anna\"") && info.contains("\"organizer_code\":\"\"") && info.contains("\"status\":\"finished\""), "{info}");
     assert!(public(format!("/results/{code}")).await.contains("/admin/results.js"));
     let list = public("/servers/0.json".into()).await;
-    assert!(list.contains(&format!("\"results\":\"/results/{code}\"")) && !list.contains("\"TR\""), "{list}");
+    assert!(list.contains(&format!("\"results\":\"/results/{code}\"")) && list.contains("\"TR\""), "{list}");
+    // The players are sent home, and an organizer can still get in and look around.
+    a.get(98).await;
+    let organizer = made.split("\"organizer_code\":\"").nth(1).unwrap()[..16].to_string();
+    let mut o = Bot::join(p, &format!("0?t={code}"), "admin").await;
+    let mut m = vec![128, 1];
+    m.extend(text(&organizer));
+    o.send(m).await;
+    o.get(2).await;
+    o.wait(29, |m| m.windows(8).any(|w| w == [0, b'a', 0, b'n', 0, b'n', 0, b'a'])).await;
+    let mut late = Bot::join(p, &format!("0?t={code}"), "late").await;
+    late.wait(41, |m| i32_at(m, 1) == -2).await;
+    assert!(ask(p, to(format!("POST /api/tournaments/{code}/close")), "").await.starts_with("HTTP/1.1 200"));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(ask(p, to(format!("POST /api/tournaments/{code}/close")), "").await.starts_with("HTTP/1.1 400"));
+    let list = public("/servers/0.json".into()).await;
+    assert!(list.contains("\"results\"") && !list.contains("\"TR\""), "{list}");
     for bad in [r#"{"name":"x","minutes":-1}"#, r#"{"name":"x","minutes":361}"#] {
         assert!(ask(p, "POST /api/tournaments", bad).await.starts_with("HTTP/1.1 400"));
     }

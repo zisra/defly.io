@@ -5,6 +5,21 @@ use crate::consts::*;
 use crate::room::World;
 use serde::{Deserialize, Serialize};
 
+/// What decides a tournament.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Win {
+    /// Most kills minus deaths.
+    #[default]
+    Difference,
+    Kills,
+    /// Holding the hill of the map the longest.
+    Hill,
+    /// Largest share of the map at the end.
+    Land,
+    Score,
+}
+
 /// One player. Somebody who comes back with the same name continues their line.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Record {
@@ -28,7 +43,7 @@ pub struct Record {
     pub max_score: i32,
     /// Time alive.
     pub ticks: i64,
-    /// Seconds the centre was held (king of the hill, free-for-all).
+    /// Seconds the hill was held (king of the hill, free-for-all).
     pub held: i32,
 }
 
@@ -39,8 +54,11 @@ pub struct Standing {
     pub kills: i32,
     pub deaths: i32,
     pub score: i32,
-    /// Seconds the centre was held (king of the hill).
+    /// Seconds the hill was held (king of the hill).
     pub held: i32,
+    /// Percent of the map at the moment, or at the end.
+    #[serde(default)]
+    pub land: f64,
 }
 
 impl World {
@@ -114,21 +132,28 @@ impl World {
         self.started = old.started - old.tick;
         self.over = old.over;
         self.finished = old.over.then_some(0);
+        self.settled = old.settled;
     }
 
     /// Players or teams, the winner first.
     pub fn ranking(&self) -> Vec<Standing> {
+        // Once it is over, nothing that still happens changes the result.
+        if let Some(r) = &self.settled {
+            return r.clone();
+        }
         let teams = self.cfg.mode.teams();
+        let (areas, field) = (self.areas(), self.map.bounds.area());
+        let land = |owner: i32| areas.get(&owner).map_or(0.0, |a| a / field * 100.0);
         let mut out: Vec<(i32, Standing)> = Vec::new();
         for r in &self.log {
             let i = out.iter().position(|s| teams && s.0 == r.team).unwrap_or_else(|| {
-                let (name, held) = if teams {
+                let (name, held, land) = if teams {
                     let name = self.cfg.s.names().get((r.team - 2).max(0) as usize).cloned();
-                    (name.unwrap_or(format!("Team {}", r.team - 1)), self.hold.get(&r.team).copied().unwrap_or(0))
+                    (name.unwrap_or(format!("Team {}", r.team - 1)), self.hold.get(&r.team).copied().unwrap_or(0), land(r.team))
                 } else {
-                    (r.name.clone(), r.held)
+                    (r.name.clone(), r.held, if r.id == 0 { 0.0 } else { land(r.id) })
                 };
-                out.push((r.team, Standing { name, players: vec![], kills: 0, deaths: 0, score: 0, held }));
+                out.push((r.team, Standing { name, players: vec![], kills: 0, deaths: 0, score: 0, held, land }));
                 out.len() - 1
             });
             let s = &mut out[i].1;
@@ -138,15 +163,27 @@ impl World {
             s.score += r.max_score;
         }
         let mut out: Vec<Standing> = out.into_iter().map(|s| s.1).collect();
-        out.sort_by_key(|s| {
-            let main = if self.cfg.s.koth_mode { s.held } else { s.kills - s.deaths };
-            std::cmp::Reverse((main, s.kills, s.score))
+        // Ties go to whoever did better in kills minus deaths, kills and score.
+        out.sort_by(|a, b| {
+            let rest = |s: &Standing| (s.kills - s.deaths, s.kills, s.score);
+            self.points(b).total_cmp(&self.points(a)).then(rest(b).cmp(&rest(a)))
         });
         out
     }
-    /// Nobody wins a hill that nobody held.
+    /// What counts for the win.
+    fn points(&self, s: &Standing) -> f64 {
+        match self.cfg.win {
+            Win::Difference => (s.kills - s.deaths) as f64,
+            Win::Kills => s.kills as f64,
+            Win::Hill => s.held as f64,
+            Win::Land => s.land,
+            Win::Score => s.score as f64,
+        }
+    }
+    /// Nobody wins a hill or land that nobody held.
     pub fn winner(&self) -> Option<String> {
-        self.ranking().into_iter().next().filter(|s| !self.cfg.s.koth_mode || s.held > 0).map(|s| s.name)
+        let needs_some = matches!(self.cfg.win, Win::Hill | Win::Land);
+        self.ranking().into_iter().next().filter(|s| !needs_some || self.points(s) > 0.0).map(|s| s.name)
     }
 }
 

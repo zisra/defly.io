@@ -4,7 +4,7 @@
 
 use crate::consts::*;
 use crate::geom::*;
-use crate::room::{World, PLAYER_VIEW};
+use crate::room::{World, BOT_VIEW};
 use rustc_hash::FxHashMap;
 
 /// Speeds reach the network divided by this, as in training.
@@ -95,7 +95,7 @@ impl Brain {
 
         // The two closest enemy helicopters.
         let mut near: [Option<(f64, P, P)>; 2] = [None; 2];
-        for e in w.players.values().filter(|e| e.alive && w.owner_of(e) != owner && dist(e.p, p.p) < PLAYER_VIEW) {
+        for e in w.players.values().filter(|e| e.alive && w.owner_of(e) != owner && dist(e.p, p.p) < BOT_VIEW) {
             let d = dist(e.p, p.p);
             if near[0].is_none_or(|n| d < n.0) {
                 near = [Some((d, e.p, e.v)), near[0]];
@@ -185,7 +185,7 @@ impl Brain {
         let free = |dir: usize, of: usize, d: f64| {
             let (s, c) = (dir as f64 / of as f64 * std::f64::consts::TAU).sin_cos();
             let q = (p.p.0 + c * d, p.p.1 + s * d);
-            let open = w.t.bounds.margin(q) > 1.0 && w.t.zone_at(q, |z| z.owner == owner || z.owner == MAP_OWNER).is_none();
+            let open = w.t.bounds.margin(q) > 1.0 && w.t.zone_at(q, |z| z.owner == owner).is_none() && !w.t.walled_in(q);
             open.then_some((c, s))
         };
         for i in 0..8 {
@@ -205,7 +205,7 @@ impl Brain {
     fn act(&mut self, w: &mut World, a: &Act) {
         let id = self.id;
         let p = &w.players[&id];
-        let speed = bullet_speed(w.cfg.s.bullet_speed, p.skills[BULLET_SPD] as i32);
+        let speed = bullet_speed(w.cfg.rules.bullet_speed, p.skills[BULLET_SPD] as i32);
         let visit = self.visit.filter(|_| !self.danger);
         let (go, dir) = match visit {
             Some(v) => (true, v.1.atan2(v.0)),
@@ -329,10 +329,14 @@ impl Crew {
 
     /// How many players a map should have when `players` fit an open field of 800x800.
     pub fn scaled(players: usize, w: &World) -> usize {
-        let open = (w.t.bounds.area() - w.t.area_of(MAP_OWNER)).max(0.0);
+        let open = (w.t.bounds.area() - w.t.grey_areas().map(|z| z.area).sum::<f64>()).max(0.0);
         match players {
             0 => 0,
-            n => ((n as f64 * open / (800.0 * 800.0)).round() as usize).clamp(4.min(n), MAX_BOTS),
+            n => {
+                // At least a few, unless they would leave no room for people to appear.
+                let least = ((open / 900.0) as usize).min(4).min(n);
+                ((n as f64 * open / (800.0 * 800.0)).round() as usize).clamp(least, MAX_BOTS)
+            }
         }
     }
 
@@ -394,7 +398,7 @@ impl Crew {
                 w.wish = lonely.map(|l| l.1);
                 let id = w.connect(None);
                 // The prefix keeps it honest: everybody sees who is a bot.
-                let name = format!("bot {}", NAMES[self.joined % NAMES.len()]);
+                let name = format!("Bot {}", NAMES[self.joined % NAMES.len()]);
                 w.message(id, &hello(&name, 1));
                 self.joined += 1;
                 self.brains.push(Brain::new(id));
@@ -402,7 +406,8 @@ impl Crew {
                     self.visits.push((person, id, w.tick + VISIT_TICKS));
                 }
             } else if self.brains.len() > wanted {
-                let b = self.brains.remove(0);
+                // Its land goes with it, so better one that nobody is looking at.
+                let b = self.brains.remove(self.unseen(w).unwrap_or(0));
                 w.leave(b.id);
             }
         }

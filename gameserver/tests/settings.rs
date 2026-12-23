@@ -14,13 +14,15 @@ fn values(v: Value) -> Values {
     v.as_object().unwrap().clone()
 }
 fn world(mode: Mode, v: Value) -> World {
-    let s = Settings::with(mode, &values(v)).unwrap();
-    let mut map = Map::open_field(s.map_size, s.map_shape);
+    let mut v = values(v);
+    let rules = Common::with(&Common::split(&mut v)).unwrap().rules;
+    let s = Settings::with(mode, &v).unwrap();
+    let mut map = Map::open_field(s.map_size, s.map_height, s.map_shape);
     if mode == Mode::Defuse {
         map = Map::parse("d", "MAP_WIDTH 120\nMAP_HEIGHT 80\nBOMB 0 60 20 6\nBOMB 1 60 60 6").unwrap();
     }
     let mut cfg = Config::new(mode, vec![map]);
-    cfg.s = s;
+    (cfg.s, cfg.rules) = (s, rules);
     World::new(cfg)
 }
 fn join(w: &mut World) -> (i32, Receiver<Bytes>) {
@@ -78,6 +80,10 @@ fn settings_for_all_games_are_not_part_of_a_mode() {
         let v = Values::from_iter([(f.key.to_string(), usual.values()[f.key].clone())]);
         assert!(Settings::with(Mode::Team, &v).unwrap_err().contains("same in all games"));
     }
+    // What differs between the modes stays there.
+    let shield = |m| Settings::defaults(m).max_shield_percent;
+    assert_ne!(shield(Mode::Team), shield(Mode::Ffa));
+    assert!(Common::with(&values(json!({"MAX_SHIELD_PERCENT": 0.5}))).is_err());
 }
 
 #[test]
@@ -128,7 +134,16 @@ fn values_of_older_versions_move_to_all_games() {
     let open = || Store::open(path.to_str().unwrap()).unwrap();
     let store = open();
     for mode in [0, 1, 2, 4] {
-        let mut v = values(json!({"WELCOME_MESSAGE": "Hi", "PLAYER_SPEED": 9.0}));
+        let mut v = values(json!({"WELCOME_MESSAGE": "Hi", "PLAYER_SPEED": 9.0, "MAX_SHIELD_PERCENT": 0.4}));
+        if mode < 2 {
+            v.insert("DEATH_BLAST".into(), json!(50.0));
+        }
+        if mode == 0 {
+            v.insert("RELOAD_TIME".into(), json!(90));
+        }
+        if mode == 4 {
+            v.remove("MAX_SHIELD_PERCENT");
+        }
         if mode == 2 {
             v.insert("DISABLE_CHAT".into(), json!(true));
         }
@@ -136,16 +151,19 @@ fn values_of_older_versions_move_to_all_games() {
     }
     let hub = Hub::new(store);
     assert_eq!((hub.common().welcome_message.as_str(), hub.common().disable_chat), ("Hi", false), "chat was only off in Defuse");
-    assert_eq!(hub.changes(Mode::Defuse), values(json!({"PLAYER_SPEED": 9.0})), "the rest stays");
-    hub.configure_all(&values(json!({"LOW_LAG_INTERVAL": 1}))).unwrap();
-    assert!(hub.configure_all(&values(json!({"LOW_LAG_INTERVAL": 7}))).is_err());
+    let rules = hub.common().rules.clone();
+    assert_eq!((rules.player_speed, rules.death_blast), (9.0, 50.0), "the blast only existed in FFA and Team");
+    assert_eq!(rules.reload_time, 45, "was only different in FFA");
+    assert_eq!(hub.changes(Mode::Defuse), values(json!({"MAX_SHIELD_PERCENT": 0.4})), "the rest stays");
+    hub.configure_all(&values(json!({"LOW_LAG_INTERVAL": 1})), false).unwrap();
+    assert!(hub.configure_all(&values(json!({"LOW_LAG_INTERVAL": 7})), false).is_err());
     drop(hub);
     let hub = Hub::new(open());
     assert_eq!(hub.common().changes(), values(json!({"LOW_LAG_INTERVAL": 1})), "the old message does not come back");
     assert!(open().settings().iter().any(|s| s.0 == EVERYWHERE));
     drop(hub);
 
-    let t = json!({"code": "ABCD", "name": "Cup", "mode": 1, "minutes": 5, "reset_on_win": true, "starts_at": 1, "settings": {"DISABLE_CHAT": true, "TEAM_COUNT": 3}});
+    let t = json!({"code": "ABCD", "name": "Cup", "mode": 1, "minutes": 5, "reset_on_win": true, "starts_at": 1, "settings": {"DISABLE_CHAT": true, "MAX_DEATH_BLAST_RADIUS": 25, "BULLET_SPEED": 12, "TEAM_COUNT": 3}});
     let mut store = open();
     store.save_tournaments(&[serde_json::from_value(t.clone()).unwrap()]).unwrap();
     store.save_preset(&serde_json::from_value(t).unwrap()).unwrap();
@@ -197,16 +215,16 @@ fn wrong_values_are_refused() {
 fn field_skills_and_superpowers_reach_the_client() {
     let mut w = world(Mode::Ffa, json!({
         "MAP_SIZE": 300, "MAP_SHAPE": 2, "RESPAWN_XP": 2806, "MAX_SKILL_UPGRADE": [1, 0, 0, 0, 0, 0, 0],
-        "SUPERPOWER_LEVEL": 16, "SUPERPOWER_LIST": [6, 1], "CREEPER_SKINS": true, "KOTH_MODE": true,
+        "SUPERPOWER_LEVEL": 16, "SUPERPOWER_LIST": [6, 1], "KOTH_MODE": true,
     }));
     assert_eq!(w.map.bounds.shape, Shape::Circle);
     let (id, mut rx) = join(&mut w);
     let got = read(&mut rx);
     let init = got.iter().find(|p| p[0] == 2).unwrap();
     assert_eq!(f32::from_be_bytes(init[9..13].try_into().unwrap()), 300.0);
-    assert_eq!((init[80], init[82]), (2, 4), "circle, creeper skins");
+    assert_eq!((init[80], init[82]), (2, 0), "circle, no flags");
     assert_eq!(init[83..93], [1, 0, 0, 0, 0, 0, 0, 2, 6, 1]);
-    assert!(got.iter().any(|p| p[0] == 56), "the hill is marked");
+    assert!(!got.iter().any(|p| p[0] == 56), "the open field has no hill to mark");
     assert!(got.iter().any(|p| p[0] == 23), "level 16 is enough for a superpower");
     for _ in 0..3 {
         w.message(id, &[5, 0]);
@@ -368,10 +386,10 @@ fn flying_shooting_and_walls_follow_the_settings() {
 fn xp_gain_and_loss() {
     let mut w = world(Mode::Ffa, json!({"XP_MULTIPLIER": 3, "XP_KEPT_PERCENT": 80}));
     let (id, _rx) = join(&mut w);
-    w.award(id, 100);
-    assert_eq!((w.players[&id].score, w.players[&id].xp), (100, 300));
+    w.award(id, 100, 100.0);
+    assert_eq!((w.players[&id].score, w.players[&id].xp), (100, 300.0));
     w.kill(id, 3, 0, 0);
-    assert_eq!(w.players[&id].xp, 240);
+    assert_eq!(w.players[&id].xp, 240.0);
 }
 
 #[test]
@@ -405,4 +423,244 @@ fn upgrades_can_go_beyond_eight() {
             w.step();
         }
     }
+}
+
+#[test]
+fn settings_of_older_versions_still_work() {
+    let store = defly::maps::Store::open(":memory:").unwrap();
+    let old = json!({"CREEPER_SKINS": true, "MAX_DEATH_BLAST_RADIUS": 25, "PLAYER_COUNT": 9});
+    store.save_settings(0, old.as_object().unwrap()).unwrap();
+    let now = &store.settings()[0].1;
+    assert_eq!(json!(now), json!({"DEATH_BLAST": 50.0, "PLAYER_COUNT": 9}));
+}
+
+#[test]
+fn the_death_blast_is_a_percentage() {
+    for (percent, left) in [(0, 2), (100, 1), (300, 0)] {
+        let mut w = world(Mode::Team, json!({"MAP_SIZE": 300, "RESPAWN_XP": 10500, "DEATH_BLAST": percent}));
+        let (id, _rx) = join(&mut w);
+        pick(&mut w, id, 2);
+        w.players.get_mut(&id).unwrap().p = (100.0, 100.0);
+        for x in [110.0, 190.0] {
+            w.t.add_dot(2, id, (x, 100.0), 1, 0.0, 0);
+        }
+        let before = w.t.dots.len();
+        assert_eq!(before, 2);
+        w.kill(id, defly::room::CAUSE_BULLET, 0, 0);
+        assert_eq!(w.t.dots.len(), left, "{percent}%");
+    }
+}
+
+#[test]
+fn the_open_field_can_be_a_rectangle_and_tiny() {
+    let size = |v: Value| { let b = world(Mode::Ffa, v).t.bounds; (b.w, b.h.round()) };
+    assert_eq!(size(json!({})), (800.0, 800.0));
+    assert_eq!(size(json!({"MAP_SIZE": 300})), (300.0, 300.0), "saved before there was a height");
+    assert_eq!(size(json!({"MAP_SIZE": 200, "MAP_HEIGHT": 20})), (200.0, 20.0));
+    assert_eq!(size(json!({"MAP_SIZE": 200, "MAP_HEIGHT": 0})), (200.0, 200.0));
+    // The others have the only height that fits, like in the map editor.
+    assert_eq!(size(json!({"MAP_SIZE": 200, "MAP_HEIGHT": 20, "MAP_SHAPE": 1})), (200.0, 173.0));
+    assert_eq!(size(json!({"MAP_SIZE": 200, "MAP_HEIGHT": 20, "MAP_SHAPE": 2})), (200.0, 200.0));
+    for bad in [json!({"MAP_SIZE": 19}), json!({"MAP_SIZE": 0}), json!({"MAP_HEIGHT": 19}), json!({"MAP_HEIGHT": 5001})] {
+        assert!(Settings::with(Mode::Ffa, &values(bad.clone())).is_err(), "{bad}");
+    }
+    // Two people find room at once, however small or flat it is.
+    for (w, h, shape) in [(20, 0, 0), (20, 0, 1), (20, 0, 2), (200, 20, 0), (20, 200, 0), (5000, 20, 0), (61, 35, 0)] {
+        for seed in 1..=20 {
+            let mut g = world(Mode::Ffa, json!({"MAP_SIZE": w, "MAP_HEIGHT": h, "MAP_SHAPE": shape}));
+            g.set_seed(seed);
+            let (a, b) = (join(&mut g), join(&mut g));
+            run(&mut g, 1.0);
+            assert!(g.players[&a.0].alive && g.players[&b.0].alive, "{w}x{h} shape {shape}, seed {seed}");
+        }
+    }
+}
+
+#[test]
+fn latecomers_learn_which_helicopter_is_a_clone() {
+    let mut w = world(Mode::Ffa, json!({"MAP_SIZE": 40, "RESPAWN_XP": 10500, "SUPERPOWER_LIST": [2]}));
+    let (a, mut ra) = join(&mut w);
+    w.message(a, &[6, 2]);
+    w.message(a, &[&[7u8][..], &0f32.to_be_bytes(), &5f32.to_be_bytes()].concat());
+    let id = w.players[&a].clone.as_ref().expect("a clone").id;
+    let told = |r: &mut Receiver<Bytes>| {
+        let all = read(r);
+        let is = |op: u8| all.iter().any(|b| b[0] == op && b[1..5] == id.to_be_bytes());
+        (is(25), is(29))
+    };
+    assert_eq!(told(&mut ra), (true, true));
+    let (_, mut rb) = join(&mut w);
+    assert_eq!(told(&mut rb), (true, true), "joined while it was flying");
+}
+
+/// All of these were measured in the live game on 2026-12-23.
+#[test]
+fn distances_of_the_live_game() {
+    let mut w = world(Mode::Ffa, json!({"MAP_SIZE": 300}));
+    let (id, _rx) = join(&mut w);
+    let (a, b) = (w.t.add_dot(-9, 0, (100.0, 100.0), 1, 0.0, 0), w.t.add_dot(-9, 0, (110.0, 100.0), 1, 0.0, 0));
+    w.t.add_line(-9, 0, a, b);
+    // Towers: 1.2 from any wall, 2 from any tower.
+    assert!(w.t.can_place((105.0, 101.196)).is_err() && w.t.can_place((105.0, 101.236)).is_ok());
+    assert!(w.t.can_place((111.967, 100.0)).is_err() && w.t.can_place((112.007, 100.0)).is_ok());
+    // Helicopters touch a wall with their radius, up to the middle of the wall.
+    for (d, alive) in [(0.701, true), (0.66, false)] {
+        let p = w.players.get_mut(&id).unwrap();
+        (p.p, p.v) = ((105.0, 100.0 + d), (0.0, 0.0));
+        w.step();
+        assert_eq!(w.players[&id].alive, alive, "{d} from the wall");
+    }
+}
+
+#[test]
+fn the_explosion_grows_from_the_starting_level() {
+    for (mode, level, xp, want) in [(Mode::Team, 16, 2806.0, 0.0), (Mode::Team, 21, 4362.0, 15.625), (Mode::Ffa, 4, 279.0, 6.25)] {
+        let mut w = world(mode, json!({}));
+        let (id, mut rx) = join(&mut w);
+        if mode == Mode::Team {
+            pick(&mut w, id, 2);
+        }
+        w.reset_progress(id, xp);
+        assert_eq!(w.players[&id].level, level);
+        while rx.try_recv().is_ok() {}
+        w.kill(id, defly::room::CAUSE_BULLET, 0, 0);
+        w.step();
+        let mut got = Vec::new();
+        while let Ok(b) = rx.try_recv() { got.push(b); }
+        let death = got.iter().find(|b| b[0] == 10).expect("a death");
+        assert_eq!(f32::from_be_bytes(death[10..14].try_into().unwrap()), want, "level {level}");
+    }
+}
+
+fn bullets(r: &mut Receiver<Bytes>) -> Vec<[f32; 4]> {
+    let f = |b: &Bytes, i: usize| f32::from_be_bytes(b[i..i + 4].try_into().unwrap());
+    read(r).iter().filter(|b| b[0] == 13).map(|b| [f(b, 17), f(b, 21), f(b, 25), f(b, 29)]).collect()
+}
+/// Holds these controls: 1 shoots, 2 moves right.
+fn hold(w: &mut defly::room::World, id: i32, flags: u8, dist: f32) {
+    let m = [&[2, flags][..], &0f32.to_be_bytes(), &0f32.to_be_bytes(), &[0, 1], &dist.to_be_bytes()].concat();
+    w.message(id, &m);
+}
+
+/// Measured in the live game on 2026-12-23.
+#[test]
+fn a_clone_mirrors_its_owner_and_aims_at_the_same_point() {
+    let mut w = world(Mode::Ffa, json!({"MAP_SIZE": 300, "RESPAWN_XP": 10500, "SUPERPOWER_LIST": [2]}));
+    let (id, mut rx) = join(&mut w);
+    w.players.get_mut(&id).unwrap().p = (150.0, 150.0);
+    w.message(id, &[6, 2]);
+    w.message(id, &[&[7u8][..], &0f32.to_be_bytes(), &5f32.to_be_bytes()].concat());
+    hold(&mut w, id, 2, 20.0);
+    (0..60).for_each(|_| w.step());
+    let p = &w.players[&id];
+    let c = p.clone.as_ref().unwrap();
+    assert!((p.v.0 - 7.0).abs() < 1e-6 && c.v.0 == -p.v.0, "{:?} {:?}", p.v, c.v);
+    assert!((p.p.0 + c.p.0 - 300.0).abs() < 1e-6);
+    let y = 160.0;
+    w.players.get_mut(&id).unwrap().clone.as_mut().unwrap().p.1 = y;
+    read(&mut rx);
+    hold(&mut w, id, 1, 20.0);
+    w.step();
+    let (x, cx) = (w.players[&id].p.0, w.players[&id].clone.as_ref().unwrap().p.0);
+    let b = bullets(&mut rx);
+    assert_eq!(b.len(), 2);
+    let aim = (150.0 - y).atan2(x + 20.0 - cx);
+    assert!((b[1][3].atan2(b[1][2]) as f64 - aim).abs() < 0.02, "{b:?} {aim}");
+}
+
+/// Measured in the live game on 2026-12-23: (0.6307, -0.3037) and (0.6307, 0.3037).
+#[test]
+fn dual_fire_starts_beside_the_helicopter() {
+    let mut w = world(Mode::Ffa, json!({"MAP_SIZE": 300, "RESPAWN_XP": 10500, "SUPERPOWER_LIST": [0]}));
+    let (id, mut rx) = join(&mut w);
+    w.players.get_mut(&id).unwrap().p = (150.0, 150.0);
+    w.message(id, &[6, 0]);
+    w.message(id, &[&[7u8][..], &0f32.to_be_bytes(), &5f32.to_be_bytes()].concat());
+    (0..60).for_each(|_| w.step()); // reload
+    read(&mut rx);
+    hold(&mut w, id, 1, 20.0);
+    w.step();
+    let b = bullets(&mut rx);
+    let near = |a: f32, b: f32| (a - b).abs() < 1e-3;
+    assert_eq!(b.len(), 2);
+    assert!(b.iter().all(|b| near(b[0], 150.6307)) && near(b[0][1], 149.6963) && near(b[1][1], 150.3037), "{b:?}");
+}
+
+#[test]
+fn xp_for_hits_and_kills() {
+    // Every hit on a tower counts, and only Team gives XP for a kill.
+    for (mode, kill_xp) in [(Mode::Ffa, 0.0), (Mode::Team, 25.0 * 20.0)] {
+        let mut w = world(mode, json!({}));
+        let (a, _ra) = join(&mut w);
+        let (b, _rb) = join(&mut w);
+        if mode == Mode::Team {
+            pick(&mut w, a, 2);
+            pick(&mut w, b, 3);
+        }
+        w.add_xp(b, 4100.0 - w.players[&b].xp); // level 20
+        let before = w.players[&a].xp;
+        w.kill(b, 1, a, a);
+        assert_eq!(w.players[&a].xp - before, kill_xp, "{mode:?}");
+    }
+}
+
+#[test]
+fn others_are_seen_by_cells() {
+    // Recorded in the live game: from (229.6, 387.4) others were seen from x 188 and y 360 to 412.
+    let mut w = world(Mode::Ffa, json!({}));
+    let (a, mut ra) = join(&mut w);
+    let (b, _rb) = join(&mut w);
+    for (at, seen) in [((188.1, 388.8), true), ((187.9, 388.8), false), ((206.8, 360.2), true), ((206.8, 359.9), false), ((193.6, 411.9), true), ((193.6, 412.1), false)] {
+        for (id, p) in [(a, (229.6, 387.4)), (b, at)] {
+            let q = w.players.get_mut(&id).unwrap();
+            (q.p, q.v) = (p, (0.0, 0.0));
+        }
+        run(&mut w, 0.2);
+        let last = read(&mut ra).into_iter().rfind(|m| m[0] == 4).expect("positions");
+        assert_eq!(last[6], if seen { 2 } else { 1 }, "{at:?}");
+    }
+}
+
+#[test]
+fn everybody_sees_the_clone_code_of_the_original() {
+    let mut w = world(Mode::Ffa, json!({"RESPAWN_XP": 5444}));
+    let (a, mut ra) = join(&mut w);
+    let (b, mut rb) = join(&mut w);
+    for (id, p) in [(a, (200.0, 200.0)), (b, (210.0, 200.0))] {
+        w.players.get_mut(&id).unwrap().p = p;
+    }
+    w.message(a, &[6, 2]);
+    w.players.get_mut(&a).unwrap().sp_charge = 100.0;
+    w.message(a, &[&[7u8][..], &0f32.to_be_bytes(), &5f32.to_be_bytes()].concat());
+    assert!(w.players[&a].clone.is_some());
+    run(&mut w, 0.2);
+    let clone = w.players[&a].clone.as_ref().unwrap().id;
+    let code = |rx: &mut Receiver<Bytes>, id: i32| {
+        let m = read(rx).into_iter().rfind(|m| m[0] == 4).unwrap();
+        (0..m[6] as usize).map(|i| &m[7 + i * 25..][..25]).find(|r| r[..4] == id.to_be_bytes()).unwrap()[24]
+    };
+    assert_eq!((code(&mut ra, a), code(&mut rb, a)), (2, 2));
+    run(&mut w, 0.2);
+    assert_eq!(code(&mut rb, clone), 255);
+    // When its time is over, everybody is told.
+    run(&mut w, 11.0);
+    let gone: Vec<_> = read(&mut rb).into_iter().filter(|m| m[0] == 10).collect();
+    assert_eq!(gone.len(), 1);
+    assert!(gone[0][1..5] == clone.to_be_bytes() && gone[0][5..10] == [0; 5]);
+}
+
+/// Live: 10.94% when a bullet broke the shield 196 ticks after it was switched on.
+#[test]
+fn a_broken_shield_keeps_its_recharge() {
+    let mut w = world(Mode::Ffa, json!({"RESPAWN_XP": 5444}));
+    let (a, mut ra) = join(&mut w);
+    w.message(a, &[6, 3]);
+    w.players.get_mut(&a).unwrap().sp_charge = 100.0;
+    w.message(a, &[&[7u8][..], &0f32.to_be_bytes(), &5f32.to_be_bytes()].concat());
+    (0..197).for_each(|_| w.step());
+    read(&mut ra);
+    w.hit_player(a, 1, 0);
+    assert!(w.players[&a].alive);
+    let m = read(&mut ra).into_iter().find(|m| m[0] == 24).unwrap();
+    assert!((f32::from_be_bytes(m[1..5].try_into().unwrap()) - 10.94).abs() < 0.1 && m[5] == 0);
 }

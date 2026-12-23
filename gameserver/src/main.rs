@@ -13,7 +13,7 @@ use bytes::Bytes;
 use defly::hub::{Cmd, Hub, Preset, Room, Status, Tournament};
 use defly::maps::{Map, Store};
 use defly::room::Mode;
-use defly::settings::{Common, Field, Values, COMMON, EVERYWHERE, FIELDS};
+use defly::settings::{Common, Field, Settings, Values, COMMON, EVERYWHERE, FIELDS};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -50,7 +50,11 @@ fn load_env() {
 async fn main() {
     load_env();
     let port: u16 = env("PORT").and_then(|p| p.parse().ok()).unwrap_or(8000);
-    let db = env("DATABASE").unwrap_or_else(|| "server/api/database/main.db".into());
+    let db = env("DATABASE").unwrap_or_else(|| {
+        // Older versions kept it in the second place.
+        let places = ["data/main.db", "server/api/database/main.db"];
+        places.into_iter().find(|p| std::path::Path::new(p).exists()).unwrap_or(places[0]).into()
+    });
     if let Some(folder) = std::path::Path::new(&db).parent() {
         let _ = std::fs::create_dir_all(folder); // Opening the database reports what is wrong.
     }
@@ -95,6 +99,7 @@ async fn main() {
         .route("/api/admin/rooms/{room}/map", get(room_map))
         .route("/api/admin/rooms/{room}/players/{player}", delete(kick))
         .route("/api/admin/announce", post(announce))
+        .route("/api/admin/rooms/{room}/announce", post(announce_room))
         .route("/api/admin/settings", get(get_settings))
         .route("/api/admin/settings/{mode}", put(set_settings))
         .route_layer(middleware::from_fn(admin_only));
@@ -319,22 +324,31 @@ async fn unban(State(h): State<Shared>, Path(id): Path<u32>) -> Response {
 #[derive(Deserialize)]
 struct Announcement {
     text: String,
+    #[serde(default)]
+    banner: bool,
 }
 async fn announce(State(h): State<Shared>, Json(a): Json<Announcement>) -> Response {
+    send_announcement(&h, None, &a)
+}
+async fn announce_room(State(h): State<Shared>, Path(room): Path<u32>, Json(a): Json<Announcement>) -> Response {
+    if h.room(room).is_none() {
+        return message(StatusCode::NOT_FOUND, "No such room");
+    }
+    send_announcement(&h, Some(room), &a)
+}
+fn send_announcement(h: &Hub, room: Option<u32>, a: &Announcement) -> Response {
     let text = defly::proto::clean(&a.text, 120);
     if text.is_empty() {
-        return failed("The announcement is empty");
+        return failed("The message is empty");
     }
-    h.announce(&text);
-    message(StatusCode::OK, "Announcement sent")
+    h.announce(room, &text, a.banner);
+    message(StatusCode::OK, "Message sent")
 }
-
-const MODES: [Mode; 4] = [Mode::Ffa, Mode::Team, Mode::Defuse, Mode::Duel];
 
 /// Every setting with its description, and what each mode uses.
 async fn get_settings(State(h): State<Shared>) -> Json<Value> {
-    let mut modes: Vec<Value> = MODES.iter()
-        .map(|m| json!({"id": m.id(), "defaults": h.defaults(*m).values(), "changes": h.changes(*m)})).collect();
+    let mut modes: Vec<Value> = Mode::ALL.iter()
+        .map(|m| json!({"id": m.id(), "defaults": Settings::defaults(*m).values(), "changes": h.changes(*m)})).collect();
     modes.push(json!({"id": EVERYWHERE, "defaults": Common::default().values(), "changes": h.common().changes()}));
     let fields: Vec<&Field> = COMMON.iter().chain(FIELDS).collect();
     Json(json!({"fields": fields, "modes": modes, "xp": defly::consts::XP_THRESHOLDS.to_vec()}))
@@ -350,8 +364,9 @@ struct NewSettings {
 }
 async fn set_settings(State(h): State<Shared>, Path(mode): Path<i32>, Json(n): Json<NewSettings>) -> Response {
     if mode == EVERYWHERE {
-        return match h.configure_all(&n.changes) {
-            Ok(()) => message(StatusCode::OK, "Saved. Used in all games from now on."),
+        return match h.configure_all(&n.changes, n.restart) {
+            Ok(()) if n.restart => message(StatusCode::OK, "Saved. Running rooms close in 10 seconds."),
+            Ok(()) => message(StatusCode::OK, "Saved. Smoothing and chat change now, the rest with the next game."),
             Err(e) => failed(e),
         };
     }
@@ -391,7 +406,8 @@ async fn map_infos(State(h): State<Shared>) -> Response {
 }
 /// The picture of a map (`preview`) or its text (`file`).
 async fn map_part(State(h): State<Shared>, Path((id, what)): Path<(String, String)>) -> Response {
-    let library = defly::library::text(&id).is_some();
+    // Generated maps change while somebody works on them.
+    let fixed = defly::library::infos().iter().any(|i| i.id == id && !i.generated);
     if what == "file" {
         let own = || store(&h).get(id.parse().ok()?).ok()?.map(|m| m.data);
         let text = defly::library::text(&id).map(String::from).or_else(own);
@@ -399,7 +415,7 @@ async fn map_part(State(h): State<Shared>, Path((id, what)): Path<(String, Strin
     }
     let svg = tokio::task::spawn_blocking(move || h.map(&id).map(|m| m.svg())).await.ok().flatten();
     let Some(svg) = svg.filter(|_| what == "preview") else { return message(StatusCode::NOT_FOUND, "No such map") };
-    let keep = if library { "private, max-age=86400" } else { "no-cache" };
+    let keep = if fixed { "private, max-age=86400" } else { "no-cache" };
     ([(header::CONTENT_TYPE, "image/svg+xml"), (header::CACHE_CONTROL, keep)], svg).into_response()
 }
 
@@ -443,7 +459,7 @@ async fn update_map(State(h): State<Shared>, Json(b): Json<MapBody>) -> Response
             if let Err(e) = h.apply_tag(id) {
                 return failed(e);
             }
-            MODES.iter().for_each(|m| h.refresh(*m));
+            Mode::ALL.iter().for_each(|m| h.refresh(*m));
             Json(json!({"message": "Map updated successfully", "id": id})).into_response()
         }
         Ok(false) => message(StatusCode::NOT_FOUND, "No such map"),
@@ -485,6 +501,11 @@ async fn delete_preset(State(h): State<Shared>, Path(name): Path<String>) -> Res
 async fn list_tournaments(State(h): State<Shared>) -> Response {
     let mut all = h.tournaments.lock().unwrap_or_else(|e| e.into_inner()).clone();
     all.iter_mut().for_each(|t| t.players.clear()); // These have their own page.
+    let all: Vec<Value> = all.iter().map(|t| {
+        let mut v = json!(t);
+        v["room"] = json!(h.tournament_room(&t.code).map(|r| r.id));
+        v
+    }).collect();
     Json(json!({"tournaments": all})).into_response()
 }
 async fn create_tournament(State(h): State<Shared>, Json(t): Json<Tournament>) -> Response {
@@ -504,7 +525,8 @@ async fn delete_tournament(State(h): State<Shared>, Path(code): Path<String>) ->
 async fn run_tournament(State(h): State<Shared>, Path((code, what)): Path<(String, String)>) -> Response {
     let (done, text) = match what.as_str() {
         "start" => (h.start_now(&code), "The tournament has started"),
-        "end" => (h.end_now(&code), "The tournament is over"),
+        "end" => (h.end_now(&code), "The tournament is over. The room stays open for you to look around"),
+        "close" => (h.close_room(&code), "Room closed"),
         _ => return message(StatusCode::NOT_FOUND, "No such action"),
     };
     match done {
@@ -539,7 +561,8 @@ async fn health() -> Json<Value> {
 }
 
 /// `/servers/<mode>.json`: the address of this mode, and of the next tournament (`TR`).
-async fn server_list(State(h): State<Shared>, Path(file): Path<String>, headers: HeaderMap) -> Response {
+/// `?t=<code>` asks for a certain tournament instead.
+async fn server_list(State(h): State<Shared>, Path(file): Path<String>, Query(q): Query<HashMap<String, String>>, headers: HeaderMap) -> Response {
     let Some(mode) = file.strip_suffix(".json").and_then(|m| m.parse().ok()).filter(|m| Mode::from_id(*m).is_some()) else {
         return StatusCode::NOT_FOUND.into_response();
     };
@@ -551,7 +574,7 @@ async fn server_list(State(h): State<Shared>, Path(file): Path<String>, headers:
     let mut list = json!({"LOCAL": {"uri": format!("{host}/{mode}")}});
     // The client splits this file at '=' signs.
     let escape = |v: &serde_json::Value| v.to_string().replace('=', "\\u003d");
-    let body = match h.event() {
+    let body = match h.event(q.get("t").map(String::as_str)) {
         Some(e) => {
             if let Some(code) = e["code"].as_str() {
                 list["TR"] = json!({"uri": format!("{host}/{}?t={code}", e["mode"])});
@@ -676,7 +699,7 @@ async fn session(hub: Shared, mode: Mode, code: Option<String>, from: Option<IpA
             Some(1) => {
                 if hub.banned(from) {
                     if let Some(tx) = &out {
-                        let _ = tx.try_send(defly::room::World::chat_line(-2, "You are banned from this server for now."));
+                        let _ = tx.try_send(defly::room::World::banner("You are banned from this server for now."));
                     }
                     break;
                 }
@@ -684,7 +707,7 @@ async fn session(hub: Shared, mode: Mode, code: Option<String>, from: Option<IpA
                     Ok(r) => r,
                     Err(why) => {
                         if let Some(tx) = &out {
-                            let _ = tx.try_send(defly::room::World::chat_line(-2, &why));
+                            let _ = tx.try_send(defly::room::World::banner(&why));
                         }
                         break;
                     }

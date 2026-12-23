@@ -6,7 +6,10 @@ use defly::library;
 use defly::room::{Config, Mode, World};
 
 fn lobby(seed: u64) -> (World, Crew, i32) {
-    let mut w = World::new(Config::new(Mode::Duel, vec![library::get("arena").unwrap()]));
+    lobby_on("arena", seed)
+}
+fn lobby_on(map: &str, seed: u64) -> (World, Crew, i32) {
+    let mut w = World::new(Config::new(Mode::Duel, vec![library::get(map).unwrap()]));
     w.set_seed(seed);
     let id = w.connect(None);
     w.message(id, &hello("person", 1));
@@ -38,7 +41,7 @@ fn steps(w: &mut World, crew: &mut Crew, n: i32) {
 fn accepts_everybody_while_not_playing() {
     let (mut w, mut crew, a) = lobby(1);
     let bot = crew.host.id().unwrap();
-    assert_eq!((w.players[&bot].name.as_str(), crew.len(), crew.has(bot)), ("bot", 1, true));
+    assert_eq!((w.players[&bot].name.as_str(), crew.len(), crew.has(bot)), ("Bot", 1, true));
     let b = w.connect(None);
     w.message(b, &hello("other", 1));
     for person in [a, b, a] {
@@ -60,9 +63,16 @@ fn accepts_everybody_while_not_playing() {
 
 #[test]
 fn beats_somebody_who_circles_and_shoots() {
+    fights("arena");
+}
+#[test]
+fn fights_on_the_other_map_as_well() {
+    fights("whirlpool");
+}
+fn fights(map: &str) {
     let (mut wins, mut losses) = (0, 0);
     for seed in 0..12 {
-        let (mut w, mut crew, me) = lobby(seed + 10);
+        let (mut w, mut crew, me) = lobby_on(map, seed + 10);
         let bot = crew.host.id().unwrap();
         ask(&mut w, me, bot);
         steps(&mut w, &mut crew, 60);
@@ -87,7 +97,8 @@ fn beats_somebody_who_circles_and_shoots() {
         wins += w.players[&me].deaths;
         losses += w.players[&bot].deaths;
     }
-    assert!(wins >= 10 && losses <= 2, "{wins} won, {losses} lost");
+    println!("{map}: {wins} won, {losses} lost");
+    assert!(wins >= 10 && losses <= 2, "{map}: {wins} won, {losses} lost");
 }
 
 /// A person who hides behind walls is reached by shooting towers, not by flying into them.

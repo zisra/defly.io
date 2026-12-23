@@ -322,6 +322,20 @@ fn fuzz_against_flood_fill() {
     assert!(captures > 500 && splits > 300 && merges > 30);
 }
 
+/// Towers with grey all around them have no shield, wherever they stand.
+#[test]
+fn only_the_outside_of_grey_areas_is_shielded() {
+    let map = defly::maps::Map::parse("m", "MAP_WIDTH 100\nMAP_HEIGHT 100\n\
+        d 1 20 20\nd 2 60 20\nd 3 60 60\nd 4 20 60\nl 1 2\nl 2 3\nl 3 4\nl 4 1\nz 1 2 3 4\n\
+        d 5 35 35\nd 6 45 35\nd 7 40 45\nl 5 6\nl 6 7\nl 7 5\nz 5 6 7\n\
+        d 8 90 20\nd 9 90 60\nl 2 8\nl 8 9\nl 9 3\nz 2 8 9 3").unwrap();
+    let mut t = Territory::new(map.bounds);
+    t.load(&map, (0.0, 0.0));
+    let mut on: Vec<(i32, i32)> = t.dots.values().filter(|d| t.shield_active(d, 7)).map(|d| (d.p.0 as i32, d.p.1 as i32)).collect();
+    on.sort();
+    assert_eq!(on, [(20, 20), (20, 60), (60, 20), (60, 60), (90, 20), (90, 60)]);
+}
+
 /// Grey areas keep their shields only until somebody closes them in.
 #[test]
 fn surrounding_grey_switches_its_shield_off() {
@@ -334,7 +348,83 @@ fn surrounding_grey_switches_its_shield_off() {
     assert_eq!(shields(&t), 0);
     let told = |t: &mut Territory| take(t).iter().filter(|e| matches!(e, Event::DotChanged(i) if *i < r[0])).count();
     assert_eq!(told(&mut t), 3, "the clients hear of it");
-    assert_eq!(t.zones.values().filter(|z| z.owner == defly::consts::MAP_OWNER).count(), 1, "still grey inside");
+    assert_eq!(t.zones.values().filter(|z| z.owner == defly::consts::MAP_OWNER).count(), 0, "part of the area around it");
     t.destroy_dot(r[0], 0);
     assert_eq!((shields(&t), told(&mut t)), (3, 3));
+}
+
+#[test]
+fn surrounded_grey_areas_are_hidden_until_the_area_around_them_is_gone() {
+    let mut t = world();
+    // Two that overlap and share a wall, as in many maps, and one elsewhere.
+    let map = defly::maps::Map::parse("m", "MAP_WIDTH 200\nMAP_HEIGHT 200
+d 1 50 50\nd 2 60 50\nd 3 60 60\nd 4 50 60\nd 5 55 55\nd 6 120 120\nd 7 130 120\nd 8 130 130
+z 1 2 3 4\nz 1 2 5\nz 6 7 8").unwrap();
+    t.load(&map, (0.0, 0.0));
+    let grey = |t: &Territory| t.zones.values().filter(|z| z.owner == defly::consts::MAP_OWNER).count();
+    let all: f64 = t.grey_areas().map(|z| z.area).sum();
+    assert_eq!((grey(&t), t.can_place((52.5, 57.0)).is_ok()), (3, false));
+
+    let mine = square(&mut t, ME, 40.0, 40.0, 30.0);
+    let ev = take(&mut t);
+    assert_eq!((grey(&t), shape(&ev), score(&ev)), (1, (1, 0, 2, 0), 225), "nothing is deducted");
+    assert!(t.can_place((52.5, 57.0)).is_ok(), "no longer grey");
+    assert!(t.walled_in((52.5, 57.0)), "nobody teleports or appears there");
+    assert!(t.route(mine[0], None, (52.5, 57.0), ME).is_err(), "the walls are still there");
+    assert_eq!(t.grey_areas().map(|z| z.area).sum::<f64>(), all);
+
+    // Splitting the area around them does not bring them back; a larger one does not matter.
+    square(&mut t, FOE, 30.0, 30.0, 60.0);
+    assert_eq!(grey(&t), 1);
+    t.wipe(FOE);
+    t.verify();
+    assert_eq!(grey(&t), 1, "still inside mine");
+    take(&mut t);
+    t.destroy_dot(mine[0], 0);
+    t.verify();
+    let ev = take(&mut t);
+    assert_eq!((grey(&t), shape(&ev), score(&ev)), (3, (2, 0, 1, 0), -225));
+    assert!(t.can_place((52.5, 57.0)).is_err());
+    assert!(t.buried.is_empty());
+
+    // The same when everything of a player goes at once.
+    square(&mut t, FOE, 30.0, 30.0, 60.0);
+    assert_eq!(grey(&t), 1);
+    t.wipe(FOE);
+    t.verify();
+    assert_eq!(grey(&t), 3);
+}
+
+/// Measured live in Defuse on 2026-12-23.
+#[test]
+fn building_next_to_gray_walls_and_towers() {
+    const GRAY: i32 = defly::consts::MAP_OWNER;
+    let mut t = world();
+    let (a, b) = (dot(&mut t, GRAY, 50.0, 50.0), dot(&mut t, GRAY, 56.0, 50.0));
+    wall(&mut t, GRAY, a, b);
+    assert!(t.can_place((48.02, 50.0)).is_err(), "too close to the tower");
+    assert!(t.can_place((47.97, 50.0)).is_ok());
+    assert!(t.can_place((53.0, 50.02)).is_ok(), "there is no limit next to gray walls");
+}
+
+/// Whoever closes the wall gets the points, also for what a teammate had built inside.
+#[test]
+fn closing_around_a_teammate_takes_their_points() {
+    let mut t = Territory::new(Bounds { shape: Shape::Square, w: 200.0, h: 200.0 });
+    let mut ring = |by: i32, at: f64, size: f64| {
+        let d: Vec<i32> = [(at, at), (at + size, at), (at + size, at + size), (at, at + size)].iter()
+            .map(|p| t.add_dot(2, by, *p, 1, 0.0, 0)).collect();
+        (0..4).for_each(|i| t.add_line(2, by, d[i], d[(i + 1) % 4]));
+        let mut sum = std::collections::HashMap::new();
+        for e in std::mem::take(&mut t.events) {
+            if let Event::Points { creator, points, .. } = e {
+                *sum.entry(creator).or_insert(0) += points;
+            }
+        }
+        sum
+    };
+    let first = ring(7, 60.0, 10.0);
+    assert_eq!(first[&7], 25);
+    let second = ring(8, 50.0, 28.0);
+    assert_eq!((second[&7], second[&8]), (-25, 196));
 }

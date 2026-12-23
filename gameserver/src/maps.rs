@@ -5,7 +5,7 @@
 //! `d id x y [owner]`, `l from to [owner]`, `z dot dot dot...`.
 
 use crate::geom::{signed_area, Bounds, Rect, Shape, P};
-use crate::settings::{Common, Values};
+use crate::settings::{modernize, Common, Values};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
@@ -81,9 +81,17 @@ impl Map {
     }
 
     /// The field without walls that FFA and Team use when no map is chosen.
-    pub fn open_field(size: f64, shape: u8) -> Self {
-        let mut m = Map::empty("Open field", size, size);
-        m.bounds.shape = Shape::from_id(shape as i32);
+    /// Only a square one can have a height of its own; 0 makes it as high as it is wide.
+    pub fn open_field(width: f64, height: f64, shape: u8) -> Self {
+        let shape = Shape::from_id(shape as i32);
+        let height = match shape {
+            Shape::Square if height > 0.0 => height,
+            // A regular one, as in the map editor. The client counts on it for the share of the map.
+            Shape::Hexagon => width * 3f64.sqrt() / 2.0,
+            _ => width,
+        };
+        let mut m = Map::empty("Open field", width, height);
+        m.bounds.shape = shape;
         m
     }
 
@@ -157,6 +165,22 @@ pub struct MapRow {
 
 pub struct Store(Connection);
 
+/// Reads a stored tournament or preset, also from older versions.
+fn event<T: serde::de::DeserializeOwned>(data: &str) -> Option<T> {
+    let mut v: serde_json::Value = serde_json::from_str(data).ok()?;
+    let settings = v.get_mut("settings").and_then(|s| s.as_object_mut());
+    let hill = settings.is_some_and(|s| {
+        modernize(s);
+        Common::split(s);
+        s.get("KOTH_MODE").is_some_and(|k| k == true)
+    });
+    // King of the hill used to decide the winner without being asked.
+    if hill && v.get("win").is_none() {
+        v["win"] = serde_json::json!("hill");
+    }
+    serde_json::from_value(v).ok()
+}
+
 impl Store {
     pub fn open(path: &str) -> rusqlite::Result<Self> {
         let c = Connection::open(path)?;
@@ -189,9 +213,7 @@ impl Store {
             let rows = q.query_map([], |r| r.get(0))?.collect();
             rows
         };
-        let mut all: Vec<crate::hub::Tournament> = read().unwrap_or_default().iter().filter_map(|d| serde_json::from_str(d).ok()).collect();
-        all.iter_mut().for_each(|t| drop(Common::split(&mut t.settings)));
-        all
+        read().unwrap_or_default().iter().filter_map(|d| event(d)).collect()
     }
     pub fn save_tournaments(&mut self, all: &[crate::hub::Tournament]) -> rusqlite::Result<()> {
         let tx = self.0.transaction()?;
@@ -209,7 +231,11 @@ impl Store {
             let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect();
             rows
         };
-        read().unwrap_or_default().into_iter().filter_map(|(m, d)| Some((m, serde_json::from_str(&d).ok()?))).collect()
+        read().unwrap_or_default().into_iter().filter_map(|(m, d)| {
+            let mut v = serde_json::from_str(&d).ok()?;
+            modernize(&mut v);
+            Some((m, v))
+        }).collect()
     }
     pub fn save_settings(&self, mode: i32, v: &Values) -> rusqlite::Result<()> {
         let data = serde_json::to_string(v).unwrap_or_default();
@@ -219,9 +245,7 @@ impl Store {
     pub fn presets(&self) -> rusqlite::Result<Vec<crate::hub::Preset>> {
         let mut q = self.0.prepare("SELECT data FROM presets ORDER BY name COLLATE NOCASE")?;
         let rows: Vec<String> = q.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
-        let mut all: Vec<crate::hub::Preset> = rows.iter().filter_map(|d| serde_json::from_str(d).ok()).collect();
-        all.iter_mut().for_each(|p| drop(Common::split(&mut p.settings)));
-        Ok(all)
+        Ok(rows.iter().filter_map(|d| event(d)).collect())
     }
     pub fn save_preset(&self, p: &crate::hub::Preset) -> rusqlite::Result<()> {
         let data = serde_json::to_string(p).unwrap_or_default();

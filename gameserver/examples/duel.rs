@@ -292,7 +292,7 @@ impl Duel {
         let mean = self.trail.iter().fold((0.0, 0.0), |s, t| (s.0 + t.1.0 / n, s.1 + t.1.1 / n));
         let v = [mean, mean, v, (v.0 * 0.5, v.1 * 0.5)][self.lead];
         let p = &self.w.players[&b];
-        let speed = bullet_speed(self.w.cfg.s.bullet_speed, p.skills[BULLET_SPD] as i32);
+        let speed = bullet_speed(self.w.cfg.rules.bullet_speed, p.skills[BULLET_SPD] as i32);
         let late = (LATE as i32 * THINK) as f64 / TICK_RATE as f64;
         let mut q = at;
         for _ in 0..5 {

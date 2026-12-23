@@ -4,3 +4,5 @@ dist
 gameserver/target
 .env
 .DS_Store
+data
+server

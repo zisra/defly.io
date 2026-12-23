@@ -61,4 +61,6 @@ fn larger_maps_get_more_bots() {
     let on = |w: f64, h: f64, n| Crew::scaled(n, &World::new(Config::new(Mode::Ffa, vec![Map::empty("f", w, h)])));
     assert_eq!((on(800.0, 800.0, 60), on(400.0, 800.0, 60), on(1600.0, 800.0, 60), on(3000.0, 3000.0, 60)), (60, 30, 120, 300));
     assert_eq!((on(100.0, 100.0, 60), on(100.0, 100.0, 1), on(800.0, 800.0, 0)), (4, 1, 0));
+    // Tiny ones keep room for people.
+    assert_eq!((on(60.0, 60.0, 60), on(30.0, 30.0, 60), on(20.0, 20.0, 60)), (4, 1, 0));
 }

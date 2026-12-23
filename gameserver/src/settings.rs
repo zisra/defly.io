@@ -1,8 +1,9 @@
 //! Everything an admin can change: per mode or per tournament in `Settings`, and
-//! for the whole server in `Common`. Keys and defaults
-//! are those of the original servers, plus some more. Values that the client has
-//! built in, like the 80% needed to win, are not here. Only changed values are stored, as a JSON
-//! object, so that better defaults reach everybody who did not touch them.
+//! for all games in `Common`, where only settings belong that have the same default
+//! in every mode that uses them. Keys and defaults are those of the original
+//! servers, plus some more. Values that the client has built in, like the 80%
+//! needed to win, are not here. Only changed values are stored, as a JSON object,
+//! so that better defaults reach everybody who did not touch them.
 
 use crate::consts::*;
 use crate::proto::clean;
@@ -21,6 +22,7 @@ pub struct Settings {
     pub bots: usize,
     pub duel_bot: bool,
     pub map_size: f64,
+    pub map_height: f64,
     pub map_shape: u8,
     pub send_walls_minimap: bool,
     pub koth_mode: bool,
@@ -40,11 +42,7 @@ pub struct Settings {
     pub max_skill_upgrade: [u8; 7],
     pub superpower_level: u8,
     pub superpower_list: Vec<u8>,
-    pub max_death_blast_radius: f64,
     pub max_shield_percent: f64,
-    pub upgrade_on_repair: bool,
-    pub repair_cooldown: i32,
-    pub creeper_skins: bool,
     pub random_skins: Vec<i32>,
     pub afk_timeout: f64,
     pub afk_timeout_team_full: f64,
@@ -60,17 +58,6 @@ pub struct Settings {
     pub restart_delay: i32,
     pub xp_multiplier: f64,
     pub xp_kept_percent: f64,
-    pub player_speed: f64,
-    pub player_acceleration: f64,
-    pub player_friction: f64,
-    pub bullet_speed: f64,
-    pub bullet_lifetime: i32,
-    pub reload_time: i32,
-    /// Seconds, by superpower id.
-    pub superpower_duration: [f64; 7],
-    pub superpower_cooldown: [f64; 7],
-    pub max_wall_length: f64,
-    pub min_tower_distance: f64,
     pub defuse_plant_time: i32,
     pub defuse_defuse_time: i32,
     pub defuse_start_money: i32,
@@ -82,10 +69,55 @@ pub struct Settings {
     pub defuse_loss_money: i32,
 }
 
-/// What is the same in all games, tournaments included. Changes work at once.
+/// How flying, shooting and building work in all games, tournaments included.
+/// Clients only learn this when they join, so changes count from the next game on.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub struct Rules {
+    pub player_speed: f64,
+    pub player_acceleration: f64,
+    pub player_friction: f64,
+    pub bullet_speed: f64,
+    pub bullet_lifetime: i32,
+    pub reload_time: i32,
+    pub max_wall_length: f64,
+    pub min_tower_distance: f64,
+    /// In percent of the usual size.
+    pub death_blast: f64,
+    pub upgrade_on_repair: bool,
+    pub repair_cooldown: i32,
+    /// Seconds, by superpower id.
+    pub superpower_duration: [f64; 7],
+    pub superpower_cooldown: [f64; 7],
+}
+
+impl Default for Rules {
+    fn default() -> Self {
+        Rules {
+            player_speed: 7.0,         // live
+            player_acceleration: 96.0, // live
+            player_friction: 48.0,     // live
+            bullet_speed: 10.0,        // live
+            bullet_lifetime: 100,      // live
+            reload_time: 45,           // live
+            max_wall_length: 30.0,     // live
+            min_tower_distance: 2.0,   // live
+            death_blast: 100.0,
+            upgrade_on_repair: false,
+            repair_cooldown: 0,
+            superpower_duration: [10.0, 10.0, 10.0, 10.0, 10.0, 1.0, 10.0], // live
+            superpower_cooldown: [30.0; 7],                                 // live
+        }
+    }
+}
+
+/// What is the same in all games, tournaments included. Except for the rules,
+/// changes work at once.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub struct Common {
+    #[serde(flatten)]
+    pub rules: Rules,
     /// Ticks between two position packets.
     pub position_interval: i32,
     /// The same for players with little lag; never slower than the others.
@@ -102,6 +134,8 @@ pub struct Common {
 pub enum Kind {
     Int { min: i64, max: i64, unit: &'static str },
     Number { min: f64, max: f64, step: f64, unit: &'static str },
+    /// Like a number, or 0 for the same as the width.
+    Height { min: f64, max: f64, step: f64 },
     Bool,
     /// A `DISABLE…` switch of the original servers. The dashboard shows the opposite, so on means on.
     Off,
@@ -171,11 +205,14 @@ const fn num(min: f64, max: f64, step: f64, unit: &'static str) -> Kind {
     Kind::Number { min, max, step, unit }
 }
 
+/// Players start at least 4 units away from the edge, so less would leave no room for two.
+const SMALLEST_FIELD: f64 = 20.0;
+
 /// In the order the dashboard shows them.
 pub const FIELDS: &[Field] = &[
     field("Players", "PLAYER_COUNT", "Players per room", "Another room opens when all are full.", int(2, 300, ""), SOLO),
     field("Players", "BOTS", "Fill up with bots", "Bots join until a field of 800×800 has this many players. Larger maps get more, smaller ones fewer. 0 turns them off.", int(0, 100, "players"), FFA),
-    field("Players", "DUEL_BOT", "Computer opponent", "A player called bot waits in the lobby and accepts every request while not playing.", Kind::Bool, DUEL),
+    field("Players", "DUEL_BOT", "Computer opponent", "A player called Bot waits in the lobby and accepts every request while not playing.", Kind::Bool, DUEL),
     field("Players", "RESPAWN_XP", "Starting XP", "The least XP a player has after joining or respawning.", Kind::Xp, LEVELS),
     advanced(field("Players", "MIN_SPAWN_DISTANCE_TO_PLAYER", "Spawn distance to enemies", "Shrinks by itself when the map is too crowded.", num(0.0, 200.0, 1.0, "units"), OPEN)),
     advanced(field("Players", "MIN_SPAWN_DISTANCE_TO_LINE", "Spawn distance to enemy walls", "Shrinks by itself when the map is too crowded.", num(0.0, 200.0, 1.0, "units"), OPEN)),
@@ -186,7 +223,7 @@ pub const FIELDS: &[Field] = &[
 
     field("Teams", "TEAM_COUNT", "Number of teams", "", int(2, 12, ""), TEAM),
     field("Teams", "PLAYERS_PER_TEAM", "Players per team", "", int(1, 150, ""), TEAMS),
-    advanced(field("Teams", "MAX_TEAM_PLAYER_DIFFERENCE", "Team size difference", "Nobody can join a team that has this many players more than the smallest one.", int(1, 150, "players"), TEAMS)),
+    advanced(field("Teams", "MAX_TEAM_PLAYER_DIFFERENCE", "Keep teams even", "A team closes while it has this many players more than the smallest one. To limit a single team instead, set its share under Teams.", int(1, 150, "players"), TEAMS)),
     field("Teams", "MAX_TEAM_PLAYER_PERCENTAGE", "Largest share of players", "A team is closed when one more player would push it over this share. 0 means no limit.", Kind::Percents, TEAMS),
     field("Teams", "TEAM_NAMES", "Team names", "Empty ones keep the name of their color.", Kind::Names, TEAM),
     field("Teams", "TEAM_COLORS", "Team colors", "", Kind::Colors, TEAM),
@@ -194,34 +231,19 @@ pub const FIELDS: &[Field] = &[
     field("Teams", "DEFUSE_DISABLE_TEAM_BALANCING", "Balance teams", "Players move to the smaller team between rounds.", Kind::Off, DEFUSE),
 
     field("Map", "MAP_FILE", "Maps", "Several maps take turns.", Kind::Maps { max: 40 }, ALL),
-    field("Map", "MAP_SIZE", "Size of the open field", "Maps have their own size.", num(60.0, 5000.0, 10.0, "units"), OPEN),
-    field("Map", "MAP_SHAPE", "Shape of the open field", "", Kind::Choice { options: &["Square", "Hexagon", "Circle"] }, OPEN),
+    field("Map", "MAP_SIZE", "Size of the open field", "Without maps. Two units are one square of the grid.", num(SMALLEST_FIELD, 5000.0, 1.0, "units"), OPEN),
+    field("Map", "MAP_HEIGHT", "Height of the open field", "Only for the square shape. 0 makes it as high as it is wide.", Kind::Height { min: SMALLEST_FIELD, max: 5000.0, step: 1.0 }, OPEN),
+    field("Map", "MAP_SHAPE", "Shape of the open field", "", Kind::Choice { options: &["Rectangle", "Hexagon", "Circle"] }, OPEN),
     advanced(field("Map", "SEND_WALLS_MINIMAP", "Show map walls on the minimap", "", Kind::Bool, WORLD)),
     advanced(field("Map", "DISABLE_TEAMMATES_POSITIONS", "Show teammates on the minimap", "Turning this off saves bandwidth in large teams.", Kind::Off, WORLD)),
-    field("Map", "KOTH_MODE", "King of the hill", "Marks the centre, or the area set in the map editor. In a tournament, holding it longest wins.", Kind::Bool, OPEN),
+    field("Map", "KOTH_MODE", "King of the hill", "Shows the hill that is drawn on the map. A tournament can be won by holding it.", Kind::Bool, OPEN),
 
     field("Skills", "MAX_SKILL_UPGRADE", "Highest upgrades", "Normally 8, and 6 for the shield. Players get 32 points in total, so up to 32 is possible.", Kind::Skills, LEVELS),
     advanced(field("Skills", "SUPERPOWER_LEVEL", "Superpower from level", "", int(1, 32, ""), LEVELS)),
     field("Skills", "SUPERPOWER_LIST", "Superpowers", "None selected turns superpowers off.", Kind::Powers, LEVELS),
-    advanced(field("Skills", "MAX_DEATH_BLAST_RADIUS", "Death blast at level 32", "Towers of the player's team within this distance are destroyed. Lower levels have a smaller blast.", num(0.0, 200.0, 1.0, "units"), OPEN)),
 
-    advanced(field("Skills", "SUPERPOWER_DURATION", "How long superpowers last", "In seconds. For Teleport, half of this passes before the jump.", Kind::Times { min: 0.5, max: 120.0 }, LEVELS)),
-    advanced(field("Skills", "SUPERPOWER_COOLDOWN", "Time to recharge", "In seconds.", Kind::Times { min: 1.0, max: 600.0 }, LEVELS)),
-
-    field("Flying and shooting", "PLAYER_SPEED", "Top speed", "Before upgrades.", num(1.0, 15.0, 0.5, "units/s"), ALL),
-    advanced(field("Flying and shooting", "PLAYER_ACCELERATION", "Acceleration", "", num(5.0, 500.0, 1.0, "units/s²"), ALL)),
-    advanced(field("Flying and shooting", "PLAYER_FRICTION", "Braking", "Low values make helicopters drift.", num(0.0, 500.0, 1.0, "units/s²"), ALL)),
-    field("Flying and shooting", "BULLET_SPEED", "Bullet speed", "Before upgrades.", num(1.0, 20.0, 0.5, "units/s"), ALL),
-    advanced(field("Flying and shooting", "BULLET_LIFETIME", "Bullet lifetime", "With the speed, this sets the range.", Kind::Frames { min: 10, max: 600 }, ALL)),
-    field("Flying and shooting", "RELOAD_TIME", "Time between shots", "Before upgrades.", Kind::Frames { min: 5, max: 600 }, ALL),
-
-    field("Towers", "MAX_WALL_LENGTH", "Longest wall", "", num(4.0, 100.0, 1.0, "units"), ALL),
-    advanced(field("Towers", "MIN_TOWER_DISTANCE", "Least distance between towers", "", num(1.2, 20.0, 0.1, "units"), ALL)),
     field("Towers", "MAX_SHIELD_PERCENT", "Shield at 8 upgrades", "How much of the time the shield of a tower is on.", Kind::Share, WORLD),
-    advanced(field("Towers", "UPGRADE_ON_REPAIR", "Repairing also upgrades", "Repaired towers get the builder's current shield and health.", Kind::Bool, ALL)),
-    advanced(field("Towers", "REPAIR_COOLDOWN", "Wait between repairs", "", Kind::Frames { min: 0, max: 36000 }, ALL)),
 
-    field("Skins", "CREEPER_SKINS", "Creeper skins", "Everybody looks like a tower when standing still.", Kind::Bool, LEVELS),
     field("Skins", "RANDOM_SKINS", "Only these skins", "Everybody gets a random one. Leave empty to let players choose.", Kind::Skins, LEVELS),
 
     advanced(field("Rounds", "DEFUSE_TIMER_STARTING", "Before a round", "", int(1, 120, "seconds"), DEFUSE)),
@@ -252,6 +274,22 @@ pub const FIELDS: &[Field] = &[
 const RATES: Kind = Kind::Rate { ticks: &[1, 2, 3, 4, 6, 10] };
 /// The settings in `Common`.
 pub const COMMON: &[Field] = &[
+    field("Flying and shooting", "PLAYER_SPEED", "Top speed", "Before upgrades.", num(1.0, 15.0, 0.5, "units/s"), &[EVERYWHERE]),
+    advanced(field("Flying and shooting", "PLAYER_ACCELERATION", "Acceleration", "", num(5.0, 500.0, 1.0, "units/s²"), &[EVERYWHERE])),
+    advanced(field("Flying and shooting", "PLAYER_FRICTION", "Braking", "Low values make helicopters drift.", num(0.0, 500.0, 1.0, "units/s²"), &[EVERYWHERE])),
+    field("Flying and shooting", "BULLET_SPEED", "Bullet speed", "Before upgrades.", num(1.0, 20.0, 0.5, "units/s"), &[EVERYWHERE]),
+    advanced(field("Flying and shooting", "BULLET_LIFETIME", "Bullet lifetime", "With the speed, this sets the range.", Kind::Frames { min: 10, max: 600 }, &[EVERYWHERE])),
+    field("Flying and shooting", "RELOAD_TIME", "Time between shots", "Before upgrades.", Kind::Frames { min: 5, max: 600 }, &[EVERYWHERE]),
+
+    field("Towers", "DEATH_BLAST", "Death blast", "In Team, a player who dies blows up the team's towers nearby: up to 50 units away at level 32, less at lower levels. 0 turns it off, 200 doubles the distance. In FFA and 1v1 all towers of the player go anyway, so there it is only for show.", num(0.0, 400.0, 5.0, "percent"), &[EVERYWHERE]),
+    field("Towers", "MAX_WALL_LENGTH", "Longest wall", "", num(4.0, 100.0, 1.0, "units"), &[EVERYWHERE]),
+    advanced(field("Towers", "MIN_TOWER_DISTANCE", "Least distance between towers", "", num(1.2, 20.0, 0.1, "units"), &[EVERYWHERE])),
+    advanced(field("Towers", "UPGRADE_ON_REPAIR", "Repairing also upgrades", "Repaired towers get the builder's current shield and health.", Kind::Bool, &[EVERYWHERE])),
+    advanced(field("Towers", "REPAIR_COOLDOWN", "Wait between repairs", "", Kind::Frames { min: 0, max: 36000 }, &[EVERYWHERE])),
+
+    advanced(field("Superpowers", "SUPERPOWER_DURATION", "How long superpowers last", "In seconds. For Teleport, half of this passes before the jump.", Kind::Times { min: 0.5, max: 120.0 }, &[EVERYWHERE])),
+    advanced(field("Superpowers", "SUPERPOWER_COOLDOWN", "Time to recharge", "In seconds.", Kind::Times { min: 1.0, max: 600.0 }, &[EVERYWHERE])),
+
     field("Smoothing", "POSITION_INTERVAL", "Position updates", "How often players are told where the others are; the game smooths what is in between. The original sends 15 per second. More is snappier, but takes more traffic and can jitter on bad connections.", RATES, &[EVERYWHERE]),
     field("Smoothing", "LOW_LAG_INTERVAL", "Position updates with little lag", "For players with a low ping, for example on the same computer or network. They never get fewer than the others.", RATES, &[EVERYWHERE]),
     field("Smoothing", "LOW_LAG_PING", "Highest ping for little lag", "The Rooms page shows the ping of every player.", int(1, 500, "ms"), &[EVERYWHERE]),
@@ -288,6 +326,9 @@ impl Field {
             }
             Kind::Number { min, max, .. } => {
                 json!(v.as_f64().filter(|n| (min..=max).contains(n)).ok_or_else(|| bad(&format!("a number from {min} to {max}")))?)
+            }
+            Kind::Height { min, max, .. } => {
+                json!(v.as_f64().filter(|n| *n == 0.0 || (min..=max).contains(n)).ok_or_else(|| bad(&format!("0 or a number from {min} to {max}")))?)
             }
             Kind::Text { max } => json!(clean(v.as_str().ok_or_else(|| bad("a text is needed"))?, max)),
             Kind::Maps { max } => {
@@ -361,6 +402,7 @@ impl Field {
 impl Default for Common {
     fn default() -> Self {
         Common {
+            rules: Rules::default(),
             position_interval: POSITION_INTERVAL,
             low_lag_interval: POSITION_INTERVAL,
             low_lag_ping: 40,
@@ -396,6 +438,14 @@ impl Common {
         let keys: Vec<String> = v.keys().filter(|k| COMMON.iter().any(|f| f.key == *k)).cloned().collect();
         keys.into_iter().filter_map(|k| v.remove(&k).map(|x| (k, x))).collect()
     }
+    /// The modes that had a setting while it was still kept per mode.
+    pub fn modes_before(key: &str) -> &'static [i32] {
+        match key {
+            "DEATH_BLAST" => OPEN,
+            "SUPERPOWER_DURATION" | "SUPERPOWER_COOLDOWN" => LEVELS,
+            _ => ALL,
+        }
+    }
     /// Whether a player has little lag. Leaving that state takes a bit more, so that
     /// a ping around the limit does not switch back and forth.
     pub fn little_lag(&self, ping: i32, before: bool) -> bool {
@@ -404,6 +454,15 @@ impl Common {
     /// Ticks between two position packets for a player.
     pub fn interval(&self, little_lag: bool) -> i32 {
         if little_lag { self.position_interval.min(self.low_lag_interval) } else { self.position_interval }
+    }
+}
+
+/// Brings settings that an older version stored up to date, so that they are not
+/// rejected as unknown.
+pub fn modernize(v: &mut Values) {
+    v.remove("CREEPER_SKINS");
+    if let Some(units) = v.remove("MAX_DEATH_BLAST_RADIUS").and_then(|r| r.as_f64()) {
+        v.insert("DEATH_BLAST".into(), json!(units * 2.0)); // 50 units were 100 percent.
     }
 }
 
@@ -417,9 +476,10 @@ impl Settings {
                 _ => vec![],
             },
             player_count: 100,
-            bots: 0,
+            bots: if mode == Mode::Ffa { 60 } else { 0 },
             duel_bot: duel,
             map_size: 800.0,
+            map_height: 0.0,
             map_shape: 0,
             send_walls_minimap: true,
             koth_mode: false,
@@ -443,11 +503,7 @@ impl Settings {
             max_skill_upgrade: if duel { [8, 8, 8, 8, 8, 0, 0] } else { [8, 8, 8, 8, 8, 6, 8] },
             superpower_level: 20,
             superpower_list: vec![0, 1, 2, 3, 4, 5],
-            max_death_blast_radius: 50.0,
             max_shield_percent: if mode == Mode::Team { 0.5 } else { 0.6 },
-            upgrade_on_repair: false,
-            repair_cooldown: 0,
-            creeper_skins: false,
             random_skins: vec![],
             afk_timeout: if defuse { 2.0 } else { 10.0 },
             afk_timeout_team_full: 5.0,
@@ -463,16 +519,6 @@ impl Settings {
             restart_delay: 30,
             xp_multiplier: 1.0,
             xp_kept_percent: 50.0,
-            player_speed: 7.0,         // live
-            player_acceleration: 96.0, // live
-            player_friction: 48.0,     // live
-            bullet_speed: 10.0,        // live
-            bullet_lifetime: 100,      // live
-            reload_time: 45,           // live
-            superpower_duration: [10.0, 10.0, 10.0, 10.0, 10.0, 1.0, 10.0], // live
-            superpower_cooldown: [30.0; 7],                                 // live
-            max_wall_length: 30.0,   // live
-            min_tower_distance: 2.0, // live
             defuse_plant_time: 5,
             defuse_defuse_time: 10,
             defuse_start_money: 1000,
@@ -534,10 +580,10 @@ impl Settings {
         (self.max_shield_percent * level as f64 / 8.0).clamp(0.0, 1.0)
     }
     /// XP left after dying.
-    pub fn kept(&self, xp: i32) -> i32 {
-        (xp as f64 * self.xp_kept_percent / 100.0) as i32
+    pub fn kept(&self, xp: f64) -> f64 {
+        xp * self.xp_kept_percent / 100.0
     }
     pub fn start_level(&self) -> u8 {
-        level_for_xp(self.respawn_xp).0
+        level_for_xp(self.respawn_xp as f64).0
     }
 }

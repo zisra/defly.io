@@ -1,23 +1,46 @@
 # Defly client and server
 
+The browser client and the game server for FFA, Team, Defuse and 1v1, with tournaments and an admin dashboard.
+
+## Start
+
 Needs Node 22.5+, pnpm and Rust 1.88+.
 
 ```bash
 pnpm install
 ```
 
-Start everything, with the client reloading as you edit it, at http://localhost:5173:
+| Command | |
+| --- | --- |
+| `pnpm dev` | Starts everything at http://localhost:5173. The client reloads as you edit it. |
+| `pnpm serve` | Builds everything and starts it like the live site, at http://localhost:8000. |
+| `pnpm start` | Starts what is already built. Railway uses this. |
+| `pnpm test` | Runs the server's tests. |
+| `pnpm maps` | Builds the maps in `maps/src`. See [maps/README.md](maps/README.md). |
 
-```bash
-pnpm dev
-```
+The dashboard is at http://localhost:8000/admin.
 
-Or build everything and start it like the live site, at http://localhost:8000:
+## Settings in `.env`
 
-```bash
-pnpm serve
-```
+Copy `.env.example` to `.env`. Everything is optional, except that the dashboard stays closed without `ADMIN_PASS`. Restart the server after a change.
 
-`pnpm start` only starts what is already built (Railway uses this), and `pnpm test` runs the server's tests. Server details: [docs/SERVER.md](docs/SERVER.md). How the client differs from the live one: [docs/CLIENT.md](docs/CLIENT.md).
+| Variable | Default | |
+| --- | --- | --- |
+| `ADMIN_PASS` | none | Password of the dashboard |
+| `ADMIN_USER` | `admin` | User name of the dashboard |
+| `PORT` | `8000` | Where the server listens. Railway sets it. |
+| `PUBLIC_SERVER_URL` | the address of the page | The address players connect to, without `https://`. Only needed if the page does not come from the game server itself. |
+| `DATABASE` | `data/main.db` | The file with settings, maps, tournaments and results |
+| `DIST` | `dist` | The folder with the built client |
+| `PIRATES` | off | `1` turns FFA into a pirate show for one person per room. A larger number skips that many seconds of it. |
 
-Set `ADMIN_PASS` (see `.env.example`) to use the admin dashboard at `/admin`.
+Everything about the game itself, such as bots, maps and smoothing, is changed in the dashboard and not here.
+
+## Documentation
+
+| | |
+| --- | --- |
+| [Server](docs/server.md) | Rules of the game, dashboard, code, deploying |
+| [Client](docs/client.md) | Page addresses, skins, and every difference to the client of defly.io |
+| [Snappiness](docs/snappiness.md) | What causes delay, what hides it, and what to change |
+| [1v1 bot](docs/1v1-bot.md) | How the computer opponent works, with the paper about it |

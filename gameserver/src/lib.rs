@@ -11,6 +11,7 @@ pub mod hub;
 pub mod library;
 pub mod maps;
 pub mod modes;
+pub mod pirates;
 pub mod proto;
 pub mod room;
 pub mod settings;

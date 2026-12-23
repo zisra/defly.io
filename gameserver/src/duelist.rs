@@ -193,7 +193,7 @@ struct Danger {
 impl Danger {
     /// Seconds until flying this way is deadly (at most 1), and how closely bullets miss.
     fn along(&self, w: &World, mut p: P, mut v: P, dir: Option<P>, f: f64) -> (f64, f64) {
-        let s = &w.cfg.s;
+        let s = &w.cfg.rules;
         let mut miss = f64::MAX;
         for i in 0..STEPS {
             match dir {
@@ -228,7 +228,7 @@ impl Danger {
                     }
                 }
             }
-            if self.walls.iter().any(|&(a, b)| segment_distance(last, p, a, b) < PLAYER_RADIUS + WALL_WIDTH / 2.0 + 0.12)
+            if self.walls.iter().any(|&(a, b)| segment_distance(last, p, a, b) < PLAYER_RADIUS + 0.12)
                 || self.blasts.iter().any(|b| b.1 == i && dist(p, b.0) < BLAST_RADIUS + PLAYER_RADIUS + 0.2)
                 || t < 0.6 && self.bodies.iter().any(|&(b, v)| dist(p, (b.0 + v.0 * t, b.1 + v.1 * t)) < 2.0 * PLAYER_RADIUS + 0.2)
             {
@@ -303,19 +303,19 @@ impl Duelist {
     pub fn observe(&mut self, w: &World) -> (Obs, Mask) {
         let me = &w.players[&self.id];
         let owner = w.owner_of(me);
-        let s = &w.cfg.s;
+        let s = &w.cfg.rules;
         let tick = w.tick;
         let far = |p: P| (p.0 - me.p.0).abs() > VIEW_WIDTH / 2.0 || (p.1 - me.p.1).abs() > VIEW_HEIGHT / 2.0;
 
         let flash = |by_me: bool| w.flashes.iter()
-            .filter(|f| (f.0 == owner) == by_me && dist(f.1, me.p) < crate::room::PLAYER_VIEW)
+            .filter(|f| (f.0 == owner) == by_me && dist(f.1, me.p) < crate::room::BOT_VIEW)
             .map(|f| tick - f.2).filter(|t| *t < FLASH.end).max();
         let (hit, thrown) = (flash(false), flash(true));
         let blind = hit.is_some_and(|t| FLASH.contains(&t));
 
         // The enemy. Nobody can tell a clone from the original.
         let enemy: Option<&Player> = w.players.values()
-            .filter(|e| e.alive && w.owner_of(e) != owner && dist(e.p, me.p) < crate::room::PLAYER_VIEW)
+            .filter(|e| e.alive && w.owner_of(e) != owner && dist(e.p, me.p) < crate::room::BOT_VIEW)
             .min_by(|a, b| dist(a.p, me.p).total_cmp(&dist(b.p, me.p)));
         if let Some(e) = enemy.filter(|_| !blind) {
             self.bodies = vec![(e.p, e.v)];
@@ -430,8 +430,10 @@ impl Duelist {
         o.put([wait / 15.0, blind as i32 as f64, hit.map_or(0.0, |t| 1.0 - t as f64 / FLASH.end as f64)]);
         o.put([thrown.map_or(0.0, |t| FLASH.contains(&t) as i32 as f64), thrown.map_or(0.0, |t| 1.0 - t as f64 / FLASH.end as f64)]);
         let ready = me.sp >= 0 && !me.sp_active && me.sp_charge >= 100.0 && me.teleport.is_none();
+        // While it is on: how much of it is left.
+        let charge = if me.sp_active { me.sp_left as f64 / (w.cfg.rules.superpower_duration[me.sp as usize] * 60.0) } else { me.sp_charge / 100.0 };
         o.put((0..7).map(|i| (me.sp == i) as i32 as f64));
-        o.put([ready as i32 as f64, me.sp_active as i32 as f64, me.sp_charge / 100.0, me.teleport.is_some() as i32 as f64]);
+        o.put([ready as i32 as f64, me.sp_active as i32 as f64, charge, me.teleport.is_some() as i32 as f64]);
         let own = me.clone.as_ref().map(|c| turn(sub(c.p, me.p)));
         o.put([own.is_some() as i32 as f64, own.map_or(0.0, |c| c.0 / 20.0), own.map_or(0.0, |c| c.1 / 20.0)]);
 
@@ -542,7 +544,7 @@ impl Duelist {
                 let r = self.spots[i];
                 let (d, u) = (len(r).clamp(5.0, TELEPORT_RANGE), unit(r));
                 let to = b.clamp((me.p.0 + u.0 * d, me.p.1 + u.1 * d));
-                w.t.zone_at(to, |z| z.owner == MAP_OWNER).is_none()
+                !w.t.walled_in(to)
                     && !w.t.lines.values().any(|l| l.owner != owner && dist_to_segment(to, l.pa, l.pb) < 1.8)
             };
             allow(3, i, ready && safe());
@@ -677,9 +679,9 @@ impl Duelist {
 
         // Shoots only at the moment it looked at. The bullets of a clone would come
         // from somewhere else.
-        let loaded = tick + 1 - me.last_shot >= reload_ticks(w.cfg.s.reload_time, me.skills[RELOAD] as i32).max(UNHURRIED);
+        let loaded = tick + 1 - me.last_shot >= reload_ticks(w.cfg.rules.reload_time, me.skills[RELOAD] as i32).max(UNHURRIED);
         let aim = seen.filter(|_| loaded && me.clone.is_none()).and_then(|(p, v)| {
-            let s = &w.cfg.s;
+            let s = &w.cfg.rules;
             let speed = bullet_speed(s.bullet_speed, me.skills[BULLET_SPD] as i32);
             let life = bullet_lifetime(s.bullet_lifetime, me.skills[RANGE] as i32);
             let boost = if w.players.values().any(|e| e.arena == me.arena && e.id != self.id && e.sp_active && e.sp == SP_SPEED) { 1.5 } else { 1.0 };
@@ -740,7 +742,7 @@ impl Duelist {
 
 // ---- the lobby ----
 
-const NAME: &str = "bot";
+const NAME: &str = "Bot";
 /// Superpowers it never takes: no fun to play against.
 const UNLOVED: [u8; 2] = [SP_FLASH as u8, SP_TELEPORT as u8];
 /// It only fights somebody who shot within this time.
@@ -750,7 +752,7 @@ const UNHURRIED: i32 = 40;
 /// It waits this long before it accepts, so that people see their request go out.
 const POLITE: i32 = TICK_RATE / 2;
 
-/// Keeps one player called "bot" in the 1v1 lobby, who accepts every request
+/// Keeps one player called "Bot" in the 1v1 lobby, who accepts every request
 /// while not playing.
 #[derive(Default)]
 pub struct Host {

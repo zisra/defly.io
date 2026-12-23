@@ -114,7 +114,7 @@ fn own_land_around_grey() {
     square(&mut w, a, (100.0, 100.0), 45.0);
     for p in spots(&mut w, a, 500) {
         assert!((55.0..145.0).contains(&p.0) && (55.0..145.0).contains(&p.1), "at home: {p:?}");
-        assert!(!((69.0..96.0).contains(&p.0) || (104.0..131.0).contains(&p.0)) || !(69.0..131.0).contains(&p.1), "{p:?}");
+        assert!(!((70.0..95.0).contains(&p.0) || (105.0..130.0).contains(&p.0)) || !(70.0..130.0).contains(&p.1), "{p:?}");
     }
     // Teleporting into grey is refused as well; a closed place without grey is fine.
     for (x, ok) in [(80.0, false), (120.0, true), (95.2, false), (100.0, true)] {

@@ -106,7 +106,7 @@ impl World {
     pub fn off_limits(&self, p: P) -> bool {
         let mut lines = Vec::new();
         self.t.lines_in(&Rect::around(p, 1.0, 1.0), &mut lines);
-        self.t.zone_at(p, |z| z.owner == MAP_OWNER).is_some()
+        self.t.walled_in(p)
             || lines.iter().map(|l| &self.t.lines[l]).any(|l| l.owner == MAP_OWNER && dist_to_segment(p, l.pa, l.pb) < PLAYER_WALL_RADIUS)
     }
 

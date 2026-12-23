@@ -29,8 +29,7 @@ proximal policy optimization. To make the agent harder to exploit, training peri
 to defeat its current version. Starting from random parameters, the network was trained in five stages with a total of about two hours on one computer and 730 million decisions. In 3000 duels
 against the first released version, the final version won 36.8\% and lost 16.9\%, with the remainder ending in draws or mutual destruction. A newly
 trained adversary won 51.7\% of its duels against the first released version but only 13.5\% against the final one. We also
-measure the contribution of each component, discuss known limitations, and propose extensions. The text assumes no prior
-knowledge of machine learning.
+measure the contribution of each component, discuss known limitations, and propose extensions.
 \end{abstract}
 
 \section{Introduction}
@@ -307,7 +306,7 @@ current upgrades and rules, which the networks of the first three stages did not
 
 \section{Revisions}\label{sec:revisions}
 
-Three aspects of the agent were changed after earlier versions had been tested.
+One rule of the agent was changed after an earlier version had been tested.
 
 \paragraph{Firing.}
 An earlier version held its fire in 66\% of the decisions in which the enemy was within range. We compared it with a variant that
@@ -327,23 +326,6 @@ Forced to shoot & 1\% & 92.4\% & 94.5\%\\
 \end{tabular}
 \caption{Effect of forcing an earlier version to shoot whenever the enemy was within range.}\label{tab:fire}
 \end{table}
-
-\paragraph{Upgrades.}
-Earlier versions were trained with random upgrades and spent some of their points on build range. The agent now always maximizes player speed,
-bullet speed, bullet range, and reload speed, and it is trained with this configuration. In 40\% of the duels against scripted
-opponents and earlier networks, the opponent uses random upgrades.
-
-\paragraph{Passive opponents.}
-Earlier versions also attacked players who were not fighting, which is unsuitable for beginners. If the opponent has not fired for three seconds, a
-hand-written routine now takes over. It hovers in place, occasionally moves slightly closer, and fires past the opponent on alternating sides, about every 0.7 seconds. It retreats only
-if the opponent comes very close or if hovering would be fatal. A player moves at no more than
-9.1 units per second without a speed boost, while the agent's bullets move at 15 units per second. A player can therefore not intercept a bullet whose direction
-deviates from the direct line by more than
-\begin{equation}
-\arcsin\frac{9.1}{15}\approx 37^\circ .
-\end{equation}
-The routine adds a margin for the size of the helicopters and simulates the complete path of each bullet, including
-reflections. In an automated test with 60 passive opponents and 90 seconds per duel, no opponent was eliminated.
 
 \section{Results}\label{sec:results}
 

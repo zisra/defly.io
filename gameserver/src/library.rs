@@ -14,7 +14,7 @@ const COLORS: [&str; 13] = [
 /// Longer side of the pictures.
 const PICTURE: f64 = 480.0;
 
-static FILES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/library.rs"));
+static FILES: &[(&str, &str, bool)] = include!(concat!(env!("OUT_DIR"), "/library.rs"));
 
 /// The maps the original servers used for defuse.
 pub const DEFUSE_MAPS: &[&str] = &[
@@ -31,12 +31,16 @@ pub struct Info {
     pub id: String,
     pub title: String,
     pub library: bool,
+    /// Made by maps/build.js.
+    pub generated: bool,
     pub width: f64,
     pub height: f64,
     pub shape: i32,
     pub towers: usize,
     /// How many teams are needed so that all bases are used; 0 without bases.
     pub teams: i32,
+    /// The places in the team list (from 0) that have a base.
+    pub bases: Vec<i32>,
     pub koth: bool,
     pub bombs: usize,
     /// Modes the map can be played in.
@@ -49,11 +53,13 @@ impl Info {
             id: id.into(),
             title: m.name.clone(),
             library,
+            generated: false,
             width: m.bounds.w.round(),
             height: m.bounds.h.round(),
             shape: m.bounds.shape as i32,
             towers: m.dots.len(),
             teams: m.teams(),
+            bases: (0..12).filter(|t| m.dots.iter().any(|d| d.owner == t + 2)).collect(),
             koth: m.koth.is_some(),
             bombs: m.bombs.len(),
             modes: [Mode::Ffa, Mode::Team, Mode::Defuse, Mode::Duel].into_iter().filter(|x| m.suits(*x)).map(|x| x.id()).collect(),
@@ -82,7 +88,7 @@ static TITLES: LazyLock<Vec<String>> = LazyLock::new(|| {
 });
 
 static INFOS: LazyLock<Vec<Info>> = LazyLock::new(|| {
-    FILES.iter().filter_map(|(id, _)| Some(Info::new(id, true, &get(id)?))).collect()
+    FILES.iter().filter_map(|(id, _, generated)| Some(Info { generated: *generated, ..Info::new(id, true, &get(id)?) })).collect()
 });
 
 /// A readable name from a file name.
@@ -156,7 +162,12 @@ impl Map {
         let c = self.bounds.center();
         match (of(2), of(3)) {
             (Some(a), Some(b)) => [a, b],
-            _ => [(c.0 - 20.0, c.1), (c.0 + 20.0, c.1)],
+            _ => {
+                let at = |d: f64| [(c.0 - d, c.1), (c.0 + d, c.1)];
+                let far = at(28.0); // Live. Smaller maps start closer together.
+                let fits = far.iter().all(|p| self.bounds.margin(*p) > 2.0 && self.free(*p));
+                if fits { far } else { at(20.0) }
+            }
         }
     }
 
