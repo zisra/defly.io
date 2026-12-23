@@ -10,10 +10,10 @@ use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
 use base64::Engine;
 use bytes::Bytes;
-use defly::hub::{Cmd, Hub, Preset, Room, Tournament};
+use defly::hub::{Cmd, Hub, Preset, Room, Status, Tournament};
 use defly::maps::{Map, Store};
 use defly::room::Mode;
-use defly::settings::{Values, FIELDS};
+use defly::settings::{Common, Field, Values, COMMON, EVERYWHERE, FIELDS};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -87,6 +87,7 @@ async fn main() {
         .route("/api/admin/presets", get(get_presets).post(save_preset))
         .route("/api/admin/presets/{name}", delete(delete_preset))
         .route("/api/tournaments/{code}", delete(delete_tournament))
+        .route("/api/tournaments/{code}/{what}", post(run_tournament))
         .route("/login", post(login))
         .route("/api/session", get(|| async { Json(json!({"success": true})) }))
         .route("/api/admin/rooms", get(admin_rooms))
@@ -106,6 +107,7 @@ async fn main() {
         .route("/admin/{file}", get(admin_file))
         .route("/api/rooms", get(|State(h): State<Shared>| async move { Json(h.info()) }))
         .route("/servers/{file}", get(server_list))
+        .route("/results/{file}", get(results))
         .route("/", get(root))
         .route("/{mode}", get(play))
         .route("/{mode}/{again}", get(play_cached))
@@ -243,6 +245,10 @@ async fn admin_file(Path(file): Path<String>) -> Response {
     let (kind, body) = match file.as_str() {
         "index.html" => ("text/html", include_str!("../admin/index.html")),
         "style.css" => ("text/css", include_str!("../admin/style.css")),
+        "results.html" => ("text/html", include_str!("../admin/results.html")),
+        "results.js" => ("text/javascript", include_str!("../admin/results.js")),
+        "lib.js" => ("text/javascript", include_str!("../admin/lib.js")),
+        "arrow.svg" => ("image/svg+xml", include_str!("../admin/arrow.svg")),
         "app.js" => ("text/javascript", include_str!("../admin/app.js")),
         _ => return StatusCode::NOT_FOUND.into_response(),
     };
@@ -327,9 +333,11 @@ const MODES: [Mode; 4] = [Mode::Ffa, Mode::Team, Mode::Defuse, Mode::Duel];
 
 /// Every setting with its description, and what each mode uses.
 async fn get_settings(State(h): State<Shared>) -> Json<Value> {
-    let modes: Vec<Value> = MODES.iter()
+    let mut modes: Vec<Value> = MODES.iter()
         .map(|m| json!({"id": m.id(), "defaults": h.defaults(*m).values(), "changes": h.changes(*m)})).collect();
-    Json(json!({"fields": FIELDS, "modes": modes, "xp": defly::consts::XP_THRESHOLDS.to_vec()}))
+    modes.push(json!({"id": EVERYWHERE, "defaults": Common::default().values(), "changes": h.common().changes()}));
+    let fields: Vec<&Field> = COMMON.iter().chain(FIELDS).collect();
+    Json(json!({"fields": fields, "modes": modes, "xp": defly::consts::XP_THRESHOLDS.to_vec()}))
 }
 
 #[derive(Deserialize)]
@@ -341,6 +349,12 @@ struct NewSettings {
     restart: bool,
 }
 async fn set_settings(State(h): State<Shared>, Path(mode): Path<i32>, Json(n): Json<NewSettings>) -> Response {
+    if mode == EVERYWHERE {
+        return match h.configure_all(&n.changes) {
+            Ok(()) => message(StatusCode::OK, "Saved. Used in all games from now on."),
+            Err(e) => failed(e),
+        };
+    }
     let Some(mode) = Mode::from_id(mode) else { return message(StatusCode::NOT_FOUND, "No such mode") };
     match h.configure(mode, &n.changes, n.restart) {
         Ok(()) if n.restart => message(StatusCode::OK, "Saved. Running rooms close in 10 seconds."),
@@ -469,7 +483,8 @@ async fn delete_preset(State(h): State<Shared>, Path(name): Path<String>) -> Res
 }
 
 async fn list_tournaments(State(h): State<Shared>) -> Response {
-    let all = h.tournaments.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let mut all = h.tournaments.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    all.iter_mut().for_each(|t| t.players.clear()); // These have their own page.
     Json(json!({"tournaments": all})).into_response()
 }
 async fn create_tournament(State(h): State<Shared>, Json(t): Json<Tournament>) -> Response {
@@ -486,7 +501,38 @@ async fn delete_tournament(State(h): State<Shared>, Path(code): Path<String>) ->
     }
 }
 
+async fn run_tournament(State(h): State<Shared>, Path((code, what)): Path<(String, String)>) -> Response {
+    let (done, text) = match what.as_str() {
+        "start" => (h.start_now(&code), "The tournament has started"),
+        "end" => (h.end_now(&code), "The tournament is over"),
+        _ => return message(StatusCode::NOT_FOUND, "No such action"),
+    };
+    match done {
+        Ok(()) => message(StatusCode::OK, text),
+        Err(e) => failed(e),
+    }
+}
+
 // ---- public pages ----
+
+/// `/results/<code>` shows a tournament, with `.json` and `.csv` for its data.
+/// Before it is over, only admins get the data.
+async fn results(State(h): State<Shared>, Path(file): Path<String>, headers: HeaderMap) -> Response {
+    let Some((code, kind)) = file.split_once('.') else {
+        return admin_file(Path("results.html".into())).await;
+    };
+    let t = h.results(code).await.filter(|t| t.status == Status::Finished || check_admin(&headers).is_ok());
+    let Some(mut t) = t else { return message(StatusCode::NOT_FOUND, "There are no results yet") };
+    match kind {
+        "csv" => ([(header::CONTENT_TYPE, "text/csv; charset=utf-8"), (header::CACHE_CONTROL, "no-store")], defly::stats::csv(&t.players)).into_response(),
+        "json" => {
+            t.organizer_code.clear();
+            t.players.clear();
+            ([(header::CACHE_CONTROL, "no-store")], Json(t)).into_response()
+        }
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
 
 async fn health() -> Json<Value> {
     Json(json!({"status": "ok", "message": "Defly server running"}))
@@ -507,8 +553,9 @@ async fn server_list(State(h): State<Shared>, Path(file): Path<String>, headers:
     let escape = |v: &serde_json::Value| v.to_string().replace('=', "\\u003d");
     let body = match h.event() {
         Some(e) => {
-            let code = e["code"].as_str().unwrap_or_default();
-            list["TR"] = json!({"uri": format!("{host}/{}?t={code}", e["mode"])});
+            if let Some(code) = e["code"].as_str() {
+                list["TR"] = json!({"uri": format!("{host}/{}?t={code}", e["mode"])});
+            }
             format!("{}=event={}", escape(&list), escape(&e))
         }
         None => escape(&list),
@@ -524,14 +571,12 @@ async fn play(state: State<Shared>, Path(mode): Path<String>, req: Request<Body>
     entry(state, mode, req).await
 }
 
-/// Built files have a hash in their name and never change. Pages and lists must
+/// Built files, skins and images have a hash in their address and never change. Pages and lists must
 /// be checked every time: an old page asks for scripts that a deploy removed.
 async fn cache_rules(req: Request<Body>, next: middleware::Next) -> Response {
     let path = req.uri().path();
     let rule = if path.starts_with("/assets/") {
         "public, max-age=31536000, immutable"
-    } else if path.starts_with("/img/") {
-        "public, max-age=3600"
     } else {
         "no-cache"
     };

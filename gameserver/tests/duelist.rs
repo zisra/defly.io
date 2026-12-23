@@ -19,6 +19,14 @@ fn ask(w: &mut World, id: i32, to: i32) {
     m.extend(to.to_be_bytes());
     w.message(id, &m);
 }
+fn shoot(w: &mut World, id: i32, way: Option<f64>, aim: f64) {
+    let mut m = vec![2u8, 1 | (way.is_some() as u8) << 1];
+    m.extend((way.unwrap_or(0.0) as f32).to_be_bytes());
+    m.extend((aim as f32).to_be_bytes());
+    m.extend([0, 0]);
+    m.extend(10f32.to_be_bytes());
+    w.message(id, &m);
+}
 fn steps(w: &mut World, crew: &mut Crew, n: i32) {
     for _ in 0..n {
         crew.host.tick(w, true);
@@ -103,6 +111,9 @@ fn shoots_towers_and_avoids_walls() {
             if w.players[&me].arena.is_none() {
                 break;
             }
+            // Somebody who shoots away from the bot is still in the fight.
+            let (p, e) = (w.players[&me].p, w.players[&bot].p);
+            shoot(&mut w, me, None, (p.1 - e.1).atan2(p.0 - e.0));
             broken = broken.max(6 - w.t.dots.values().filter(|d| d.owner == me).count().min(6));
             steps(&mut w, &mut crew, 1);
         }
@@ -146,6 +157,7 @@ fn leaves_when_switched_off() {
     steps(&mut w, &mut crew, 40);
     assert!(w.players[&me].arena.is_some());
     for _ in 0..60 * 60 {
+        shoot(&mut w, me, None, 0.0);
         crew.host.tick(&mut w, false);
         w.step();
         if w.players[&me].arena.is_none() {
@@ -157,4 +169,45 @@ fn leaves_when_switched_off() {
     assert!(crew.is_empty() && !w.players.contains_key(&bot));
     crew.host.tick(&mut w, true);
     assert_eq!(crew.len(), 1);
+}
+
+/// Somebody who only flies around is never killed, but shot past on both sides.
+#[test]
+fn spares_those_who_do_not_shoot() {
+    for seed in 0..60 {
+        let (mut w, mut crew, me) = lobby(seed + 100);
+        let bot = crew.host.id().unwrap();
+        ask(&mut w, me, bot);
+        steps(&mut w, &mut crew, 60);
+        let (mut left, mut right, mut way) = (0, 0, 0.0f64);
+        let mut moved = 0;
+        for t in 0..90 * 60 {
+            if t % 40 == 0 {
+                way = w.rand() * 6.28;
+            }
+            // A third stands still, a third flies around, a third follows the bot.
+            let (p, e) = (&w.players[&me], &w.players[&bot]);
+            assert!(p.arena.is_some(), "seed {seed}: over after {t} ticks, person dead {}, bot dead {}", p.deaths, e.deaths);
+            let ahead = (e.p.1 - p.p.1).atan2(e.p.0 - p.p.0);
+            let way = if seed % 3 == 2 && dist(p.p, e.p) > 6.0 { ahead } else { way };
+            let mut m = vec![2u8, (seed % 3 > 0) as u8 * 2];
+            m.extend((way as f32).to_be_bytes());
+            m.extend([0; 10]);
+            w.message(me, &m);
+            let before = w.players[&bot].last_shot;
+            steps(&mut w, &mut crew, 1);
+            let (p, e) = (&w.players[&me], &w.players[&bot]);
+            if e.last_shot != before {
+                let turn = (e.input.aim - (p.p.1 - e.p.1).atan2(p.p.0 - e.p.0)).sin();
+                if turn > 0.0 { left += 1 } else { right += 1 }
+            }
+            // The first seconds count as a fight.
+            moved += (t > 300 && e.input.moving) as i32;
+            assert!(!(e.sp_active || w.t.dots.values().any(|d| d.owner == bot)));
+            assert!(![4, 5].contains(&e.sp), "flashbang and teleport are never taken");
+        }
+        // It hovers and only moves a bit closer at times, unless it is followed.
+        assert!(seed % 3 == 2 || moved < 90 * 60 / 4, "seed {seed}: moved for {moved} ticks");
+        assert!(left > 15 && right > 15 && left.max(right) < 3 * left.min(right), "seed {seed}: {left} left, {right} right");
+    }
 }

@@ -1,4 +1,5 @@
-//! Everything an admin can change per mode or per tournament. Keys and defaults
+//! Everything an admin can change: per mode or per tournament in `Settings`, and
+//! for the whole server in `Common`. Keys and defaults
 //! are those of the original servers, plus some more. Values that the client has
 //! built in, like the 80% needed to win, are not here. Only changed values are stored, as a JSON
 //! object, so that better defaults reach everybody who did not touch them.
@@ -56,8 +57,6 @@ pub struct Settings {
     pub defuse_timer_ending: i32,
     pub defuse_switch_teams_every: i32,
     pub defuse_switch_map_every: i32,
-    pub welcome_message: String,
-    pub disable_chat: bool,
     pub restart_delay: i32,
     pub xp_multiplier: f64,
     pub xp_kept_percent: f64,
@@ -83,6 +82,20 @@ pub struct Settings {
     pub defuse_loss_money: i32,
 }
 
+/// What is the same in all games, tournaments included. Changes work at once.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub struct Common {
+    /// Ticks between two position packets.
+    pub position_interval: i32,
+    /// The same for players with little lag; never slower than the others.
+    pub low_lag_interval: i32,
+    /// Highest ping that counts as little lag, in ms.
+    pub low_lag_ping: i32,
+    pub welcome_message: String,
+    pub disable_chat: bool,
+}
+
 /// How a value is checked, and which control the dashboard shows for it.
 #[derive(Clone, Copy, Debug, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
@@ -94,6 +107,8 @@ pub enum Kind {
     Off,
     /// Ticks of 1/60 s, shown in seconds.
     Frames { min: i64, max: i64 },
+    /// Ticks between two updates, shown as updates per second.
+    Rate { ticks: &'static [i64] },
     /// A share from 0 to 1, shown in percent.
     Share,
     Text { max: usize },
@@ -130,6 +145,8 @@ pub struct Field {
     pub modes: &'static [i32],
 }
 
+/// Stands for all games where a mode number is expected.
+pub const EVERYWHERE: i32 = -1;
 const FFA: &[i32] = &[0];
 const TEAM: &[i32] = &[1];
 const OPEN: &[i32] = &[0, 1];
@@ -167,9 +184,6 @@ pub const FIELDS: &[Field] = &[
     advanced(field("Players", "XP_KEPT_PERCENT", "XP kept after dying", "", num(0.0, 100.0, 5.0, "percent"), OPEN)),
     advanced(field("Players", "RESTART_DELAY", "New game after a win", "", int(5, 600, "seconds"), OPEN)),
 
-    field("Chat", "WELCOME_MESSAGE", "Welcome message", "Shown in the chat of everybody who joins.", Kind::Text { max: 120 }, ALL),
-    field("Chat", "DISABLE_CHAT", "Chat", "When off, messages from admins and the game still show.", Kind::Off, ALL),
-
     field("Teams", "TEAM_COUNT", "Number of teams", "", int(2, 12, ""), TEAM),
     field("Teams", "PLAYERS_PER_TEAM", "Players per team", "", int(1, 150, ""), TEAMS),
     advanced(field("Teams", "MAX_TEAM_PLAYER_DIFFERENCE", "Team size difference", "Nobody can join a team that has this many players more than the smallest one.", int(1, 150, "players"), TEAMS)),
@@ -179,7 +193,7 @@ pub const FIELDS: &[Field] = &[
     advanced(field("Teams", "DISABLE_JOIN_LOG", "Join and leave messages", "", Kind::Off, TEAMS)),
     field("Teams", "DEFUSE_DISABLE_TEAM_BALANCING", "Balance teams", "Players move to the smaller team between rounds.", Kind::Off, DEFUSE),
 
-    field("Map", "MAP_FILE", "Maps", "Several maps take turns, and players vote for the next one.", Kind::Maps { max: 40 }, ALL),
+    field("Map", "MAP_FILE", "Maps", "Several maps take turns.", Kind::Maps { max: 40 }, ALL),
     field("Map", "MAP_SIZE", "Size of the open field", "Maps have their own size.", num(60.0, 5000.0, 10.0, "units"), OPEN),
     field("Map", "MAP_SHAPE", "Shape of the open field", "", Kind::Choice { options: &["Square", "Hexagon", "Circle"] }, OPEN),
     advanced(field("Map", "SEND_WALLS_MINIMAP", "Show map walls on the minimap", "", Kind::Bool, WORLD)),
@@ -216,7 +230,7 @@ pub const FIELDS: &[Field] = &[
     advanced(field("Rounds", "DEFUSE_TIMER_ENDING", "After a round", "At least 10 seconds when there is a map vote.", int(1, 120, "seconds"), DEFUSE)),
     field("Rounds", "DEFUSE_SWITCH_TEAMS_EVERY", "Switch sides every", "", int(1, 1000, "rounds"), DEFUSE),
     field("Rounds", "DEFUSE_SWITCH_MAP_EVERY", "Switch map every", "", int(1, 1000, "rounds"), DEFUSE),
-    field("Rounds", "DEFUSE_DISABLE_MAP_VOTE", "Map votes", "When off, the maps take turns.", Kind::Off, DEFUSE),
+    field("Rounds", "DEFUSE_DISABLE_MAP_VOTE", "Map votes", "Players vote for the next map. When off, the maps take turns.", Kind::Off, DEFUSE),
 
     field("Bomb and money", "DEFUSE_PLANT_TIME", "Time to plant", "", int(1, 60, "seconds"), DEFUSE),
     field("Bomb and money", "DEFUSE_DEFUSE_TIME", "Time to defuse", "", int(1, 60, "seconds"), DEFUSE),
@@ -235,9 +249,19 @@ pub const FIELDS: &[Field] = &[
     advanced(field("Events", "TOURNAMENT_MODE", "Tournament rules", "Teams stay open above 70% of the map, and their shares are logged every 10 seconds.", Kind::Bool, TEAM)),
 ];
 
+const RATES: Kind = Kind::Rate { ticks: &[1, 2, 3, 4, 6, 10] };
+/// The settings in `Common`.
+pub const COMMON: &[Field] = &[
+    field("Smoothing", "POSITION_INTERVAL", "Position updates", "How often players are told where the others are; the game smooths what is in between. The original sends 15 per second. More is snappier, but takes more traffic and can jitter on bad connections.", RATES, &[EVERYWHERE]),
+    field("Smoothing", "LOW_LAG_INTERVAL", "Position updates with little lag", "For players with a low ping, for example on the same computer or network. They never get fewer than the others.", RATES, &[EVERYWHERE]),
+    field("Smoothing", "LOW_LAG_PING", "Highest ping for little lag", "The Rooms page shows the ping of every player.", int(1, 500, "ms"), &[EVERYWHERE]),
+    field("Chat", "WELCOME_MESSAGE", "Welcome message", "Shown in the chat of everybody who joins.", Kind::Text { max: 120 }, &[EVERYWHERE]),
+    field("Chat", "DISABLE_CHAT", "Chat", "When off, messages from admins and the game still show.", Kind::Off, &[EVERYWHERE]),
+];
+
 /// Skins the client knows.
 pub fn skin_exists(id: i64) -> bool {
-    matches!(id, 1..=79 | 81..=139 | 1000..=1048)
+    matches!(id, 1..=79 | 81..=140 | 1000..=1048)
 }
 
 impl Field {
@@ -257,6 +281,7 @@ impl Field {
                 let what = format!("{:.2} to {:.2} seconds", min as f64 / 60.0, max as f64 / 60.0);
                 json!(v.as_i64().filter(|n| (min..=max).contains(n)).ok_or_else(|| bad(&what))?)
             }
+            Kind::Rate { ticks } => json!(v.as_i64().filter(|n| ticks.contains(n)).ok_or_else(|| bad("not one of the choices"))?),
             Kind::Share => json!(v.as_f64().filter(|n| (0.0..=1.0).contains(n)).ok_or_else(|| bad("0 to 100 percent"))?),
             Kind::Int { min, max, .. } => {
                 json!(v.as_i64().filter(|n| (min..=max).contains(n)).ok_or_else(|| bad(&format!("a whole number from {min} to {max}")))?)
@@ -333,6 +358,55 @@ impl Field {
     }
 }
 
+impl Default for Common {
+    fn default() -> Self {
+        Common {
+            position_interval: POSITION_INTERVAL,
+            low_lag_interval: POSITION_INTERVAL,
+            low_lag_ping: 40,
+            welcome_message: String::new(),
+            disable_chat: false,
+        }
+    }
+}
+
+impl Common {
+    pub fn values(&self) -> Values {
+        match serde_json::to_value(self) {
+            Ok(Value::Object(m)) => m,
+            _ => Values::new(),
+        }
+    }
+    /// The defaults with some values changed; says what is wrong otherwise.
+    pub fn with(changes: &Values) -> Result<Self, String> {
+        let mut all = Self::default().values();
+        for (key, v) in changes {
+            let f = COMMON.iter().find(|f| f.key == key).ok_or_else(|| format!("{key}: is not a setting for all games"))?;
+            all.insert(key.clone(), f.check(v)?);
+        }
+        serde_json::from_value(Value::Object(all)).map_err(|e| e.to_string())
+    }
+    /// What differs from the defaults.
+    pub fn changes(&self) -> Values {
+        let usual = Self::default().values();
+        self.values().into_iter().filter(|(k, v)| usual[k] != *v).collect()
+    }
+    /// Takes values for all games out of those of one mode, where older versions kept them.
+    pub fn split(v: &mut Values) -> Values {
+        let keys: Vec<String> = v.keys().filter(|k| COMMON.iter().any(|f| f.key == *k)).cloned().collect();
+        keys.into_iter().filter_map(|k| v.remove(&k).map(|x| (k, x))).collect()
+    }
+    /// Whether a player has little lag. Leaving that state takes a bit more, so that
+    /// a ping around the limit does not switch back and forth.
+    pub fn little_lag(&self, ping: i32, before: bool) -> bool {
+        ping > 0 && ping <= if before { self.low_lag_ping * 5 / 4 } else { self.low_lag_ping }
+    }
+    /// Ticks between two position packets for a player.
+    pub fn interval(&self, little_lag: bool) -> i32 {
+        if little_lag { self.position_interval.min(self.low_lag_interval) } else { self.position_interval }
+    }
+}
+
 impl Settings {
     pub fn defaults(mode: Mode) -> Self {
         let (duel, defuse) = (mode == Mode::Duel, mode == Mode::Defuse);
@@ -386,8 +460,6 @@ impl Settings {
             defuse_timer_ending: 5,
             defuse_switch_teams_every: 5,
             defuse_switch_map_every: 10,
-            welcome_message: String::new(),
-            disable_chat: false,
             restart_delay: 30,
             xp_multiplier: 1.0,
             xp_kept_percent: 50.0,
@@ -424,7 +496,10 @@ impl Settings {
     pub fn with(mode: Mode, changes: &Values) -> Result<Self, String> {
         let mut all = Self::defaults(mode).values();
         for (key, v) in changes {
-            let f = FIELDS.iter().find(|f| f.key == key).ok_or_else(|| format!("{key}: there is no such setting"))?;
+            let f = FIELDS.iter().find(|f| f.key == key).ok_or_else(|| match COMMON.iter().find(|f| f.key == key) {
+                Some(f) => format!("{}: is the same in all games", f.label),
+                None => format!("{key}: there is no such setting"),
+            })?;
             if !f.modes.contains(&mode.id()) {
                 return Err(format!("{}: has no effect in this mode", f.label));
             }

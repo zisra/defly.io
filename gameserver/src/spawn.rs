@@ -84,9 +84,32 @@ impl Reach {
         self.open.is_empty() || p.0 >= 0.0 && p.1 >= 0.0
             && self.open.get((p.1 / self.cell) as usize * self.cols + (p.0 / self.cell) as usize) == Some(&true)
     }
+
+    /// Like `has`, but exact next to walls, where the cells are not.
+    fn open_at(&self, t: &Territory, p: P) -> bool {
+        if self.has(p) {
+            return true;
+        }
+        let mut lines = Vec::new();
+        t.lines_in(&Rect::around(p, 2.0 * self.cell, 2.0 * self.cell), &mut lines);
+        (-2..=2).flat_map(|x| (-2..=2).map(move |y| (x, y))).any(|(x, y)| {
+            let c = |v: f64, by: i32| ((v / self.cell).floor() + by as f64 + 0.5) * self.cell;
+            let q = (c(p.0, x), c(p.1, y));
+            self.has(q) && !lines.iter().map(|l| &t.lines[l]).any(|l| l.owner == MAP_OWNER && segment_cross(p, q, l.pa, l.pb).is_some())
+        })
+    }
 }
 
 impl World {
+    /// Whether nobody may be here: in a grey area or on a map wall. Closed places
+    /// without grey are fine.
+    pub fn off_limits(&self, p: P) -> bool {
+        let mut lines = Vec::new();
+        self.t.lines_in(&Rect::around(p, 1.0, 1.0), &mut lines);
+        self.t.zone_at(p, |z| z.owner == MAP_OWNER).is_some()
+            || lines.iter().map(|l| &self.t.lines[l]).any(|l| l.owner == MAP_OWNER && dist_to_segment(p, l.pa, l.pb) < PLAYER_WALL_RADIUS)
+    }
+
     /// A spot for a player to enter, or none if every place is dangerous.
     pub fn spawn_point(&mut self, id: i32) -> Option<P> {
         match self.cfg.mode {
@@ -115,7 +138,15 @@ impl World {
             }
         }
         let b = self.t.bounds;
-        steps.into_iter().find_map(|ease| self.best_spot(owner, ease, 600, |w| Some((w.rand() * b.w, w.rand() * b.h))))
+        let free = steps.into_iter().find_map(|ease| self.best_spot(owner, ease, 600, |w| Some((w.rand() * b.w, w.rand() * b.h))));
+        if free.is_some() || !self.cfg.tournament || self.cfg.reset_on_win {
+            return free;
+        }
+        // Nobody else could ever come back once somebody owns the whole map.
+        self.invade = true;
+        let spot = steps.into_iter().find_map(|ease| self.best_spot(owner, ease, 600, |w| Some((w.rand() * b.w, w.rand() * b.h))));
+        self.invade = false;
+        spot
     }
 
     /// A random place in the own land, larger areas more often.
@@ -151,7 +182,7 @@ impl World {
     fn safe(&self, owner: i32, p: P, ease: f64) -> bool {
         let touch = WALL_WIDTH + PLAYER_RADIUS;
         let home = self.t.zone_at(p, |z| z.owner == owner).is_some();
-        if self.t.bounds.margin(p) < if home { touch } else { 4.0 } || self.t.zone_at(p, |z| z.owner != owner).is_some() || !home && !self.reach.has(p) {
+        if self.t.bounds.margin(p) < if home { touch } else { 4.0 } || self.off_limits(p) || !self.reach.open_at(&self.t, p) || self.t.zone_at(p, |z| z.owner != owner && !self.invade).is_some() {
             return false;
         }
         let s = &self.cfg.s;

@@ -1,28 +1,11 @@
-// Flickering chat in 1v1 mode
-// Make modals dark in dark mode
-// More space for text
-// Search for "// FIX"
-
 import anime from "animejs";
-import "import-jquery";
-import jquery from "jquery";
-import "jquery-ui-bundle";
-import "jquery-ui-bundle/jquery-ui.css";
 import * as PIXI from "pixi.js";
-import addSkins from "./add-skins.json";
+import addSkins from "./skins.json";
 import skinCategoriesImport from "./skin-categories.json";
 
-window.$ = window.jQuery = jquery;
-
-const DAMPING = -0.05;
 const BADGE_COUNT = 61;
 const LOAD_COOLDOWN = 10;
 var skinCategories = skinCategoriesImport.categories;
-const SERVER_URL =
-  window.DEFLY_API_URL ||
-  (window.location.port === "5173"
-    ? "http://localhost:8000"
-    : window.location.origin);
 
 function loadBadges() {
   const badgeSelect = document.getElementById("badge-select");
@@ -311,15 +294,18 @@ var M;
 var u;
 var E;
 var _;
-var i;
 var w;
-var deflyServer = "http://s.defly.io";
 var serverUri = "192.168.0.12:3000";
 var O = false;
 var e = 0;
 var N = false;
 var zz = 1;
 var Vz = 0;
+// How many frames the game may run ahead of the server
+var frameShiftMin = 0;
+var frameShiftMax = 2;
+var frameShift = 0;
+var showFrameShift = false;
 var lz = 0;
 var Dz = [];
 var vz = 0;
@@ -348,10 +334,7 @@ var playerBadges = {};
 var cachedSkins = {};
 var selectedSkin = localStorage.getItem("playerSkin") || 1;
 var selectedColor = localStorage.getItem("playerSkinColor") || -1;
-var googleLoggedIn = false;
-var facebookLoggedIn = false;
 var xz = false;
-var Sz = 0;
 var Rz = 0;
 var yz = 0;
 var bz = 0;
@@ -359,8 +342,6 @@ var Xz = 0;
 var Hz = false;
 var rz = 0;
 var possibleUpgrades = [8, 8, 8, 8, 8, 8, 8];
-var uz = 0;
-var Ez = 0;
 
 var playerLine;
 var wz;
@@ -381,8 +362,6 @@ var PV = false;
 var LV = false;
 var WV = false;
 var gV = 2;
-var hV = false;
-var UV = false;
 var tV = false;
 var kothCoordinates = null;
 var aV = false;
@@ -683,10 +662,10 @@ function sanitizeText(z, V) {
   for (
     var l = (z = z
         .replace(
-          /[â–ˆâ¸»ååï·½ð’«à¯µá€ª\u00AD\u200A\u200B\u200C\u200D\u200E\u200F\u2060\ufeffÖ¼\u05BC\u202e\u202f]/g,
+          /[\u2588\u2e3b\u534d\u5350\ufdfd\u{1242b}\u0bf5\u102a\u00AD\u200A\u200B\u200C\u200D\u200E\u200F\u2060\ufeff\u05BC\u202e\u202f]/gu,
           "",
         )
-        .replace(/ðŸ–•/g, "")
+        .replace(/\u{1f595}/gu, "")
         .replace(/\u0391/g, "A")
         .replace(/\u0392/g, "B")
         .replace(/\u0395/g, "E")
@@ -746,7 +725,6 @@ function sanitizeText(z, V) {
   }
 })();
 
-var Zl = false;
 
 var isMobile =
   (() => {
@@ -906,21 +884,36 @@ function bl() {
               P = P.slice(6);
               var L = JSON.parse(P);
               tourneyEvent = L;
-              L.date ||= new Date(parseInt(L.ts)).toLocaleString();
+              L.date ||= new Date(parseInt(L.ts)).toLocaleString([], {
+                weekday: "short",
+                month: "short",
+                day: "numeric",
+                hour: "numeric",
+                minute: "2-digit",
+              });
               var W = new Date(L.ts ? parseInt(L.ts) : L.date).getTime();
               var g = Date.now();
               var untilStart = W - g;
               var m = L.duration || 1;
               var h = document.getElementById("event-placeholder");
-              if (h && untilStart >= -86400000) {
+              if (h && (L.results || untilStart >= -86400000 - m * 3600000)) {
                 var U = document.createElement("div");
                 U.className = "event";
                 U.innerHTML =
-                  "<span>" +
+                  '<span class="name">' +
                   escapeText(L.title) +
-                  '</span> - <span class="date">' +
-                  L.date +
-                  "</span> - <a onclick=\"document.getElementById('event-popup').style.display='block';\">click for details</a>";
+                  '</span><span class="date">' +
+                  (L.results
+                    ? L.winner
+                      ? escapeText(L.winner) + " won"
+                      : "Finished"
+                    : L.date) +
+                  "</span>" +
+                  (L.results
+                    ? '<a href="' +
+                      escapeText(L.results) +
+                      '" target="_blank">Player stats</a>'
+                    : "<a onclick=\"document.getElementById('event-popup').style.display='block';\">Details</a>");
                 h.parentNode.replaceChild(U, h);
                 document.getElementById("event-title").innerHTML =
                   escapeText(L.title) +
@@ -931,7 +924,7 @@ function bl() {
                   L.details,
                 );
               }
-              if (h && untilStart >= m * -3600000) {
+              if (h && !L.results && untilStart >= m * -3600000) {
                 var t = () => {
                   var z = Date.now();
                   var V = W - z;
@@ -945,14 +938,14 @@ function bl() {
                     (l > 0 || D > 0 ? D + "h " : "") +
                     (l > 0 || D > 0 || v > 0 ? v + "m " : "") +
                     c +
-                    "s </button><a onclick=\"document.getElementById('event-popup').style.display='block'\"> ?</a>";
+                    "s</button>";
                   if (V < m * -3600000) {
                     document.getElementById("tourney-countdown").style.display =
                       "none";
                   } else if (V < 0) {
                     clearInterval(w);
                     document.getElementById("tourney-countdown").innerHTML =
-                      '<button class="orange button animated pulse" onclick="defly.joinTourney()">Join the tournament</button>';
+                      '<button class="accent button animated pulse" onclick="defly.joinTourney()">Join the tournament</button>';
                   }
                 };
                 w = setInterval(t, 1000);
@@ -1012,20 +1005,20 @@ function startSession() {
   opcode = "local-session";
   pingServer();
 }
+var welcomedTeam = 0;
 function pingServer() {
   if (q) {
     console.error("Already connected to server");
     return;
   }
+  welcomedTeam = 0;
   document.getElementById("play-button").style.display = "none";
   document.getElementById("play-spinner").style.display = "block";
   cl = {};
   cachedSkins = {};
-  console.log("xxx", serverUri);
   q = new WebSocket(getWebsocketUri(serverUri));
   q.binaryType = "arraybuffer";
   q.addEventListener("open", () => {
-    console.log("socket connected");
     m = document.getElementById("username").value.substring(0, 12);
     if (m.length === 0) {
       m = "Player";
@@ -1046,9 +1039,8 @@ function pingServer() {
     writeString(view, 1, m);
     writeString(view, 1 + usernameLen + 1, D);
     view.setInt32(2 + usernameLen + 1 + tokenLen, selectedSkin);
-    console.log(selectedSkin);
     view.setInt32(2 + usernameLen + 1 + tokenLen + 4, qz);
-    // FIX: Create;
+
     view.setUint8(
       2 + usernameLen + 1 + tokenLen + 4 + 4,
       parseInt(localStorage.getItem("badge")) ||
@@ -1066,59 +1058,44 @@ function pingServer() {
       "error",
     );
   });
-  q.addEventListener("close", (e) => {
-    console.log("socket closed", e);
-    if (O) {
-      return;
-    }
-    if (e.reason === "no-session") {
-      dl("Your session was not found, try again", "", () => {
-        document.location.reload();
-      });
-    } else if (e.reason === "duplicate-session") {
-      dl(
-        "You have been kicked out because someone else just connected with the same account",
-        "",
-        () => {
-          document.location.reload();
-        },
-      );
-    } else if (e.code === 0 && xz) {
-      dl("You have been kicked out for inactivity.", "", () => {
-        document.location.reload();
-      });
-    } else if (e.code === 0) {
-      dl(
-        "Connection to the server failed. Please try again in a few minutes and contact us if the problem persists.",
-        "",
-        () => {
-          document.location.reload();
-        },
-      );
-    } else {
-      if (XV[HV] && !n) {
-        const retry = new DataView(new ArrayBuffer(10));
-        retry.setUint8(0, 10);
-        retry.setInt32(1, HV);
-        retry.setUint8(5, 0);
-        retry.setInt32(6, 0);
-        xv(retry);
-      }
-      dl(
-        xz
-          ? "You have been kicked out for inactivity."
-          : "The connection to the server has been lost.",
-        "",
-        () => {
-          document.getElementById("internet-issue").style.display = "none";
-          document.getElementById("respawn-buttons").style.display = "none";
-          document.getElementById("respawn-buttons-gm2").style.display = "none";
-          MainLoop.stop();
-          if (gameMode === 4) {
+  q.addEventListener("close", () => {
+    if (!O) {
+      if (e == 0) {
+        dl(
+          xz
+            ? "You have been kicked out for inactivity."
+            : "Connection to the server failed. Please try again in a few minutes and contact us if the problem persists.",
+          "",
+          () => {
             document.location.reload();
-          }
-        },
-      );
+          },
+        );
+      } else {
+        if (XV[HV] && !n) {
+          const retry = new DataView(new ArrayBuffer(10));
+          retry.setUint8(0, 10);
+          retry.setInt32(1, HV);
+          retry.setUint8(5, 0);
+          retry.setInt32(6, 0);
+          xv(retry);
+        }
+        dl(
+          xz
+            ? "You have been kicked out for inactivity."
+            : "The connection to the server has been lost.",
+          "",
+          () => {
+            document.getElementById("internet-issue").style.display = "none";
+            document.getElementById("respawn-buttons").style.display = "none";
+            document.getElementById("respawn-buttons-gm2").style.display =
+              "none";
+            MainLoop.stop();
+            if (gameMode === 4) {
+              document.location.reload();
+            }
+          },
+        );
+      }
     }
     q = null;
     O = false;
@@ -1183,7 +1160,6 @@ function il() {
     }
   }
 }
-var wl = false;
 
 function backToHomepage() {
   MainLoop.stop();
@@ -1210,7 +1186,7 @@ function Ol(z) {
     case 1:
       console.error("received map unavailable");
       Al++;
-      if ((gameMode != 0 && gameMode != 1 && gameMode != 3) || e != 1) {
+      if ((gameMode != 0 && gameMode != 1) || e != 1) {
         if (gameMode == 1 && yv != -1) {
           setTimeout(() => {
             bv(yv);
@@ -1229,10 +1205,6 @@ function Ol(z) {
       break;
     case 2:
       ((z) => {
-        try {
-          var V = document.getElementById("cp-iframe");
-          V.parentNode.replaceChild(V.cloneNode(), V);
-        } catch (z) {}
         xL();
         t.removeChildren();
         j.removeChildren();
@@ -1272,7 +1244,6 @@ function Ol(z) {
         trackedPlayerId = 0;
         lz = 0;
         Vz = 0;
-        nP = 60;
         HV = z.getInt32(1);
         lz = z.getInt32(5);
         Oz = z.getFloat32(9);
@@ -1302,7 +1273,7 @@ function Ol(z) {
         }
         if (z.byteLength >= 82) {
           Pz = z.getUint8(81);
-          if ((gameMode == 0 || gameMode == 3 || gameMode == 4) && Pz >= 1) {
+          if ((gameMode == 0 || gameMode == 4) && Pz >= 1) {
             cl[1] = 5066061;
           }
         }
@@ -1349,14 +1320,8 @@ function Ol(z) {
           }
         }
         jD();
-        if (gameMode == 0 || gameMode == 1 || gameMode == 2 || gameMode == 4) {
-          E = new zP(Oz, ez, 2);
-          _ = new zP(Oz, ez, 2);
-        } else if (gameMode == 3) {
-          E = new zP(Oz, ez, 2);
-          _ = new zP(Oz, ez, 2);
-          i = new zP(Oz, ez, 2);
-        }
+        E = new zP(Oz, ez, 2);
+        _ = new zP(Oz, ez, 2);
         if (gameMode != 4) {
           players[HV] = m;
         }
@@ -1392,21 +1357,6 @@ function Ol(z) {
         Dz = [];
         MainLoop.start();
         h.view.style.display = "block";
-        if ((y = document.getElementById("defly-io_300x250")) && !_P) {
-          y.parentElement.removeChild(y);
-          document
-            .getElementById(
-              `respawn-promo${gameMode == 2 ? "-gm2" : gameMode == 4 ? "-gm4" : ""}`,
-            )
-            .appendChild(y);
-        }
-        if (gameMode == 2 && !_P) {
-          var y = document.getElementById("defly-io_728x90");
-          if (y) {
-            y.parentElement.removeChild(y);
-            document.getElementById("curse-promo-gm2").appendChild(y);
-          }
-        }
         if (gameMode == 1) {
           var b = "";
           for (var c = 0; c < _V; c++) {
@@ -1528,7 +1478,15 @@ function Ol(z) {
           z.set([99], 0);
           q.send(z);
         })();
-        if ((gameMode == 1 || gameMode == 2) && !isMobile && !mc) {
+        if (
+          (gameMode == 1 || gameMode == 2) &&
+          !isMobile &&
+          !mc &&
+          welcomedTeam != MV
+        ) {
+          // This packet also comes with every respawn and round.
+          const first = welcomedTeam == 0;
+          welcomedTeam = MV;
           XD(
             "Welcome to Team " +
               colorNamesNew[MV - 1] +
@@ -1541,22 +1499,15 @@ function Ol(z) {
                   "] to show your teammates positions"
                 : ""),
             PV ? "info-dark" : "info",
-            LV ||
-              XD(
-                "Press ENTER to chat with your teammates",
-                PV ? "info-dark" : "info",
-              ),
           );
-        }
-        if (gameMode != 2 || mc) {
-          if (!L && gameMode == 3) {
-            var I = document.getElementById("choose-superpower");
-            var A = I.getElementsByTagName("td");
-            A[3].innerHTML = "Grenade";
-            A[9].innerHTML =
-              '<div class="icon" onclick="defly.selectSuperpower(6);"><img src="img/sp6.png"></div>';
+          if (first && !LV) {
+            XD(
+              "Press ENTER to chat with your teammates",
+              PV ? "info-dark" : "info",
+            );
           }
-        } else {
+        }
+        if (gameMode == 2 && !mc) {
           document.getElementById("buy-screen").style.display = "block";
         }
         CD();
@@ -1570,7 +1521,7 @@ function Ol(z) {
           window.location.hash =
             "#" + gameMode + "-" + serverUri.replace(".defly.io", "");
         }
-        if (!!isTourneyOrganizer && !hD && (gameMode == 0 || gameMode == 3)) {
+        if (!!isTourneyOrganizer && !hD && gameMode == 0) {
           hc(5);
           hD = setInterval(() => {
             hc(5);
@@ -1599,7 +1550,7 @@ function Ol(z) {
             O.innerText = "5";
             document.body.appendChild(O);
             const z = Date.now();
-            V = setInterval(() => {
+            var V = setInterval(() => {
               const l = Date.now() - z;
               if (l >= 5000) {
                 clearInterval(V);
@@ -1631,18 +1582,18 @@ function Ol(z) {
       ((z) => {
         oD = new Date().getTime();
         var V = z.getInt32(1);
-        if (lz - (Vz = V) >= 4) {
-          var l = Math.max(1, Math.ceil((lz - Vz) / 10));
-          0;
-          lz -= Math.max(1, Math.ceil((lz - Vz) / 10));
+        Vz = V;
+        if (lz - Vz >= frameShiftMax) {
+          var l = Math.max(1, Math.ceil((lz - Vz - frameShiftMax) / 10));
+          lz -= l;
           uv(-l);
         }
-        if (Vz - lz >= 4) {
-          var l = Math.max(1, Math.ceil((Vz - lz) / 10));
-          0;
+        if (lz - Vz <= frameShiftMin) {
+          var l = Math.max(1, Math.ceil((Vz + frameShiftMin - lz) / 10));
           lz += l;
           uv(l);
         }
+        frameShift = lz - Vz;
         if (Vz > lz) {
           Dz.push({
             turn: Vz,
@@ -1719,7 +1670,7 @@ function Ol(z) {
             // Do nothing if already exists
             0;
           } else {
-            var U = Wv(P, g, q);
+            var U = Wv(P);
             var t = new PIXI.Sprite(F[U]);
             t.x = L;
             t.y = W;
@@ -1752,7 +1703,7 @@ function Ol(z) {
             t.dotId = c;
             a.addChild(t);
             dots[c] = t;
-            if (t.hp != t.maxHP && gameMode != 3) {
+            if (t.hp != t.maxHP) {
               t.healthBar = Zv(t);
               p.addChild(t.healthBar);
               t.healthBar.outer.width = (t.healthBar.width * t.hp) / t.maxHP;
@@ -1760,14 +1711,11 @@ function Ol(z) {
             if (m > 0) {
               Lv(t, m);
             }
-            if ((gameMode == 0 || gameMode == 3) && P == HV) {
+            if (gameMode == 0 && P == HV) {
               jP = true;
             }
             if (E) {
               E.add(t, t.position);
-              if (gameMode == 3) {
-                av(t);
-              }
             }
           }
         }
@@ -1820,12 +1768,10 @@ function Ol(z) {
               h.alpha = 0;
               anime({
                 targets: h,
-                alpha: gameMode == 3 && q.isCaptured ? 0.6 : 1,
+                alpha: 1,
                 duration: 250,
                 easing: "linear",
               });
-            } else if (gameMode == 3 && q.isCaptured) {
-              h.alpha = 0.6;
             }
           }
         }
@@ -1909,7 +1855,7 @@ function Ol(z) {
             document.getElementById("map-control-bar-value").style.width =
               h + "%";
           }
-          if (gameMode != 2 && gameMode != 3 && Mv < 80 && h >= 80 && !vv) {
+          if (gameMode != 2 && Mv < 80 && h >= 80 && !vv) {
             showAlert("You reached 80%, now kill everyone to win!", 20000);
           }
           Mv = h;
@@ -1975,9 +1921,6 @@ function Ol(z) {
         q.y = P;
         q.sx = L;
         q.sy = W;
-        if (hV || UV) {
-          q.rotation = Math.atan2(W, L);
-        }
         q.initialTurn = V;
         q.initialX = c;
         q.initialY = P;
@@ -2139,16 +2082,12 @@ function Ol(z) {
         }
         if (dots[V]) {
           var v = dots[V];
-          if (!v.healthBar && gameMode != 3) {
+          if (!v.healthBar) {
             v.healthBar = Zv(v);
             p.addChild(v.healthBar);
           }
           v.hp -= 1;
-          if (gameMode == 3) {
-            v.texture = F["dot" + v.hp + "-" + v.maxHP];
-          } else {
-            v.healthBar.outer.width = (v.healthBar.width * v.hp) / v.maxHP;
-          }
+          v.healthBar.outer.width = (v.healthBar.width * v.hp) / v.maxHP;
         }
       })(view);
       break;
@@ -2170,9 +2109,7 @@ function Ol(z) {
             l.shield.alpha = 0;
           }
           l.hp = l.maxHP;
-          if (gameMode == 3) {
-            l.texture = F["dot" + l.hp + "-" + l.maxHP];
-          } else if (l.healthBar) {
+          if (l.healthBar) {
             p.removeChild(l.healthBar);
             delete l.healthBar;
           }
@@ -2443,6 +2380,7 @@ function Ol(z) {
         players[V] = sanitizeText(l, " ").substring(0, 12);
         if (V != HV || window.location.search !== "?skin-editor") {
           cachedSkins[V] = D;
+          preloadSkin(D);
         }
         if (XV[V]) {
           XV[V].usernameText.text = players[V];
@@ -2503,7 +2441,7 @@ function Ol(z) {
         var isVictim =
           victimId > 0 &&
           (victimId == HV ||
-            ((gameMode == 1 || gameMode == 2 || gameMode == 3) &&
+            ((gameMode == 1 || gameMode == 2) &&
               typeof uV !== "undefined" &&
               uV &&
               uV[victimId] != null &&
@@ -2559,8 +2497,7 @@ function Ol(z) {
         z.getUint8(1);
         var V = z.getFloat32(2);
         var l = z.getFloat32(6);
-        var D = z.getFloat32(10);
-        z.getFloat32(14);
+        // The rest was the coins of the player's account.
         var v = (V * 100) / tD;
         if (
           gameMode == 1 &&
@@ -2574,17 +2511,10 @@ function Ol(z) {
           document.getElementById("respawn-max-score").innerHTML =
             Math.floor(l);
         }
-        document.getElementById(
-          "respawn-earned-coins" + (gameMode == 2 ? "-gm2" : ""),
-        ).innerHTML =
-          googleLoggedIn || facebookLoggedIn || D < 1
-            ? Math.floor(D)
-            : '<span style="text-decoration: line-through;">' +
-              Math.floor(D) +
-              "</span> 0";
-        document.getElementById(
-          "respawn-panel-earnings" + (gameMode == 2 ? "-gm2" : ""),
-        ).style.display = "table-cell";
+        if (gameMode != 2) {
+          document.getElementById("respawn-panel-earnings").style.display =
+            "table-cell";
+        }
       })(view);
       break;
     case 35:
@@ -2693,12 +2623,19 @@ function Ol(z) {
             if (j == 16252714) {
               j = 13817893;
             }
-            U +=
-              '<td><button class="button" style="background-color: ' +
-              HP(j) +
-              '" onclick="defly.selectTeam(' +
-              t +
-              ');">Select</button></td>';
+            if (v[t].available) {
+              U +=
+                '<td><button class="button" style="background-color: ' +
+                HP(j) +
+                '" onclick="defly.selectTeam(' +
+                t +
+                ');">Select</button></td>';
+            } else {
+              U +=
+                '<td><button class="button disabled" style="background-color: ' +
+                HP(j) +
+                '">Unavailable</button></td>';
+            }
           }
           U += "</tr>";
         }
@@ -2713,9 +2650,6 @@ function Ol(z) {
           document.getElementById("choose-team-popup").style.display = "block";
           clearTimeout(Sv);
           Sv = setTimeout(Xv, CV ? 1000 : 10000);
-          if (document.getElementById("youtube-live")) {
-            document.getElementById("youtube-live").style.display = "none";
-          }
         }
         if (isTourneyOrganizer && !hD) {
           hD = setInterval(() => {
@@ -2790,13 +2724,6 @@ function Ol(z) {
               : V == HV
                 ? "You defeated " + escapeText(players[l])
                 : "You lost to " + escapeText(players[V]);
-          document.getElementById("respawn-earned-coins-gm4").innerHTML = D
-            ? 0
-            : V == HV
-              ? 10
-              : 0;
-          document.getElementById("respawn-total-earned-coins-gm4").innerHTML =
-            Rz * 10;
         } else {
           if (document.getElementById("game-won")) {
             document.body.removeChild(document.getElementById("game-won"));
@@ -2833,12 +2760,6 @@ function Ol(z) {
               '</td></tr><tr><td class="stat">Kills:</td><td class="value">' +
               Rz +
               "</td></tr>";
-            if (googleLoggedIn || facebookLoggedIn) {
-              W.innerHTML +=
-                '<tr><td class="stat">Coins earned:</td><td class="value"><span>' +
-                CL(gameMode, g) +
-                '</span> <img src="img/coin.png"></td></tr>';
-            }
             c.appendChild(P);
             L.appendChild(W);
             c.appendChild(L);
@@ -3234,7 +3155,6 @@ function Ol(z) {
           });
           D += '<div onclick="defly.voteForMap(' + v + ');">' + P + "</div>";
         }
-        console.log("received map to vote for", uD);
         document.getElementById("map-vote-candidates").innerHTML = D;
         document.getElementById("map-vote").style.display = "block";
       })(view);
@@ -3283,7 +3203,6 @@ function Ol(z) {
         var v = z.getUint8(13) > 0;
         var c = z.getFloat32(14);
         var P = z.getFloat32(18);
-        console.log("INPUT", V, v, l, D, c, P);
         if (XV[trackedPlayerId]) {
           var L = new PIXI.Sprite(F.shoot);
           L.anchor.set(0.5);
@@ -3341,8 +3260,12 @@ function Ol(z) {
         var V = false;
         if (!wD) {
           document.getElementById("homepage").style.display = "none";
-          document.getElementById("homepage").style.display = "none";
           _D();
+          XD(
+            "Welcome to the 1v1 lobby. Click a player to challenge them." +
+              (LV || isMobile ? "" : " Press ENTER to chat."),
+            PV ? "info-dark" : "info",
+          );
           V = true;
           document
             .getElementById("gm-1v1-button-continue")
@@ -3358,17 +3281,6 @@ function Ol(z) {
             .addEventListener("click", () => {
               Tc(-1);
               _D();
-              if (
-                typeof aiptag != "undefined" &&
-                aiptag.cmd.display.push &&
-                !_P &&
-                Date.now() - uz > 30000
-              ) {
-                aiptag.cmd.display.push(() => {
-                  aipDisplayTag.display("defly-io_300x250");
-                });
-                uz = Date.now();
-              }
             });
           document
             .getElementById("spectate-1v1-previous-button")
@@ -3389,12 +3301,6 @@ function Ol(z) {
                 AD(V);
               });
             }
-          }
-          if (typeof aiptag != "undefined" && aiptag.cmd.display.push && !_P) {
-            aiptag.cmd.display.push(() => {
-              aipDisplayTag.display("defly-io_300x250");
-            });
-            uz = Date.now();
           }
           wD = true;
         }
@@ -3454,7 +3360,7 @@ function Ol(z) {
             escapeText(EV[l].name) +
             ' is challenging you, accept?</div> <div onclick="if (event.isTrusted) defly.answerChallenge(' +
             l +
-            ', true);" class="button orange">YES</div> <div onclick="if (event.isTrusted) defly.answerChallenge(' +
+            ', true);" class="button accent">YES</div> <div onclick="if (event.isTrusted) defly.answerChallenge(' +
             l +
             ', false);" class="button">NO</div></div>';
         }
@@ -3512,7 +3418,6 @@ function Ol(z) {
     case 99: {
       var c = new Date().getTime() - P;
       el(c);
-      console.log("ping is", c);
       0;
       break;
     }
@@ -4057,6 +3962,73 @@ function vD(z, V) {
   }
   return lD;
 }
+/** The default skin from the sprite sheet, which is always there. */
+var plainHelicopter;
+/** Makes a skin picture available. It loads when something asks for it the first time. */
+function addSkinPicture(name, [file, width, height]) {
+  const set = (value) =>
+    Object.defineProperty(F, name, {
+      value,
+      configurable: true,
+      enumerable: true,
+      writable: true,
+    });
+  Object.defineProperty(F, name, {
+    configurable: true,
+    enumerable: true,
+    get() {
+      const url = `${import.meta.env.BASE_URL}assets/skins/${file}`;
+      // With its size known, sprites have the right shape before the picture arrives.
+      const texture = new PIXI.Texture(
+        PIXI.BaseTexture.fromImage(url),
+        new PIXI.Rectangle(0, 0, width, height),
+      );
+      PIXI.Texture.addToCache(texture, url);
+      set(texture);
+      return texture;
+    },
+    set,
+  });
+}
+/** Calls back when all pictures of a skin are there, at once if they already are. */
+function whenSkinLoaded(skin, done) {
+  const names = [skin.base, skin.notint, ...skin.rotors.map((r) => r.img)];
+  const missing = new Set(
+    names
+      .map((name) => F[name]?.baseTexture)
+      .filter((picture) => picture && !picture.hasLoaded),
+  );
+  if (missing.size === 0) {
+    done();
+    return true;
+  }
+  for (const picture of missing) {
+    const next = () => {
+      if (missing.delete(picture) && missing.size === 0) done();
+    };
+    picture.once("loaded", next);
+    picture.once("error", next);
+  }
+  return false;
+}
+/** Loads the skins a player may appear with, so that they are there when needed. */
+function preloadSkin(id) {
+  if (gameMode == 2) return; // Everybody looks like their vehicle.
+  const ids = Gz?.length > 0 ? Gz : SV ? [72, 73, 74, 75, 76, 77, 78] : [id];
+  for (const i of ids) {
+    if (defaultSkins[i]) whenSkinLoaded(defaultSkins[i], () => {});
+  }
+}
+/** Pictures in the skin list load when they are scrolled into view. */
+const previewsToDraw = new WeakMap();
+const previewObserver = new IntersectionObserver((entries) => {
+  for (const { isIntersecting, target } of entries) {
+    if (isIntersecting) {
+      previewObserver.unobserve(target);
+      previewsToDraw.get(target)();
+    }
+  }
+});
 var cD = {};
 function PD(z, V) {
   if (cD[z.textureCacheIds[0] + "-" + V]) {
@@ -4108,28 +4080,11 @@ function LD(z, V) {
   }
   z.putImageData(l, 0, 0);
 }
-function htmlSkinPreview(z, size, showName) {
+function drawSkinPreview(container, skinData, skinId, size, color) {
   const canvas = vD(256, 256);
   const ctx = canvas.getContext("2d", {
     willReadFrequently: true,
   });
-  const skinId = parseInt(cachedSkins[z]) || 1;
-  let skinData = defaultSkins[skinId];
-  if (!skinData && window.location.search === "?skin-editor") {
-    skinData = defaultSkins[1];
-  }
-  const container = document.createElement("div");
-  container.skinId = skinId;
-  container.style.position = "relative";
-  container.style.display = "inline-block";
-  container.style.width = `${size}px`;
-  container.style.height = `${size + (showName ? 40 : 0)}px`; // leave space for name
-  container.previewSize = size;
-  container.showName = Boolean(showName);
-  if (!skinData) {
-    container.className = "loading";
-    return container;
-  }
   ctx.clearRect(0, 0, 256, 256);
   ctx.globalCompositeOperation = "source-over";
   const baseImage = document.createElement("img");
@@ -4143,7 +4098,7 @@ function htmlSkinPreview(z, size, showName) {
   baseImage.addEventListener("click", () => {
     defly.chooseSkin();
   });
-  if (F[skinData.base]) {
+  if (F[skinData.base]?.baseTexture.hasLoaded) {
     const base = F[skinData.base];
     ctx.drawImage(
       base.baseTexture.source,
@@ -4156,9 +4111,9 @@ function htmlSkinPreview(z, size, showName) {
       256,
       256,
     );
-    LD(ctx, generateColor(z));
+    LD(ctx, color);
   }
-  if (F[skinData.notint]) {
+  if (F[skinData.notint]?.baseTexture.hasLoaded) {
     const overlay = F[skinData.notint];
     ctx.drawImage(
       overlay.baseTexture.source,
@@ -4173,7 +4128,9 @@ function htmlSkinPreview(z, size, showName) {
     );
   }
   baseImage.src = canvas.toDataURL("image/png");
-  container.appendChild(baseImage);
+  // The name may already be there.
+  const name = container.firstChild;
+  container.insertBefore(baseImage, name);
 
   // Rotor logic (unchanged)...
   const visibilityGroup = [
@@ -4182,7 +4139,10 @@ function htmlSkinPreview(z, size, showName) {
   const visibility = visibilityGroup.includes(skinId) ? 1 : 2;
   container.rotors = [];
   for (const rotor of skinData.rotors) {
-    if (!F[rotor.img] || parseInt(rotor.visibility) === visibility) {
+    if (
+      !F[rotor.img]?.baseTexture.hasLoaded ||
+      parseInt(rotor.visibility) === visibility
+    ) {
       continue;
     }
     const rotorImg = document.createElement("img");
@@ -4229,7 +4189,7 @@ function htmlSkinPreview(z, size, showName) {
         256,
       );
       ctx.restore();
-      LD(ctx, generateColor(z));
+      LD(ctx, color);
       rotorSrc = canvas.toDataURL("image/png");
     } else {
       rotorSrc = PD(tex, 256);
@@ -4241,10 +4201,52 @@ function htmlSkinPreview(z, size, showName) {
       rotorImg.style.animation = `spin ${(Math.PI * 2) / -rotor.speed}s linear infinite`;
     }
     if (rotor.layer !== undefined) {
-      container.insertBefore(rotorImg, container.childNodes[rotor.layer]);
+      container.insertBefore(
+        rotorImg,
+        container.childNodes[rotor.layer] || name,
+      );
     } else {
-      container.appendChild(rotorImg);
+      container.insertBefore(rotorImg, name);
     }
+  }
+}
+function htmlSkinPreview(z, size, showName) {
+  const skinId = parseInt(cachedSkins[z]) || 1;
+  let skinData = defaultSkins[skinId];
+  if (!skinData && window.location.search === "?skin-editor") {
+    skinData = defaultSkins[1];
+  }
+  const container = document.createElement("div");
+  container.skinId = skinId;
+  container.style.position = "relative";
+  container.style.display = "inline-block";
+  container.style.width = `${size}px`;
+  container.style.height = `${size + (showName ? 40 : 0)}px`; // leave space for name
+  container.previewSize = size;
+  container.showName = Boolean(showName);
+  if (!skinData) {
+    container.className = "loading";
+    return container;
+  }
+  const color = generateColor(z);
+  const pictures = [skinData.base, skinData.notint].concat(
+    skinData.rotors.map((rotor) => rotor.img),
+  );
+  // Asking for a picture loads it, so look only at those that were asked for.
+  const known = pictures.every(
+    (name) => Object.getOwnPropertyDescriptor(F, name)?.get === undefined,
+  );
+  if (known && whenSkinLoaded(skinData, () => {})) {
+    drawSkinPreview(container, skinData, skinId, size, color);
+  } else {
+    container.className = "loading";
+    previewsToDraw.set(container, () =>
+      whenSkinLoaded(skinData, () => {
+        container.className = "";
+        drawSkinPreview(container, skinData, skinId, size, color);
+      }),
+    );
+    previewObserver.observe(container);
   }
   if (!showName) {
     return container;
@@ -4351,15 +4353,6 @@ function gD(z) {
     if (Gz && Gz.length > 0) {
       cachedSkins[z] = Gz[Math.floor(Math.random() * Gz.length)];
     }
-    if (hV) {
-      cachedSkins[z] = Math.floor(Math.random() * 7) + 114;
-      if (Math.random() <= 0.01) {
-        cachedSkins[z] = 121;
-      }
-    }
-    if (UV) {
-      cachedSkins[z] = Math.floor(Math.random() * 6) + 130;
-    }
   }
   var V = defaultSkins[cachedSkins[z] ? cachedSkins[z] : 1];
   V ||= defaultSkins[1];
@@ -4400,6 +4393,24 @@ function gD(z) {
       fixedRotation: P.fixedRotation !== undefined && P.fixedRotation,
       noRotation: P.noRotation !== undefined && P.noRotation,
     });
+  }
+  // Shows the plain helicopter until the pictures of the skin are here, and for good
+  // if they cannot be loaded: nobody may be invisible.
+  let plain = null;
+  const loaded = whenSkinLoaded(V, () => {
+    // Some skins have no body, only moving parts.
+    const body = [V.base, V.notint].filter((name) => F[name]);
+    const needed = body.length > 0 ? body : V.rotors.map((r) => r.img);
+    if (needed.every((name) => F[name]?.baseTexture.hasLoaded)) {
+      plain?.destroy();
+    }
+  });
+  if (!loaded) {
+    plain = new PIXI.Sprite(plainHelicopter);
+    plain.width = plain.height = kz * 2;
+    plain.anchor.set(0.5);
+    plain.tint = generateColor(z);
+    l.addChild(plain);
   }
   var W = new PIXI.Sprite(F.shield);
   W.width = kz * 2;
@@ -4690,7 +4701,7 @@ function YD(z) {
             continue;
           }
           var isTeammate =
-            (gameMode == 1 || gameMode == 2 || gameMode == 3) &&
+            (gameMode == 1 || gameMode == 2) &&
             typeof uV !== "undefined" &&
             uV &&
             uV[c] != null &&
@@ -4939,10 +4950,6 @@ function _D() {
   document.getElementById("chat-block").classList.add("typing");
   document.getElementById("chat-block").classList.add("gm-1v1-lobby");
   document.getElementById("spectate-1v1-ui").style.display = "none";
-  console.log(googleLoggedIn, facebookLoggedIn);
-  if (!googleLoggedIn && !facebookLoggedIn) {
-    //  document.getElementById("chat-input").style.display = "none";
-  }
 }
 function iD() {
   var z = document.getElementById("gm-1v1-main");
@@ -5098,7 +5105,7 @@ function Pv(z) {
     if (L > 0) {
       Lv(q, L);
     }
-    if ((gameMode == 0 || gameMode == 3) && l == HV) {
+    if (gameMode == 0 && l == HV) {
       jP = true;
     }
   }
@@ -5121,10 +5128,8 @@ function Lv(z, V) {
   a.addChild(l);
   z.shield = l;
 }
-function Wv(z, V, l) {
-  if (gameMode == 3 && l != 0) {
-    return "dot" + V + "-" + l;
-  } else if (SV || !aV || (gameMode != 1 && gameMode != 2) || z == MV) {
+function Wv(z) {
+  if (SV || !aV || (gameMode != 1 && gameMode != 2) || z == MV) {
     if (!SV && aV && gameMode == 0 && z != HV) {
       return "dot1-enemy";
     } else {
@@ -5226,15 +5231,6 @@ function updateZones(data, isUpdate) {
     }
     C.removeChild(L);
     delete zones[l];
-    if (i) {
-      i.removeZone(
-        L,
-        L.zoneBounds.minX,
-        L.zoneBounds.maxX,
-        L.zoneBounds.minY,
-        L.zoneBounds.maxY,
-      );
-    }
   }
   if (zones[l]) {
     0;
@@ -5384,7 +5380,7 @@ function updateZones(data, isUpdate) {
         easing: "linear",
       });
     }
-    if ((gameMode == 0 || gameMode == 3) && D == HV) {
+    if (gameMode == 0 && D == HV) {
       aP = true;
     }
   }
@@ -5407,15 +5403,6 @@ function Uv(z, V, l, D) {
     }
     C.removeChild(W);
     delete zones[v];
-    if (i) {
-      i.removeZone(
-        W,
-        W.zoneBounds.minX,
-        W.zoneBounds.maxX,
-        W.zoneBounds.minY,
-        W.zoneBounds.maxY,
-      );
-    }
   }
 
   if (zones[v]) {
@@ -5564,121 +5551,11 @@ function Uv(z, V, l, D) {
         easing: "linear",
       });
     }
-    if ((gameMode == 0 || gameMode == 3) && c == HV) {
+    if (gameMode == 0 && c == HV) {
       aP = true;
-    }
-    if (i) {
-      n = U[0];
-      f = U[0];
-      T = U[1];
-      $ = U[1];
-      g = 0;
-      for (; g < U.length / 2; g++) {
-        var r;
-        if ((r = U[g * 2]) < n) {
-          n = r;
-        } else if (r > f) {
-          f = r;
-        }
-        if ((r = U[g * 2 + 1]) < T) {
-          T = r;
-        } else if (r > $) {
-          $ = r;
-        }
-      }
-      W.zoneBounds = {
-        minX: n,
-        maxX: f,
-        minY: T,
-        maxY: $,
-      };
-      i.addZone(W, n, f, T, $);
-      if (gameMode == 3) {
-        ((z) => {
-          for (
-            var V = E.getAllInRect(
-                z.zoneBounds.minX,
-                z.zoneBounds.maxX,
-                z.zoneBounds.minY,
-                z.zoneBounds.maxY,
-              ),
-              l = 0;
-            l < V.length;
-            l++
-          ) {
-            var D = V[l];
-            if (D.owner != z.owner && Cv(z.polygon, D.position)) {
-              tv(D);
-            }
-          }
-        })(W);
-      }
     }
   }
   return V;
-}
-
-function tv(z) {
-  z.alpha = 0.6;
-  z.isCaptured = true;
-  for (var V = 0; V < z.lines.length; V++) {
-    z.lines[V].alpha = 0.6;
-  }
-}
-
-function jv(z) {
-  z.alpha = 1;
-  z.isCaptured = false;
-  for (var V = 0; V < z.lines.length; V++) {
-    z.lines[V].alpha = 1;
-  }
-}
-
-function av(z) {
-  for (var V = i.getAllInRange(z.position, 0, 0), l = 0; l < V.length; l++) {
-    var D = V[l];
-    if (z.owner != D.owner && Cv(D.polygon, z.position)) {
-      tv(z);
-    }
-  }
-}
-
-function Bv(z) {
-  for (
-    var V = E.getAllInRect(
-        z.zoneBounds.minX,
-        z.zoneBounds.maxX,
-        z.zoneBounds.minY,
-        z.zoneBounds.maxY,
-      ),
-      l = 0;
-    l < V.length;
-    l++
-  ) {
-    var D = V[l];
-    if (D.owner != z.owner && Cv(z.polygon, D.position)) {
-      jv(D);
-    }
-  }
-}
-
-function Cv(z, V) {
-  var l = z[z.length - 2];
-  var D = z[z.length - 1];
-  var v = false;
-  for (var c = 0; c < z.length; c += 2) {
-    var P = z[c];
-    var L = z[c + 1];
-    if (
-      ((L < V.y && D >= V.y) || (D < V.y && L >= V.y)) &&
-      P + ((V.y - L) / (D - L)) * (l - P) < V.x
-    ) {
-      v = !v;
-    }
-    l = P;
-    D = L;
-  }
-  return v;
 }
 
 function pv(z) {
@@ -5724,18 +5601,6 @@ function Yv(z) {
 }
 function ov(z, V, l) {
   delete zones[z.zoneId];
-  if (i) {
-    i.removeZone(
-      z,
-      z.zoneBounds.minX,
-      z.zoneBounds.maxX,
-      z.zoneBounds.minY,
-      z.zoneBounds.maxY,
-    );
-    if (gameMode == 3 && V) {
-      Bv(z);
-    }
-  }
   if (V) {
     anime({
       targets: z,
@@ -5936,7 +5801,7 @@ function Tv(z) {
             y: D.sy * 0.25,
           }
         : undefined,
-      gameMode == 3 && v.isCaptured ? 0.6 : 1,
+      1,
     );
     if (v.healthBar) {
       p.removeChild(v.healthBar);
@@ -6084,18 +5949,6 @@ function sv(z) {
     });
     var c = zones[v];
     delete zones[v];
-    if (i) {
-      i.removeZone(
-        c,
-        c.zoneBounds.minX,
-        c.zoneBounds.maxX,
-        c.zoneBounds.minY,
-        c.zoneBounds.maxY,
-      );
-      if (gameMode == 3) {
-        Bv(c);
-      }
-    }
   }
   for (var v in l) {
     var P = lines[v];
@@ -6173,9 +6026,7 @@ function xv(z) {
     Rz++;
   }
   if (gameMode != 1 && gameMode != 2) {
-    if (gameMode != 3 || l == 0) {
-      sv(V);
-    }
+    sv(V);
     if (V != HV && XV[V]) {
       if (l == 1) {
         if (D == HV) {
@@ -6300,7 +6151,7 @@ function xv(z) {
       }
     } catch (z) {}
   }
-  if (!!XV[V] && l != 0 && (gameMode == 1 || gameMode == 2 || gameMode == 3)) {
+  if (!!XV[V] && l != 0 && (gameMode == 1 || gameMode == 2)) {
     $v(XV[V].x, XV[V].y, v);
   }
   if (V == HV) {
@@ -6409,12 +6260,6 @@ function xv(z) {
           document.getElementById("gm-1v1-main").style.gridTemplateRows =
             "100% 50%";
           _D();
-          if (!LV) {
-            XD(
-              "Welcome to the 1v1 lobby. Chat is disabled for anonymous players. Sign-in with an account to use the chat.",
-              PV ? "info-dark" : "info",
-            );
-          }
           document.getElementById("gm-1v1-result").style.display = "block";
           document.getElementById("gm-1v1-noresult").style.display = "none";
           bD();
@@ -6422,41 +6267,13 @@ function xv(z) {
             document.getElementById("chat-history-full").scrollHeight;
           dD();
         });
-        if (
-          typeof aiptag != "undefined" &&
-          aiptag.cmd.display.push &&
-          !_P &&
-          Date.now() - uz > 30000
-        ) {
-          aiptag.cmd.display.push(() => {
-            aipDisplayTag.display("defly-io_300x250");
-          });
-          uz = Date.now();
-        }
       }
       Qv = false;
     }, 1500);
     playerLine.visible = false;
     wz.visible = false;
     ownPlayer = null;
-    if (typeof aiptag != "undefined" && aiptag.cmd.display.push && !_P) {
-      aiptag.cmd.display.push(() => {
-        aipDisplayTag.display("defly-io_300x250");
-      });
-      aiptag.cmd.display.push(() => {
-        aipDisplayTag.display("defly-io_728x90");
-      });
-    }
-    parseInt(document.getElementById("lb-player-points").innerHTML);
-    parseInt(
-      Math.floor(document.getElementById("map-control-value").innerHTML * 100),
-    );
-    Math.floor(q);
-    document.getElementById("level-value").innerHTML;
-
     document.getElementById("respawn-panel-earnings").style.display = "none";
-    document.getElementById("respawn-panel-earnings-gm2").style.display =
-      "none";
     document.getElementById("buy-screen").style.display = "none";
     if (document.getElementById("game-won")) {
       document.body.removeChild(document.getElementById("game-won"));
@@ -6479,7 +6296,7 @@ function xv(z) {
   if (!!XV[V] && (gameMode != 4 || l != 4)) {
     Hv(generateColor(V), XV[V].x, XV[V].y, 10, kz * 0.5, 6);
   }
-  if (gameMode != 3 && gameMode != 4) {
+  if (gameMode != 4) {
     delete cl[V];
   }
   if (gameMode != 4 && (l == 1 || l == 5) && D == HV && !!XV[V]) {
@@ -6520,8 +6337,8 @@ function Hv(z, V, l, D, v, c, P, L = 1) {
       : Math.random() * Math.PI * 2;
     var h = Math.random() * kz * c;
     var U = (Math.random() * Math.PI) / 4;
-    q.x = V + Math.cos(m) * kz * DAMPING;
-    q.y = l + Math.sin(m) * kz * DAMPING;
+    q.x = V + Math.cos(m) * kz * 0.25;
+    q.y = l + Math.sin(m) * kz * 0.25;
     q.rotation = Math.random() * Math.PI * 2;
     Z.addChild(q);
     anime({
@@ -6594,15 +6411,6 @@ function iv(z, V, l) {
     var m = zones[W];
     0;
     delete zones[W];
-    if (i) {
-      i.removeZone(
-        m,
-        m.zoneBounds.minX,
-        m.zoneBounds.maxX,
-        m.zoneBounds.minY,
-        m.zoneBounds.maxY,
-      );
-    }
     C.removeChild(m);
     for (q = 0; q < m.linePath.length; q++) {
       if ((h = m.linePath[q]).leftZoneId == m.zoneId) {
@@ -7041,7 +6849,9 @@ function fc(z) {
     }
     if (gameMode != 4 || !n) {
       if (isSpectating) {
-        Tc();
+        if (gameMode == 2 || mc || !trackedPlayerId) {
+          Tc();
+        }
       } else {
         var V = new Date().getTime();
         var l = jl * 1;
@@ -7117,14 +6927,6 @@ function fc(z) {
                 dc = V;
               } else {
                 sc = true;
-              }
-              if (gameMode == 3) {
-                sc = true;
-                Bc = {
-                  clientX: v.clientX,
-                  clientY: v.clientY,
-                  identifier: v.identifier,
-                };
               }
               Yc = null;
             } else if (v.clientX <= window.innerWidth / 2) {
@@ -7244,21 +7046,6 @@ function Tc(z, V) {
   }
   q.send(l.buffer);
 }
-function Qc() {
-  if (Sz == 1) {
-    return;
-  }
-  if (Sz == -1 && !settings.chatEnabled) {
-    return;
-  }
-  const z = document.getElementById("chat-guidelines-popup");
-  if (z) {
-    z.classList.add("visible");
-    if (document.activeElement == document.getElementById("chat-input")) {
-      hideChatInput();
-    }
-  }
-}
 var dc = 0;
 var sc = false;
 function Jc(z) {
@@ -7268,7 +7055,9 @@ function Jc(z) {
   }
   if ((e != 0 || isMapEditor) && (gameMode != 4 || !n)) {
     if (isSpectating) {
-      Tc();
+      if (gameMode == 2 || mc || !trackedPlayerId) {
+        Tc();
+      }
     } else {
       if (JL[z.button] !== undefined) {
         rc(JL[z.button]);
@@ -7371,9 +7160,6 @@ function rc(z) {
         } else {
           sc = true;
         }
-        if (gameMode === 3) {
-          sc = true;
-        }
       }
       break;
     case "SUPERPOWER":
@@ -7430,9 +7216,6 @@ function Mc(z) {
       break;
     case "BUILD":
       Hc = false;
-      if (gameMode == 3) {
-        sc = false;
-      }
       break;
     case "MOVEWMOUSE":
       if (vV) {
@@ -7638,7 +7421,7 @@ function _c(z) {
       } else if (z.code == "KeyP") {
         showAlert(`grid version = ${(Gc = (Gc + 1) % 2)}`, 3000);
         kc();
-      } else if (z.code != "KeyO" || isMapEditor) {
+      } else if (z.code == "KeyO" && !isMapEditor) {
         showAlert(`interpolation = ${(CP = !CP)}`, 3000);
       }
     }
@@ -7654,28 +7437,6 @@ function showChatInput() {
     z.focus();
     Sc = [false, false, false, false];
     Xc();
-    if (
-      gameMode == 4 &&
-      document.getElementById("chat-block").classList.contains("gm-1v1-lobby")
-    ) {
-      anime
-        .timeline({
-          targets: "#chat-input",
-          delay: 200,
-          duration: 0,
-          easing: "linear",
-          loop: 2,
-        })
-        .add({
-          targets: "#chat-input",
-          backgroundColor: "#b4d9fc",
-        })
-        .add({
-          targets: "#chat-input",
-          backgroundColor: "rgba(180, 217, 252, 0)",
-        });
-    }
-    Qc();
   }
 }
 function wc(z) {}
@@ -8032,9 +7793,6 @@ function cP(z, V) {
       c.nor().scl(L);
       z.sx = c.x;
       z.sy = c.y;
-      if (hV || UV) {
-        z.rotation = Math.atan2(z.sy, z.sx);
-      }
       return true;
     }
   }
@@ -8060,21 +7818,6 @@ zP.prototype.addLine = function (z, V, l) {
     this.grid[D[v]][D[v + 1]].add(z);
   }
 };
-zP.prototype.addZone = function (z, V, l, D, v) {
-  var c = Math.floor(V / this.gridSize);
-  var P = Math.floor(D / this.gridSize);
-  for (
-    var L = Math.floor(l / this.gridSize),
-      W = Math.floor(v / this.gridSize),
-      g = c;
-    g <= L;
-    g++
-  ) {
-    for (var q = P; q <= W; q++) {
-      this.grid[g][q].add(z);
-    }
-  }
-};
 zP.prototype.remove = function (z, V) {
   this.grid[Math.floor(V.x / this.gridSize)][
     Math.floor(V.y / this.gridSize)
@@ -8093,21 +7836,6 @@ zP.prototype.removeLine = function (z, V, l) {
     v += 2
   ) {
     this.grid[D[v]][D[v + 1]].delete(z);
-  }
-};
-zP.prototype.removeZone = function (z, V, l, D, v) {
-  var c = Math.floor(V / this.gridSize);
-  var P = Math.floor(D / this.gridSize);
-  for (
-    var L = Math.floor(l / this.gridSize),
-      W = Math.floor(v / this.gridSize),
-      g = c;
-    g <= L;
-    g++
-  ) {
-    for (var q = P; q <= W; q++) {
-      this.grid[g][q].delete(z);
-    }
   }
 };
 zP.prototype.update = function (z, V, l) {
@@ -8143,29 +7871,6 @@ zP.prototype.getAllInRange = function (z, V, l) {
     W.push(z);
   });
   return W;
-};
-zP.prototype.getAllInRect = function (z, V, l, D) {
-  var v = new Set();
-  var c = Math.floor(z / this.gridSize);
-  var P = Math.floor(l / this.gridSize);
-  for (
-    var L = Math.floor(V / this.gridSize),
-      W = Math.floor(D / this.gridSize),
-      g = c;
-    g <= L;
-    g++
-  ) {
-    for (var q = P; q <= W; q++) {
-      this.grid[g][q].forEach((z) => {
-        v.add(z);
-      });
-    }
-  }
-  var m = [];
-  v.forEach((z) => {
-    m.push(z);
-  });
-  return m;
 };
 PIXI.ObservablePoint.prototype.dst = function (z) {
   var V = z.x - this.x;
@@ -8274,9 +7979,6 @@ function LP(z, V) {
       c.nor().scl(P);
       z.sx = c.x;
       z.sy = c.y;
-      if (hV || UV) {
-        z.rotation = Math.atan2(z.sy, z.sx);
-      }
       return true;
     }
   }
@@ -8458,17 +8160,11 @@ function qP(z) {
       }
     }
   }
-  var D = gameMode == 3 && XV[HV];
   for (var v in dots) {
     var c = dots[v];
     if (c.shield) {
       var P = c.shield;
-      var L =
-        D &&
-        c.owner != HV &&
-        c.owner != trackedPlayerId &&
-        c.position.dst2(XV[HV].position) <= 6.25;
-      if (P.state == 0 && P.lastAppearTurn <= lz - 300 && gP(c) && !L) {
+      if (P.state == 0 && P.lastAppearTurn <= lz - 300 && gP(c)) {
         P.width = Iz * 2 * 1.709089011247097;
         P.height = Iz * 2 * 1.709089011247097;
         if (c.dotBlastAnim) {
@@ -8513,11 +8209,6 @@ function qP(z) {
           });
         }
         P.state = 0;
-      } else if (P.state == 1 && L) {
-        P.alpha = 0;
-        P.state = 0;
-        P.lastAppearTurn = 0;
-        Yv(c);
       }
     }
   }
@@ -8546,9 +8237,6 @@ function qP(z) {
   if (sc && V - dc > 200) {
     Pc();
     dc = V;
-    if (gameMode == 3) {
-      sc = true;
-    }
   }
   if (
     gameMode == 2 &&
@@ -8904,12 +8592,6 @@ function YP(z) {
     tP = false;
   }
 }
-var googleCredentials;
-var facebookCredentials;
-var FP;
-var KP;
-var nP = 60;
-var fP = 0;
 var TP = false;
 function $P(z, V) {
   document.getElementById("fps").textContent =
@@ -8918,7 +8600,8 @@ function $P(z, V) {
     " fps: " +
     Math.round(z) +
     " ping: " +
-    Math.round(L);
+    Math.round(L) +
+    (showFrameShift ? " net-shift: " + frameShift : "");
   if (V) {
     console.log("panic: simulation is too late, dropping updates");
     MainLoop.resetFrameDelta();
@@ -8926,196 +8609,7 @@ function $P(z, V) {
       lz = Vz;
     }
   }
-  if (lz > nP) {
-    nP += ++fP < 10 ? 600 : 3600;
-    Math.round(z);
-    Math.round(L);
-  }
   TP = z < 30;
-}
-function QP(z) {
-  var V = z.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-  var l = decodeURIComponent(
-    window
-      .atob(V)
-      .split("")
-      .map((z) => "%" + ("00" + z.charCodeAt(0).toString(16)).slice(-2))
-      .join(""),
-  );
-  return JSON.parse(l);
-}
-function dP(z) {
-  return (
-    !z.endsWith("@gmail.com") &&
-    !z.endsWith("@googlemail.com") &&
-    !z.endsWith("@icloud.com") &&
-    !z.endsWith("@hotmail.com") &&
-    !z.endsWith("@yahoo.com") &&
-    !z.endsWith("@outlook.com")
-  );
-}
-function sP(z, V) {
-  googleLoggedIn = true;
-  googleCredentials = z;
-  FP = V.picture;
-  KP = V.email;
-  yP();
-  if (dP(KP)) {
-    document.getElementById("account-warning").style.display = "block";
-  }
-}
-function JP() {
-  opcode = null;
-  if (typeof Storage != "undefined") {
-    try {
-      localStorage.removeItem("sessionId");
-    } catch (z) {
-      console.log(z);
-    }
-  }
-}
-function RP() {
-  var z = new XMLHttpRequest();
-  z.onreadystatechange = () => {
-    if (z.readyState == 4 && z.status == 200) {
-      if (z.responseText.indexOf("ERROR") != -1) {
-        console.error("loginOnServer returned ERROR");
-        bP();
-      } else {
-        var V = z.responseText.split("\n");
-        opcode = V[0];
-        var v = V[1];
-        uP = V[2].split(" ").map(Number);
-        V[3];
-        EP = new Number(V[4]);
-        if (V.length >= 6 && (_P = new Number(V[5]) > 0)) {
-          if (document.getElementById("curse-promo")) {
-            document.getElementById("curse-promo").style.display = "none";
-          }
-          if (document.getElementById("banner-on-homepage")) {
-            document.getElementById("banner-on-homepage").style.display =
-              "none";
-          }
-        }
-        if (V.length >= 7) {
-          iP = parseInt(V[6]);
-        }
-        if (typeof Storage != "undefined") {
-          try {
-            localStorage.setItem("sessionId", opcode);
-          } catch (z) {
-            console.log(z);
-          }
-        }
-        if (F) {
-          showSkins(true);
-        }
-        if (window.location.search == "?tourney-mgr") {
-          kL();
-        } else if (window.location.search.indexOf("?tourney-join") == 0) {
-          (() => {
-            var z = document.getElementById("username").value.substring(0, 14);
-            if (
-              (z = window.prompt(
-                "Please enter your tournament username. Warning: this can't be changed afterwards: ",
-                z,
-              ))
-            ) {
-              var V = new XMLHttpRequest();
-              V.onreadystatechange = () => {
-                if (V.readyState == 4 && V.status == 200) {
-                  if (V.responseText.indexOf("ERROR") != -1) {
-                    alert(V.responseText.replace("ERROR\n", ""));
-                  } else {
-                    kL();
-                  }
-                } else if (V.readyState == 4 && V.status != 200) {
-                  V.onerror(V.status);
-                }
-              };
-              V.onerror = (z) => {
-                xD(
-                  new Date().toLocaleTimeString() + " - Error joining team",
-                  "error",
-                );
-              };
-              var D = window.location.search.replace("?tourney-join&c=", "");
-              V.open(
-                "GET",
-                deflyServer +
-                  "/tourney/useInviteCode?s=" +
-                  (opcode || "") +
-                  "&c=" +
-                  encodeURIComponent(D) +
-                  "&n=" +
-                  encodeURIComponent(z),
-                true,
-              );
-              V.send(null);
-            }
-          })();
-        }
-        if (v && D !== undefined && D != opcode) {
-          xD(
-            "Attention: your account was connected after you joined, your game won't be recorded and you won't earn coins",
-            "error",
-          );
-        }
-        Qc();
-      }
-    } else if (z.readyState == 4 && z.status != 200) {
-      z.onerror(z.status);
-    }
-  };
-  z.onerror = (z) => {
-    bP();
-    xD(
-      new Date().toLocaleTimeString() + " - Error at login on server",
-      "error",
-    );
-    console.error("loginOnServer error");
-  };
-  z.open(
-    "POST",
-    deflyServer +
-      "/login?s=" +
-      (opcode || "") +
-      (googleLoggedIn ? "&a=1" : "") +
-      (!googleLoggedIn && facebookLoggedIn ? "&a=2" : "") +
-      "&app=" +
-      (document.getElementById("privacy-policy-checkbox").checked ? 1 : 0) +
-      "&ecs=" +
-      (document.getElementById("emailing-consent-checkbox").checked ? 1 : 0) +
-      "&ect=" +
-      encodeURIComponent(
-        document.getElementById("emailing-consent-text").innerHTML,
-      ),
-    true,
-  );
-  if (googleLoggedIn) {
-    z.send(googleCredentials);
-  } else if (facebookLoggedIn) {
-    z.send(facebookCredentials);
-  } else {
-    z.send(null);
-  }
-}
-function yP() {
-  document.getElementById("login-popup").style.display = "none";
-  document.getElementById("unconnected-block").style.display = "none";
-  document.getElementById("connected-block").style.display = "block";
-  document.getElementById("profile-picture").src = FP;
-  document.getElementById("respawn-not-connected").style.display = "none";
-  document.getElementById("respawn-not-connected-gm2").style.display = "none";
-  document.getElementById("respawn-not-connected-gm4").style.display = "none";
-  RP();
-}
-function bP() {
-  document.getElementById("connected-block").style.display = "none";
-  document.getElementById("unconnected-block").style.display = "block";
-  changeSkin(1);
-  changeSkinColor(0);
-  return false;
 }
 function HP(z) {
   return (
@@ -9125,19 +8619,7 @@ function HP(z) {
   );
 }
 var skinPreviews = [];
-var uP = [];
-var EP = 0;
-var _P = false;
-var iP = 0;
 var IP = -1;
-function AP(z) {
-  for (var V = 0; V < skinCategories.length; V++) {
-    if (skinCategories[V].list.indexOf(z) !== -1) {
-      return V;
-    }
-  }
-  return -1;
-}
 function changeSkinTab(z) {
   document.getElementById("skin-tab-" + IP).className = "skin-tab";
   document.getElementById("skin-tab-" + z).className = "skin-tab selected";
@@ -9679,7 +9161,6 @@ function jL() {
   var V = new FileReader();
   V.onload = () => {
     var z = JSON.parse(V.result);
-    console.log(z);
     defaultSkins[skinId] = z.spec;
     for (var l in z.images) {
       var D = document.createElement("img");
@@ -9693,18 +9174,6 @@ function jL() {
     document.getElementById("skin-upload-input").value = "";
   };
   V.readAsText(z);
-}
-function CL(z, V, l, D) {
-  switch (z) {
-    case 0:
-    case 3:
-    case 2:
-      return Math.floor(V / 100);
-    case 1:
-      return Math.floor(V / 200);
-    case 4:
-      return D * 10;
-  }
 }
 var keys = {
   3: "Break",
@@ -9752,7 +9221,7 @@ var keys = {
   59: "=",
   60: "<",
   61: "=",
-  63: "ÃŸ",
+  63: "\u00df",
   64: "@",
   65: "a",
   66: "b",
@@ -9815,10 +9284,10 @@ var keys = {
   145: "ScrollLock",
   160: "^",
   161: "!",
-  162: "Ø›",
+  162: "\u061b",
   163: "#",
   164: "$",
-  165: "Ã¹",
+  165: "\u00f9",
   166: "Page Backward",
   167: "Page Forward",
   168: "Refresh",
@@ -10242,7 +9711,7 @@ function wL() {
     moveDirection: 0,
   };
   (z = document.createElement("div")).setAttribute("id", "defuse-editor-help");
-  z.innerHTML = `<div style="text-align:center"><div id="defuse-help-hide" class="button" onclick="$(\'#defuse-help-content\').toggle();$(\'#defuse-help-hide\').toggle();$(\'#defuse-help-show\').toggle();">Hide menu</div><div style="display:none" id="defuse-help-show" class="button" onclick="$(\'#defuse-help-content\').toggle();$(\'#defuse-help-hide\').toggle();$(\'#defuse-help-show\').toggle();">Show menu</div></div><div id="defuse-help-content"><div onclick="defly.editor.downloadMap();" class="button">Download the map file</div><div onclick="defly.editor.loadMap();" class="button">Load a map file</div><div onclick="defly.editor.mapDim();" class="button">Change map dimensions</div><div onclick="defly.editor.mapShape();" class="button">Switch map shape</div><div onclick="defly.editor.kothBounds();" class="button">Edit KOTH Bounds</div><div style="margin-top:16px;">Key bindings:</div><ul><li> WASD: move</li><li>Right-Click/space: build a tower</li><li>Left-Click: remove tower/cancel wall</li><li>+/- and mouse wheel: zoom</li><li>=: Reset zoom</li><li>F: color grey enclosed area (grey areas appear on the minimap)</li><li>G: snap cursor to grid</li><li>X: view/hide helicopter</li><li>Y: (DEFUSE) place bomb spot A</li><li>U: (DEFUSE) place bomb spot B</li><li>R: (DEFUSE) place blue spawn area / rotate blue spawn</li><li>T: (DEFUSE) place red spawn area / rotate red spawn</li><li>N: Change Team Color</li><li>B: Load background image trace</li></ul></div>`;
+  z.innerHTML = `<div style="text-align:center"><div id="defuse-help-hide" class="button" onclick="defly.editor.toggleHelp();">Hide menu</div><div style="display:none" id="defuse-help-show" class="button" onclick="defly.editor.toggleHelp();">Show menu</div></div><div id="defuse-help-content"><div onclick="defly.editor.downloadMap();" class="button">Download the map file</div><div onclick="defly.editor.loadMap();" class="button">Load a map file</div><div onclick="defly.editor.mapDim();" class="button">Change map dimensions</div><div onclick="defly.editor.mapShape();" class="button">Switch map shape</div><div onclick="defly.editor.kothBounds();" class="button">Edit KOTH Bounds</div><div style="margin-top:16px;">Key bindings:</div><ul><li> WASD: move</li><li>Right-Click/space: build a tower</li><li>Left-Click: remove tower/cancel wall</li><li>+/- and mouse wheel: zoom</li><li>=: Reset zoom</li><li>F: color grey enclosed area (grey areas appear on the minimap)</li><li>G: snap cursor to grid</li><li>X: view/hide helicopter</li><li>Y: (DEFUSE) place bomb spot A</li><li>U: (DEFUSE) place bomb spot B</li><li>R: (DEFUSE) place blue spawn area / rotate blue spawn</li><li>T: (DEFUSE) place red spawn area / rotate red spawn</li><li>N: Change Team Color</li><li>B: Load background image trace</li></ul></div>`;
   document.body.appendChild(z);
   (z = document.createElement("div")).setAttribute(
     "id",
@@ -10450,6 +9919,12 @@ function wL() {
     true,
   );
   window.defly.editor = {
+    toggleHelp: () => {
+      for (const part of ["content", "hide", "show"]) {
+        const style = document.getElementById(`defuse-help-${part}`).style;
+        style.display = style.display === "none" ? "" : "none";
+      }
+    },
     downloadMap: () => {
       const mapString = getMap();
       var skinBlob = new Blob([mapString], {
@@ -10682,120 +10157,6 @@ function GL() {
   }
 }
 
-function kL() {
-  document.getElementById("homepage-loading").style.display = "block";
-  document.getElementById("homepage-loaded").style.display = "none";
-  var z = new XMLHttpRequest();
-  z.onreadystatechange = () => {
-    if (z.readyState == 4 && z.status == 200) {
-      var V = z.responseText.split("\n");
-      var D = document.createElement("div");
-      D.className = "tourney-mgr";
-      (v = document.createElement("div")).className = "title";
-      v.innerHTML = "My Team";
-      D.appendChild(v);
-      var v;
-      var c = false;
-
-      for (var P = 0; P < V.length - 1; P += 3) {
-        if (V[P] == iP && V[P + 2] == 1) {
-          c = true;
-        }
-      }
-
-      for (P = 0; P < V.length - 1; P += 3) {
-        var L = document.createElement("div");
-        L.className = "member";
-        L.innerHTML = (V[P + 2] == 1 ? "CAPTAIN - " : "") + V[P + 1];
-        if (c && V[P + 2] != 1) {
-          var W = document.createElement("span");
-          W.className = "button remove";
-          W.innerHTML = "Remove";
-          L.appendChild(W);
-          W.addEventListener(
-            "click",
-            ((z) => () => {
-              if (window.confirm("Really remove this player from the team?")) {
-                var V = new XMLHttpRequest();
-                V.onreadystatechange = () => {
-                  if (V.readyState == 4 && V.status == 200) {
-                    kL();
-                  } else if (V.readyState == 4 && V.status != 200) {
-                    V.onerror(V.status);
-                  }
-                };
-                V.onerror = (z) => {
-                  xD(
-                    new Date().toLocaleTimeString() +
-                      " - Error removing member",
-                    "error",
-                  );
-                };
-                V.open(
-                  "GET",
-                  deflyServer +
-                    "/tourney/remove?s=" +
-                    (opcode || "") +
-                    "&u=" +
-                    z,
-                  true,
-                );
-                V.send(null);
-              }
-            })(V[P]),
-          );
-        }
-        D.appendChild(L);
-      }
-
-      if (c) {
-        (v = document.createElement("div")).className = "bottom button";
-        v.innerHTML = "Generate invite link";
-        D.appendChild(v);
-        v.addEventListener("click", () => {
-          var z = new XMLHttpRequest();
-          z.onreadystatechange = () => {
-            if (z.readyState == 4 && z.status == 200) {
-              D.removeChild(v);
-              var V = document.createElement("div");
-              V.className = "bottom link";
-              V.innerHTML =
-                "http://" +
-                document.location.host +
-                "?tourney-join&c=" +
-                z.responseText;
-              D.appendChild(V);
-            } else if (z.readyState == 4 && z.status != 200) {
-              z.onerror(z.status);
-            }
-          };
-          z.onerror = (z) => {
-            xD(
-              new Date().toLocaleTimeString() + " - Error changing invite code",
-              "error",
-            );
-          };
-          z.open(
-            "GET",
-            deflyServer + "/tourney/changeInviteCode?s=" + (opcode || ""),
-            true,
-          );
-          z.send(null);
-        });
-      }
-      document.body.appendChild(D);
-    }
-  };
-
-  z.onerror = (z) => {
-    xD(
-      new Date().toLocaleTimeString() + " - Error fetching team members",
-      "error",
-    );
-  };
-  z.open("GET", deflyServer + "/tourney/members?s=" + (opcode || ""), true);
-  z.send(null);
-}
 
 function recreateRenderer() {
   var z = "none";
@@ -10873,9 +10234,6 @@ function onLoad() {
   }
   try {
     if (typeof Storage != "undefined") {
-      if (localStorage.getItem("sessionId")) {
-        opcode = localStorage.getItem("sessionId");
-      }
       if (localStorage.getItem("keyBindings")) {
         customKeyboardCommands = JSON.parse(
           localStorage.getItem("keyBindings"),
@@ -10942,6 +10300,16 @@ function onLoad() {
       if (localStorage.getItem("colorBlindMode")) {
         aV = localStorage.getItem("colorBlindMode") == "1";
         document.getElementById("controls-colorblind").checked = aV;
+      }
+      const savedMin = parseInt(localStorage.getItem("networkFrameShiftMin"));
+      if (!isNaN(savedMin)) {
+        frameShiftMin = savedMin;
+        document.getElementById("controls-nfs-min").value = savedMin;
+      }
+      const savedMax = parseInt(localStorage.getItem("networkFrameShiftMax"));
+      if (!isNaN(savedMax)) {
+        frameShiftMax = savedMax;
+        document.getElementById("controls-nfs-max").value = savedMax;
       }
       if (localStorage.getItem("darkTheme")) {
         PV = localStorage.getItem("darkTheme") == "1";
@@ -11024,9 +10392,6 @@ function onLoad() {
           })(n, L),
           false,
         );
-      }
-      if (localStorage.getItem("chatGuidelines")) {
-        Sz = parseInt(localStorage.getItem("chatGuidelines"));
       }
     }
   } catch (z) {
@@ -11130,34 +10495,6 @@ function onLoad() {
       F.gridpixel.baseTexture.mipmap = false;
       F["wall-line"] = PIXI.loader.resources["wall-line"].texture;
 
-      if (window.location.search.indexOf("starwars") != -1) {
-        F.dot1 = PIXI.Texture.fromImage("img/tower-starwars.png");
-        F.shoot = PIXI.Texture.fromImage("img/bullet-laser.png");
-        F["death-blast"] = PIXI.Texture.fromImage("img/death-starwars.png");
-        hV = true;
-        PV = true;
-        h.backgroundColor = PV ? 0 : 15923199;
-        kc();
-        CD();
-      }
-      if (window.location.search.indexOf("paper") != -1) {
-        F.dot1 = PIXI.Texture.fromImage("img/tower-paper.png");
-        F.shoot = PIXI.Texture.fromImage("img/bullet-paper.png");
-        F["wall-line"] = PIXI.Texture.fromImage("img/wall-line-paper.png");
-        F["death-blast"] = PIXI.Texture.fromImage("img/explosion-paper.png");
-        UV = true;
-      }
-      if (isMobile && document.getElementById("youtube-live")) {
-        document.getElementById("youtube-live").style.display = "none";
-      }
-      if (document.getElementById("chat-guidelines-popup")) {
-        document
-          .getElementById("chat-guidelines-accept")
-          .addEventListener("click", () => $c(true));
-        document
-          .getElementById("chat-guidelines-deny")
-          .addEventListener("click", () => $c(false));
-      }
       document.getElementById("homepage-loading").style.display = "none";
       document.getElementById("homepage-loaded").style.display = "block";
       GL();
@@ -11200,8 +10537,9 @@ function onLoad() {
               return obj;
             }, {}),
         };
+        plainHelicopter = F[defaultSkins[1].base];
         for (var v in addSkinsWithoutPreloaded.images) {
-          F[v] = PIXI.Texture.fromImage(addSkins.images[v]);
+          addSkinPicture(v, addSkins.images[v]);
         }
         for (var c in addSkinsWithoutPreloaded.specs) {
           defaultSkins[parseInt(c)] = addSkins.specs[c];
@@ -11229,10 +10567,7 @@ function onLoad() {
           }
         }, LOAD_COOLDOWN);
       });
-      if (
-        window.location.search == "?defuse-editor" ||
-        window.location.search == "?map-editor"
-      ) {
+      if (window.location.search == "?map-editor") {
         wL();
       }
       if (document.getElementById("redo-last-upgrade-yes-button")) {
@@ -11375,7 +10710,20 @@ window.defly = (() => {
       aV = document.getElementById("controls-colorblind").checked;
       vV = document.getElementById("controls-mwm").checked;
       cV = vV;
+      const min = parseInt(document.getElementById("controls-nfs-min").value);
+      const max = parseInt(document.getElementById("controls-nfs-max").value);
+      if (
+        !isNaN(min) &&
+        !isNaN(max) &&
+        (min !== frameShiftMin || max !== frameShiftMax)
+      ) {
+        showFrameShift = true;
+        frameShiftMin = min;
+        frameShiftMax = max;
+      }
       try {
+        localStorage.setItem("networkFrameShiftMin", frameShiftMin);
+        localStorage.setItem("networkFrameShiftMax", frameShiftMax);
         localStorage.setItem("moveWithMouse", vV ? 1 : 0);
         localStorage.setItem("colorBlindMode", aV ? 1 : 0);
       } catch (z) {
@@ -11383,7 +10731,7 @@ window.defly = (() => {
       }
       if (e > 0) {
         for (var z in dots) {
-          dots[z].texture = F[Wv(dots[z].owner, dots[z].hp, dots[z].maxHP)];
+          dots[z].texture = F[Wv(dots[z].owner)];
         }
       }
     },

@@ -1,7 +1,6 @@
 <!doctype html>
 <html>
     <head>
-        <link rel="stylesheet" href="./src/css-animation.css" />
         <link rel="stylesheet" href="./src/styles.css" />
         <meta charset="UTF-8" />
         <meta name="mobile-web-app-capable" content="yes" />
@@ -257,7 +256,7 @@
                     <div>
                         <div
                             id="redo-last-upgrade-yes-button"
-                            class="button orange"
+                            class="button accent"
                         >
                             YES
                         </div>
@@ -340,10 +339,6 @@
                         <div>
                             Your max. score:
                             <span id="respawn-max-score">1324</span>
-                        </div>
-                        <div>
-                            You earned <img src="img/coin.png" />
-                            <span id="respawn-earned-coins">10</span> coins
                         </div>
                     </div>
                 </div>
@@ -432,15 +427,6 @@
                             </tbody>
                         </table>
                     </div>
-                    <div id="respawn-panel-earnings-gm2" class="right">
-                        <div>
-                            <div>
-                                You earned <img src="img/coin.png" />
-                                <span id="respawn-earned-coins-gm2">10</span>
-                                coins
-                            </div>
-                        </div>
-                    </div>
                 </div>
                 <div style="text-align: center" id="respawn-buttons-gm2">
                     <button
@@ -474,22 +460,6 @@
                         <div class="duration">
                             fight duration:
                             <span id="gm-1v1-fight-duration">5 s</span>
-                        </div>
-                        <div class="earnings">
-                            <div class="text">
-                                <span>You earned </span
-                                ><img src="img/coin.png" /><span
-                                    id="respawn-earned-coins-gm4"
-                                    >10</span
-                                ><span> coins</span>
-                            </div>
-                            <div class="text2">
-                                <span>(Total earnings: </span
-                                ><img src="img/coin.png" /><span
-                                    id="respawn-total-earned-coins-gm4"
-                                    >10</span
-                                ><span> coins)</span>
-                            </div>
                         </div>
                         <button
                             id="gm-1v1-continue-spinner"
@@ -544,7 +514,7 @@
                             </div>
                             <div
                                 onclick="defly.confirmChallenge(true);"
-                                class="button orange"
+                                class="button accent"
                             >
                                 YES
                             </div>
@@ -1135,6 +1105,27 @@
                         below)</label
                     >
                 </div>
+                <div class="frame-shift">
+                    Network frame shift:
+                    <label for="controls-nfs-min">Min</label>
+                    <input
+                        type="number"
+                        id="controls-nfs-min"
+                        value="0"
+                        min="-10"
+                        max="10"
+                        onchange="defly.changeControls();"
+                    />
+                    <label for="controls-nfs-max">Max</label>
+                    <input
+                        type="number"
+                        id="controls-nfs-max"
+                        value="2"
+                        min="-10"
+                        max="10"
+                        onchange="defly.changeControls();"
+                    />
+                </div>
             </div>
             <div class="chat">
                 <div>Chat:</div>
@@ -1365,8 +1356,6 @@
                 </div>
             </div>
         </div>
-
-        <div id="preroll"></div>
 
         <script src="./src/scripts.js" type="module"></script>
     </body>

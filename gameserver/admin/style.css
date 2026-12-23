@@ -31,8 +31,10 @@ section { margin-bottom: 40px; }
 section > h2 { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 
 /* Controls */
-button, .button, input, select { font: inherit; color: inherit; min-height: 36px; border-radius: 6px; }
-input:not([type=checkbox]), select { width: 100%; padding: 6px 10px; border: 1px solid var(--field); background: var(--bg); }
+button, .button, input, select, textarea { font: inherit; color: inherit; min-height: 36px; border-radius: 6px; }
+input:not([type=checkbox]), select, textarea { width: 100%; padding: 6px 10px; border: 1px solid var(--field); background: var(--bg); }
+textarea { display: block; resize: vertical; }
+select { appearance: none; padding-right: 32px; background-image: url(/admin/arrow.svg); background-repeat: no-repeat; background-position: right 10px center; background-size: 14px; text-overflow: ellipsis; }
 button, .button { display: inline-flex; align-items: center; justify-content: center; padding: 6px 14px; border: 1px solid var(--field); background: none; text-decoration: none; cursor: pointer; white-space: nowrap; }
 button:hover, .button:hover { background: var(--raised); }
 button.primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
@@ -45,7 +47,7 @@ label { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap:
 /* Safari gives date fields a fixed width of their own otherwise. */
 input[type=datetime-local] { appearance: none; -webkit-appearance: none; min-width: 0; max-width: 100%; }
 ::-webkit-date-and-time-value { text-align: left; }
-label input, label select { color: var(--text); font-size: 15px; }
+label input, label select, label textarea { color: var(--text); font-size: 15px; }
 input[type=checkbox] { flex: none; width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--accent); }
 input.switch { appearance: none; position: relative; width: 40px; height: 24px; border-radius: 12px; background: var(--field); cursor: pointer; transition: background .15s; }
 input.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; }
@@ -112,6 +114,7 @@ dialog::backdrop { background: #0008; }
 /* Settings */
 .setting { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px); gap: 4px 24px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .setting.wide { grid-template-columns: 1fr; gap: 10px; }
+.setting.toggle { grid-template-columns: minmax(0, 1fr) auto; }
 .setting .name { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .setting.changed .name > span { font-weight: 600; }
 .control { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
@@ -138,7 +141,25 @@ dialog::backdrop { background: #0008; }
 .advanced { width: 100%; }
 .warning { padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--raised); font-size: 13px; }
 #save { position: fixed; bottom: 16px; left: 232px; right: 32px; max-width: 796px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 10px 10px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); box-shadow: 0 6px 24px #0003; }
-.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin: 16px 0 24px; }
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin: 16px 0 8px; }
+.fields .full { grid-column: 1 / -1; }
+label.setting { color: var(--text); font-size: 15px; cursor: pointer; }
+.modes { margin-top: 24px; }
+.description { margin: 4px 0; white-space: pre-line; overflow-wrap: anywhere; }
+
+/* Tournament results */
+#results { max-width: 1060px; margin: 0 auto; }
+#results h1 { overflow-wrap: anywhere; }
+.winner { display: grid; margin-bottom: 32px; }
+.winner strong { font-size: 28px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.stats { border-collapse: separate; border-spacing: 0; }
+.stats tbody tr:hover, .stats tbody tr:hover td { background: var(--raised); }
+.stats tr > :first-child { position: sticky; left: 0; max-width: 40vw; padding-right: 12px; overflow: hidden; background: var(--bg); box-shadow: -8px 0 var(--bg); text-overflow: ellipsis; }
+.stats td { border-top: 1px solid var(--line); }
+.stats th button { min-height: 32px; padding: 0; border: 0; color: inherit; font-size: 13px; }
+.stats th button:hover { background: none; color: var(--text); }
+.stats th[aria-sort] button { color: var(--text); font-weight: 600; }
+.stats th span { width: 12px; }
 
 #login { display: grid; gap: 16px; width: min(320px, 90vw); margin: 18vh auto 0; }
 #note { position: fixed; z-index: 2; top: 16px; left: 50%; transform: translateX(-50%); max-width: 90vw; padding: 10px 16px; border-radius: 8px; background: var(--text); color: var(--bg); box-shadow: 0 6px 24px #0003; }
@@ -151,9 +172,9 @@ dialog::backdrop { background: #0008; }
   nav a, nav button.quiet { padding: 8px 10px; white-space: nowrap; }
   .nav-end { display: flex; margin: 0; }
   main { padding: 20px 16px 140px; }
-  input:not([type=checkbox]), select, label input, label select { font-size: 16px; } /* Smaller makes iPhones zoom in. */
+  input:not([type=checkbox]), select, label input, label select, label textarea { font-size: 16px; } /* Smaller makes iPhones zoom in. */
+  .tabs button { padding: 2px 11px; }
   .setting:not(.toggle) { grid-template-columns: 1fr; }
-  .setting.toggle { grid-template-columns: 1fr auto; }
   .setting:not(.toggle) .control { justify-content: flex-start; }
   .team { flex-wrap: wrap; }
   .team { gap: 10px; }

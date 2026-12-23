@@ -15,4 +15,5 @@ pub mod proto;
 pub mod room;
 pub mod settings;
 pub mod spawn;
+pub mod stats;
 pub mod territory;

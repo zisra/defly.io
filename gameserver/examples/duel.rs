@@ -1,17 +1,20 @@
 //! Trains the 1v1 player by self-play:
 //! `cargo run --release --example duel -- [seconds] [threads] [fresh]`.
 //! `cargo run --release --example duel -- test [threads]` measures it instead.
+//! `compare <threads> <network> [other]` and `hunt <threads> <seconds> <network>` compare versions.
 //!
 //! Proximal policy optimization: many duels run at the same time in the real 1v1
 //! mode, and the network moves towards the answers that went better than
-//! expected. Opponents are itself, earlier versions, the bots of FFA (which
-//! build walls), and a scripted builder.
+//! expected. Opponents are itself, earlier versions, scripted players, the bots of
+//! FFA (which build walls), and exploiters: every few minutes, a copy is trained
+//! only to beat the current network, and stays as an opponent to learn from.
 use defly::bots::{hello, Brain, Policy as OldPolicy};
 use defly::consts::*;
 use defly::duelist::*;
 use defly::geom::*;
 use defly::library;
 use defly::room::{Config, Mode, World};
+use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -55,6 +58,9 @@ enum Rival {
     Builder,
     /// Dodges and leads well, but reacts a fifth of a second late and aims a little off.
     Person,
+    /// The same, but better: expects the enemy to keep moving as it did lately, keeps
+    /// its distance, and places towers as cover.
+    Ace,
     /// Hardly moves or not at all, and shoots now and then.
     Still,
 }
@@ -95,6 +101,12 @@ struct Duel {
     goal: P,
     habit: Act,
     seen: [(i32, i32, i32); 2],
+    /// Where the first player was lately, and how fast.
+    trail: VecDeque<(P, P)>,
+    /// How the scripted player leads right now: by recent, current or half the speed.
+    lead: usize,
+    /// The distance it likes: some rush in, others stay far away.
+    style: (f64, f64),
 }
 
 impl Duel {
@@ -108,7 +120,7 @@ impl Duel {
             w.message(id, &hello("p", 1));
             id
         });
-        Duel { w, ids, brains: ids.map(Duelist::new), old: Brain::new(ids[1]), rival: Rival::Same, age: 0, r: Rng::new(seed + 99), goal: (82.0, 82.0), habit: [0; 5], seen: [(0, 0, 0); 2] }
+        Duel { w, ids, brains: ids.map(Duelist::new), old: Brain::new(ids[1]), rival: Rival::Same, age: 0, r: Rng::new(seed + 99), goal: (82.0, 82.0), habit: [0; 5], seen: [(0, 0, 0); 2], trail: VecDeque::new(), lead: 0, style: (0.0, 0.0) }
     }
 
     fn start(&mut self, setup: &Setup) {
@@ -127,13 +139,15 @@ impl Duel {
             let power = setup.powers[i].unwrap_or_else(|| if self.r.unit() < 0.06 { 6 } else { self.r.below(6) as u8 });
             // Many ways to spend the points, so that it copes with all of them.
             let likes = setup.likes[i].clone().unwrap_or_else(|| (0..7).map(|_| (self.r.unit() * 1.6) as f32).collect());
-            self.brains[i].prepare(&mut self.w, &likes, power);
+            self.brains[i].prepare(&mut self.w, &likes, Some(power));
         }
         for _ in 0..300 {
             self.w.step();
         }
         self.w.bullets.clear();
         self.age = 0;
+        self.trail.clear();
+        self.style = [(3.0, 7.0), (11.0, 24.0), (22.0, 32.0)][self.r.below(3)];
         if !setup.plain {
             let middle = (82.0, 82.0);
             if self.r.unit() < 0.6 {
@@ -234,6 +248,61 @@ impl Duel {
         self.w.players.get_mut(&b).unwrap().input.aim += off;
     }
 
+    fn ace(&mut self) {
+        const LATE: usize = 3;
+        let [a, b] = self.ids;
+        let e = &self.w.players[&a];
+        self.trail.push_front((e.p, e.v));
+        self.trail.truncate(12);
+        let (_, mask) = self.brains[1].observe(&self.w);
+        let can = |i: usize| mask >> i & 1 == 1;
+        let me = self.w.players[&b].p;
+        let (at, v) = self.trail[LATE.min(self.trail.len() - 1)];
+        let d = dist(at, me);
+        if !can(self.habit[0] as usize) || self.r.unit() < 0.14 {
+            // Direction 0 is straight at the enemy.
+            let (close, wide) = self.style;
+            let wish = if d > wide { 0.7 } else if d < close { -0.7 } else { 0.0 };
+            self.habit[0] = (0..5).map(|_| {
+                let mut way = self.r.below(MOVES);
+                while !can(way) {
+                    way = self.r.below(MOVES);
+                }
+                let ahead = if way == MOVES - 1 { -0.3 } else { (way as f64 / 16.0 * std::f64::consts::TAU).cos() };
+                (way as u8, ahead * wish + self.r.unit() * 0.5)
+            }).max_by(|a, b| a.1.total_cmp(&b.1)).unwrap().0;
+        }
+        self.habit[1] = if can(MOVES + 1) { 1 } else if can(MOVES + 3) { 3 } else { 0 };
+        self.habit[2] = 0;
+        self.habit[3] = 0;
+        if can(MOVES + 1) && self.r.unit() < 0.05 {
+            let to = 1 + self.r.below(7);
+            self.habit[3] = if can(29 + to) { to as u8 } else { 0 };
+        }
+        self.habit[4] = (can(38) && self.r.unit() < 0.015) as u8;
+        let act = self.habit;
+        self.brains[1].act(&mut self.w, &act);
+        if act[1] != 1 {
+            return;
+        }
+        if self.r.unit() < 0.1 {
+            self.lead = self.r.below(4);
+        }
+        let n = self.trail.len() as f64;
+        let mean = self.trail.iter().fold((0.0, 0.0), |s, t| (s.0 + t.1.0 / n, s.1 + t.1.1 / n));
+        let v = [mean, mean, v, (v.0 * 0.5, v.1 * 0.5)][self.lead];
+        let p = &self.w.players[&b];
+        let speed = bullet_speed(self.w.cfg.s.bullet_speed, p.skills[BULLET_SPD] as i32);
+        let late = (LATE as i32 * THINK) as f64 / TICK_RATE as f64;
+        let mut q = at;
+        for _ in 0..5 {
+            let t = late + dist(q, me) / speed;
+            q = (at.0 + v.0 * t, at.1 + v.1 * t);
+        }
+        let aim = (q.1 - me.1).atan2(q.0 - me.0) + self.r.normal() as f64 * 0.03;
+        self.w.players.get_mut(&b).unwrap().input.aim = aim;
+    }
+
     fn still(&mut self) {
         let [a, b] = self.ids;
         let (e, me) = (self.w.players[&a].p, self.w.players[&b].p);
@@ -275,6 +344,7 @@ impl Duel {
         match self.rival {
             Rival::Builder => self.builder(),
             Rival::Person => self.person(),
+            Rival::Ace => self.ace(),
             Rival::Still => self.still(),
             _ => {}
         }
@@ -355,19 +425,34 @@ fn answer(net: &[f32], x: &Obs, mask: Mask, sharp: f32, r: &mut Rng) -> (Act, f3
     (a, log_of(&p, &a))
 }
 
-fn draw(r: &mut Rng, past: &[Arc<Vec<f32>>]) -> Setup {
+/// Networks to train against.
+#[derive(Default)]
+struct Pool {
+    past: Vec<Arc<Vec<f32>>>,
+    exploiters: Vec<Arc<Vec<f32>>>,
+    /// Set while an exploiter is trained: its only opponent.
+    prey: Option<Arc<Vec<f32>>>,
+}
+
+fn draw(r: &mut Rng, pool: &Pool) -> Setup {
     let x = r.unit();
-    let rival = if x < 0.5 || past.is_empty() && x < 0.65 { Rival::Same }
-        else if x < 0.65 { Rival::Past(past[r.below(past.len())].clone()) }
-        else if x < 0.8 { Rival::Person }
-        else if x < 0.9 { Rival::Still }
-        else if x < 0.93 { Rival::Old }
+    let any = |v: &[Arc<Vec<f32>>], r: &mut Rng| if v.is_empty() { Rival::Same } else { Rival::Past(v[r.below(v.len())].clone()) };
+    let rival = if let Some(p) = &pool.prey { Rival::Past(p.clone()) }
+        else if x < 0.34 { Rival::Same }
+        else if x < 0.44 { any(&pool.past, r) }
+        else if x < 0.66 { any(&pool.exploiters, r) }
+        else if x < 0.84 { Rival::Ace }
+        else if x < 0.88 { Rival::Person }
+        else if x < 0.93 { Rival::Still }
+        else if x < 0.95 { Rival::Old }
         else { Rival::Builder };
-    Setup { rival: Some(rival), plain: r.unit() < 0.25, ..Setup::default() }
+    // People may spend their points in any way, but often in the same as the bot.
+    let same = pool.prey.is_some() || matches!(rival, Rival::Same) || r.unit() < 0.6;
+    Setup { rival: Some(rival), plain: r.unit() < 0.4, likes: [Some(LIKES.to_vec()), same.then(|| LIKES.to_vec())], ..Setup::default() }
 }
 
 /// Plays `T` decisions of every duel.
-fn collect(duels: &mut [Duel], m: &mut Memory, net: &[f32], critic: &[f32], past: &[Arc<Vec<f32>>], old: &OldPolicy) -> Tally {
+fn collect(duels: &mut [Duel], m: &mut Memory, net: &[f32], critic: &[f32], pool: &Pool, old: &OldPolicy) -> Tally {
     let mut sum = Tally::default();
     for (e, d) in duels.iter_mut().enumerate() {
         for t in 0..T {
@@ -407,7 +492,7 @@ fn collect(duels: &mut [Duel], m: &mut Memory, net: &[f32], critic: &[f32], past
                     sum.draws += 1.0;
                 }
                 sum.seconds += d.age as f64 / RATE as f64;
-                let next = draw(&mut d.r, past);
+                let next = draw(&mut d.r, pool);
                 d.start(&next);
             }
         }
@@ -510,10 +595,13 @@ fn trial(net: &[f32], setup: &Setup, n: usize, threads: usize, seed: u64, sharp:
                     let mut crash = false;
                     loop {
                         for s in 0..2 {
-                            let (x, mask) = match (&d.rival, s) {
-                                (Rival::Old | Rival::Builder | Rival::Person | Rival::Still, 1) => continue,
+                            let (x, mut mask) = match (&d.rival, s) {
+                                (Rival::Old | Rival::Builder | Rival::Person | Rival::Ace | Rival::Still, 1) => continue,
                                 _ => d.brains[s].observe(&d.w),
                             };
+                            if s == 0 && !FORECAST.load(std::sync::atomic::Ordering::Relaxed) {
+                                mask |= (1 << MOVES) - 1;
+                            }
                             let (a, _) = match (&d.rival, s) {
                                 (Rival::Past(p), 1) => answer(p, &x, mask, sharp, &mut d.r),
                                 _ => answer(net, &x, mask, sharp, &mut d.r),
@@ -575,15 +663,15 @@ fn save(path: &str, w: &[f32]) {
 
 fn test(threads: usize) {
     let p = Policy(load(PATH).expect("no trained network"));
-    let like = Some(p.likes().to_vec());
+    let like = Some(LIKES.to_vec());
     const NAMES: [&str; 7] = ["Dual fire", "Speed boost", "Clone", "Shield", "Flashbang", "Teleport", "Grenade"];
-    let mut rivals = vec![("FFA bots", Rival::Old), ("builder", Rival::Builder), ("person", Rival::Person), ("still one", Rival::Still)];
+    let mut rivals = vec![("FFA bots", Rival::Old), ("builder", Rival::Builder), ("person", Rival::Person), ("ace", Rival::Ace), ("still one", Rival::Still)];
     // Another version of the network, to see whether it got better.
     if let Some(p) = std::env::args().nth(3).and_then(|p| load(&p)) {
         rivals.push(("other version", Rival::Past(Arc::new(p))));
     }
     for (name, rival) in rivals {
-        let s = Setup { rival: Some(rival.clone()), plain: true, likes: [like.clone(), None], ..Setup::default() };
+        let s = Setup { rival: Some(rival.clone()), plain: true, likes: [like.clone(), like.clone()], ..Setup::default() };
         show(&format!("against the {name}"), &trial(&p.0, &s, 600, threads, 5, SHARP));
         show("  with walls around", &trial(&p.0, &Setup { plain: false, ..s }, 600, threads, 6, SHARP));
     }
@@ -595,33 +683,160 @@ fn test(threads: usize) {
     }
 }
 
-/// Tries many ways to spend the points against each other and keeps the best.
-fn skills(threads: usize) {
-    let mut p = load(PATH).expect("no trained network");
-    let mut r = Rng::new(3);
-    let mut all: Vec<(f64, Vec<f32>)> = (0..40).map(|_| (0.0, (0..7).map(|_| (r.unit() * 2.0) as f32).collect())).collect();
-    let mut n = 240;
-    while all.len() > 1 {
-        for (k, a) in all.iter_mut().enumerate() {
-            let mut lead = 0.0;
-            for rival in [Rival::Past(Arc::new(p.clone())), Rival::Person] {
-                let s = Setup { rival: Some(rival), likes: [Some(a.1.clone()), None], ..Setup::default() };
-                let c = trial(&p, &s, n, threads, 100 + n as u64 + k as u64 % 2, 1.0);
-                lead += (c.wins - c.losses) / c.duels;
+/// Whether deadly ways to fly are ruled out; turned off only to measure what that is worth.
+static FORECAST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// `compare <threads> <network> [other network]`: both against the same opponents,
+/// against each other, and how often a copy trained only for that beats them.
+fn compare(threads: usize, paths: &[String]) {
+    let like = Some(LIKES.to_vec());
+    let line = |name: &str, c: &Tally| {
+        let share = |k: f64| {
+            let p = k / c.duels;
+            format!("{:.1} +- {:.1}", p * 100.0, 196.0 * (p * (1.0 - p) / c.duels).sqrt())
+        };
+        println!("{name:<34} won {}  lost {}  draw/crash {}  {:.1}s  n={}", share(c.wins), share(c.losses), share(c.draws + c.crashes), c.seconds / c.duels, c.duels);
+    };
+    let mut r = Rng::new(5);
+    let nets: Vec<(String, Vec<f32>)> = paths.iter().map(|p| {
+        let raw = load(p).unwrap_or_else(|| {
+            let mut w = vec![0f32; PARAMS];
+            let mut at = 0;
+            for (i, o, k) in [(INPUTS, 96, 1.0), (96, 64, 1.0), (64, OUTPUTS, 0.05)] {
+                w[at..at + i * o].iter_mut().for_each(|v| *v = r.normal() * k / (i as f32).sqrt());
+                at += (i + 1) * o;
             }
-            a.0 = lead;
+            w
+        });
+        (p.rsplit('/').next().unwrap().to_string(), raw)
+    }).collect();
+    let on = std::env::var("BLIND").is_err();
+    FORECAST.store(on, std::sync::atomic::Ordering::Relaxed);
+    for (name, net) in &nets {
+        for (who, rival) in [("ffa", Rival::Old), ("builder", Rival::Builder), ("person", Rival::Person), ("ace", Rival::Ace), ("still", Rival::Still)] {
+            let s = Setup { rival: Some(rival), plain: true, likes: [like.clone(), like.clone()], ..Setup::default() };
+            line(&format!("{name} / {who}"), &trial(net, &s, 2000, threads, 21, SHARP));
         }
-        all.sort_by(|a, b| b.0.total_cmp(&a.0));
-        all.truncate(all.len() / 3);
-        n *= 3;
-        for a in all.iter().take(4) {
-            println!("{:.3} {:.2?}", a.0, a.1);
-        }
-        println!();
     }
-    p.truncate(PARAMS - 7);
-    p.extend(&all[0].1);
-    save(PATH, &p);
+    if nets.len() == 2 {
+        for plain in [true, false] {
+            let s = Setup { rival: Some(Rival::Past(Arc::new(nets[1].1.clone()))), plain, likes: [like.clone(), like.clone()], ..Setup::default() };
+            line(&format!("{} / {}{}", nets[0].0, nets[1].0, if plain { "" } else { " walls" }), &trial(&nets[0].1, &s, 3000, threads, 22, SHARP));
+        }
+    }
+}
+
+/// `hunt <threads> <seconds> <network>`: trains a copy only to beat this network.
+fn hunt(threads: usize, seconds: f64, path: &str) {
+    let net = load(path).expect("no network");
+    let critic = load_any(std::env::temp_dir().join("defly-duel-critic.bin").to_str().unwrap()).expect("no critic");
+    let mut pool = Pool { prey: Some(Arc::new(net.clone())), ..Pool::default() };
+    let mut hunter = Student::new(net.clone(), critic, threads, 500, &pool);
+    let like = Some(LIKES.to_vec());
+    for k in 1..=4 {
+        hunter.train(&mut pool, seconds / 4.0, 4e-4, 0.006);
+        let s = Setup { rival: Some(Rival::Past(Arc::new(net.clone()))), plain: true, likes: [like.clone(), like.clone()], ..Setup::default() };
+        let c = trial(&hunter.net, &s, 1500, threads, 23, SHARP);
+        println!("{path} hunted {:.0}s: hunter won {:.1}% lost {:.1}%", seconds / 4.0 * k as f64, c.wins / c.duels * 100.0, c.losses / c.duels * 100.0);
+    }
+}
+fn load_any(path: &str) -> Option<Vec<f32>> {
+    let raw = std::fs::read(path).ok()?;
+    Some(raw.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect())
+}
+
+const DUELS: usize = 28;
+
+/// A network in training.
+struct Student {
+    net: Vec<f32>,
+    critic: Vec<f32>,
+    opt: Adam,
+    opt_v: Adam,
+    envs: Vec<Vec<Duel>>,
+    mem: Vec<Memory>,
+    r: Rng,
+    round: usize,
+}
+
+impl Student {
+    fn new(net: Vec<f32>, critic: Vec<f32>, threads: usize, seed: u64, pool: &Pool) -> Self {
+        let envs = (0..threads).map(|k| (0..DUELS).map(|i| {
+            let mut d = Duel::new(seed * 10_000 + (k * DUELS + i) as u64 + 1);
+            let s = draw(&mut d.r, pool);
+            d.start(&s);
+            d.age = d.r.below(LIMIT / 2);
+            d
+        }).collect()).collect();
+        Student {
+            opt: Adam::new(net.len()), opt_v: Adam::new(critic.len()), net, critic, envs,
+            mem: (0..threads).map(|_| Memory::new(DUELS)).collect(), r: Rng::new(seed), round: 0,
+        }
+    }
+
+    /// Trains for some seconds. `rate` and `entropy` stay the same meanwhile.
+    fn train(&mut self, pool: &mut Pool, seconds: f64, rate: f32, entropy: f32) -> (Tally, usize) {
+        let threads = self.envs.len();
+        let begin = Instant::now();
+        let old = OldPolicy::trained();
+        let (mut total, mut steps) = (Tally::default(), 0);
+        while begin.elapsed().as_secs_f64() < seconds {
+            let tallies: Vec<Tally> = std::thread::scope(|sc| {
+                let hs: Vec<_> = self.envs.iter_mut().zip(&mut self.mem).map(|(e, m)| {
+                    let (net, critic, pool, old) = (&self.net, &self.critic, &*pool, &old);
+                    sc.spawn(move || collect(e, m, net, critic, pool, old))
+                }).collect();
+                hs.into_iter().map(|h| h.join().unwrap()).collect()
+            });
+            // Only the last half counts, when it has learned something.
+            if begin.elapsed().as_secs_f64() > seconds / 2.0 {
+                for t in tallies {
+                    total.duels += t.duels; total.wins += t.wins; total.losses += t.losses; total.draws += t.draws; total.seconds += t.seconds;
+                }
+            }
+            let (mem, r) = (&self.mem, &mut self.r);
+            let mut all: Vec<(u32, u32)> = mem.iter().enumerate()
+                .flat_map(|(j, m)| (0..m.learn.len()).filter(|i| m.learn[*i]).map(move |i| (j as u32, i as u32))).collect();
+            let n = all.len() as f32;
+            let mean = all.iter().map(|&(j, i)| mem[j as usize].gain[i as usize]).sum::<f32>() / n;
+            let var = all.iter().map(|&(j, i)| (mem[j as usize].gain[i as usize] - mean).powi(2)).sum::<f32>() / n;
+            let scale = (mean, var.sqrt().max(1e-4));
+            steps += all.len();
+            'epochs: for _ in 0..4 {
+                for i in (1..all.len()).rev() {
+                    all.swap(i, r.below(i + 1));
+                }
+                let mut drift = 0.0;
+                for batch in all.chunks(4096).filter(|b| b.len() > 2048) {
+                    let size = batch.len().div_ceil(threads);
+                    let (net, critic) = (&self.net, &self.critic);
+                    let gs: Vec<_> = std::thread::scope(|sc| {
+                        let hs: Vec<_> = batch.chunks(size).map(|b| sc.spawn(move || learn(mem, b, net, critic, scale, entropy))).collect();
+                        hs.into_iter().map(|h| h.join().unwrap()).collect()
+                    });
+                    let (mut g, mut gc) = (vec![0f32; net.len()], vec![0f32; critic.len()]);
+                    for (a, b, i) in gs {
+                        g.iter_mut().zip(a).for_each(|(g, a)| *g += a / batch.len() as f32);
+                        gc.iter_mut().zip(b).for_each(|(g, a)| *g += a / batch.len() as f32);
+                        drift += i[0];
+                    }
+                    self.opt.step(&mut self.net, &g, rate, 0.5);
+                    self.opt_v.step(&mut self.critic, &gc, rate * 2.0, 0.5);
+                }
+                if drift / all.len() as f64 > 0.03 {
+                    break 'epochs;
+                }
+            }
+            self.round += 1;
+            if pool.prey.is_none() && self.round % 40 == 0 {
+                pool.past.push(Arc::new(self.net.clone()));
+                if pool.past.len() > 16 {
+                    pool.past.remove(self.r.below(8));
+                }
+            }
+        }
+        (total, steps)
+    }
 }
 
 fn main() {
@@ -629,22 +844,15 @@ fn main() {
     if arg(1).as_deref() == Some("test") {
         return test(arg(2).and_then(|s| s.parse().ok()).unwrap_or(4));
     }
-    if arg(1).as_deref() == Some("skills") {
-        return skills(arg(2).and_then(|s| s.parse().ok()).unwrap_or(4));
+    if arg(1).as_deref() == Some("compare") {
+        return compare(arg(2).and_then(|s| s.parse().ok()).unwrap_or(4), &std::env::args().skip(3).collect::<Vec<_>>());
+    }
+    if arg(1).as_deref() == Some("hunt") {
+        return hunt(arg(2).and_then(|s| s.parse().ok()).unwrap_or(4), arg(3).and_then(|s| s.parse().ok()).unwrap_or(240.0), &arg(4).expect("which network?"));
     }
     let seconds: f64 = arg(1).and_then(|s| s.parse().ok()).unwrap_or(600.0);
     let threads: usize = arg(2).and_then(|s| s.parse().ok()).unwrap_or(4);
     let mut r = Rng::new(11);
-    let (mut net, mut critic, mut likes) = (vec![0f32; net_size(OUTPUTS)], vec![0f32; net_size(1)], vec![0.8f32; 7]);
-    let value_path = std::env::temp_dir().join("defly-duel-critic.bin");
-    let mut start_fresh = true;
-    if arg(3).as_deref() != Some("fresh") {
-        if let Some(p) = load(PATH) {
-            likes = p[PARAMS - 7..].to_vec();
-            net = p[..PARAMS - 7].to_vec();
-            start_fresh = false;
-        }
-    }
     let init = |w: &mut [f32], outs: usize, last: f32, r: &mut Rng| {
         let sizes = [(INPUTS, 96, 1.0), (96, 64, 1.0), (64, outs, last)];
         let mut at = 0;
@@ -655,112 +863,51 @@ fn main() {
             at += (i + 1) * o;
         }
     };
-    if start_fresh {
-        init(&mut net, OUTPUTS, 0.05, &mut r);
-    }
+    let value_path = std::env::temp_dir().join("defly-duel-critic.bin");
+    let value_path = value_path.to_str().unwrap();
+    let mut critic = vec![0f32; net_size(1)];
     init(&mut critic, 1, 0.3, &mut r);
-    if !start_fresh {
-        if let Ok(raw) = std::fs::read(&value_path) {
-            let c: Vec<f32> = raw.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
-            if c.len() == critic.len() {
-                critic = c;
-            }
+    let (net, fresh) = match load(PATH).filter(|_| arg(3).as_deref() != Some("fresh")) {
+        Some(net) => (net, false),
+        None => {
+            let mut net = vec![0f32; net_size(OUTPUTS)];
+            init(&mut net, OUTPUTS, 0.05, &mut r);
+            (net, true)
+        }
+    };
+    if let Ok(raw) = std::fs::read(value_path).map_err(|_| ()).and_then(|r| if fresh { Err(()) } else { Ok(r) }) {
+        let c: Vec<f32> = raw.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
+        if c.len() == critic.len() {
+            critic = c;
         }
     }
-    // A trained network only needs small corrections.
-    let top_rate = if start_fresh { 8e-4 } else { 3e-4 };
-    const DUELS: usize = 28;
-    let old = OldPolicy::trained();
-    let mut past: Vec<Arc<Vec<f32>>> = Vec::new();
-    let mut envs: Vec<Vec<Duel>> = (0..threads).map(|k| (0..DUELS).map(|i| {
-        let mut d = Duel::new((k * DUELS + i) as u64 + 1);
-        let s = draw(&mut d.r, &[]);
-        d.start(&s);
-        d.age = d.r.below(LIMIT / 2);
-        d
-    }).collect()).collect();
-    let mut mem: Vec<Memory> = (0..threads).map(|_| Memory::new(DUELS)).collect();
-    let (mut opt, mut opt_v) = (Adam::new(net.len()), Adam::new(critic.len()));
+    // A trained network only needs smaller corrections.
+    let top_rate = if fresh { 8e-4 } else { 3e-4 };
+    let mut pool = Pool::default();
+    if !fresh {
+        pool.past.push(Arc::new(net.clone()));
+    }
+    let mut main = Student::new(net, critic, threads, 1, &pool);
     let begin = Instant::now();
-    let (mut round, mut steps) = (0usize, 0usize);
-    let mut total = Tally::default();
-    loop {
-        let part = begin.elapsed().as_secs_f64() / seconds;
-        if part >= 1.0 {
-            break;
+    // A cycle: the exploiter gets a third of the time.
+    let cycle = (seconds / 5.0).clamp(20.0, 540.0);
+    let mut k = 0;
+    while begin.elapsed().as_secs_f64() < seconds {
+        let left = (1.0 - begin.elapsed().as_secs_f64() / seconds) as f32;
+        let (c, steps) = main.train(&mut pool, cycle * 0.67, top_rate * left.max(0.1), 0.01 * left.max(0.15));
+        k += 1;
+        println!("{:>5.0}s cycle {k}: {:.1}M steps | others: won {:.1}% lost {:.1}% | {:.1}s per duel",
+            begin.elapsed().as_secs_f64(), steps as f64 / 1e6, c.wins / c.duels * 100.0, c.losses / c.duels * 100.0, c.seconds / (c.duels + c.draws));
+        save(PATH, &main.net);
+        save(value_path, &main.critic);
+        if begin.elapsed().as_secs_f64() + cycle * 0.5 > seconds {
+            break; // No exploiter without time to learn from it.
         }
-        let tallies: Vec<Tally> = std::thread::scope(|sc| {
-            let hs: Vec<_> = envs.iter_mut().zip(&mut mem).map(|(e, m)| {
-                let (net, critic, past, old) = (&net, &critic, &past, &old);
-                sc.spawn(move || collect(e, m, net, critic, past, old))
-            }).collect();
-            hs.into_iter().map(|h| h.join().unwrap()).collect()
-        });
-        for t in tallies {
-            total.duels += t.duels; total.wins += t.wins; total.losses += t.losses; total.draws += t.draws; total.seconds += t.seconds;
-        }
-        let mut all: Vec<(u32, u32)> = mem.iter().enumerate()
-            .flat_map(|(j, m)| (0..m.learn.len()).filter(|i| m.learn[*i]).map(move |i| (j as u32, i as u32))).collect();
-        let n = all.len() as f32;
-        let mean = all.iter().map(|&(j, i)| mem[j as usize].gain[i as usize]).sum::<f32>() / n;
-        let var = all.iter().map(|&(j, i)| (mem[j as usize].gain[i as usize] - mean).powi(2)).sum::<f32>() / n;
-        let scale = (mean, var.sqrt().max(1e-4));
-        steps += all.len();
-        let left = 1.0 - part as f32;
-        let (rate, entropy) = (top_rate * left.max(0.06), 0.012 * left.max(0.12));
-        let mut info = [0f64; 3];
-        let mut seen = 0usize;
-        'epochs: for _ in 0..4 {
-            for i in (1..all.len()).rev() {
-                all.swap(i, r.below(i + 1));
-            }
-            let mut drift = 0.0;
-            for batch in all.chunks(4096).filter(|b| b.len() > 2048) {
-                let size = batch.len().div_ceil(threads);
-                let gs: Vec<_> = std::thread::scope(|sc| {
-                    let hs: Vec<_> = batch.chunks(size).map(|b| {
-                        let (net, critic, mem) = (&net, &critic, &mem);
-                        sc.spawn(move || learn(mem, b, net, critic, scale, entropy))
-                    }).collect();
-                    hs.into_iter().map(|h| h.join().unwrap()).collect()
-                });
-                let (mut g, mut gc) = (vec![0f32; net.len()], vec![0f32; critic.len()]);
-                for (a, b, i) in gs {
-                    g.iter_mut().zip(a).for_each(|(g, a)| *g += a / batch.len() as f32);
-                    gc.iter_mut().zip(b).for_each(|(g, a)| *g += a / batch.len() as f32);
-                    (0..3).for_each(|k| info[k] += i[k]);
-                    drift += i[0];
-                }
-                seen += batch.len();
-                opt.step(&mut net, &g, rate, 0.5);
-                opt_v.step(&mut critic, &gc, rate * 2.0, 0.5);
-            }
-            if drift / all.len() as f64 > 0.03 {
-                break 'epochs;
-            }
-        }
-        round += 1;
-        if round % 25 == 0 {
-            past.push(Arc::new(net.clone()));
-            if past.len() > 24 {
-                past.remove(r.below(12));
-            }
-        }
-        if round % 50 == 0 {
-            let k = |i: usize| info[i] / seen as f64;
-            println!("{round:>5} {:>5.0}s {:>6.1}M steps | others: won {:>5.1}% lost {:>5.1}% | {:>4.1}s per duel | drift {:.4} clipped {:.2} chaos {:.2}",
-                begin.elapsed().as_secs_f64(), steps as f64 / 1e6, total.wins / total.duels * 100.0, total.losses / total.duels * 100.0,
-                total.seconds / (total.duels + total.draws), k(0), k(1), k(2));
-            total = Tally::default();
-            let mut all = net.clone();
-            all.extend(&likes);
-            save(PATH, &all);
-            save(value_path.to_str().unwrap(), &critic);
-        }
+        let mut hunt = Pool { prey: Some(Arc::new(main.net.clone())), ..Pool::default() };
+        let mut hunter = Student::new(main.net.clone(), main.critic.clone(), threads, 100 + k, &hunt);
+        let (c, _) = hunter.train(&mut hunt, cycle * 0.33, 4e-4, 0.006);
+        println!("{:>5.0}s exploiter {k}: beats it {:.1}%, loses {:.1}%", begin.elapsed().as_secs_f64(), c.wins / c.duels * 100.0, c.losses / c.duels * 100.0);
+        pool.exploiters.push(Arc::new(hunter.net));
     }
-    let mut all = net.clone();
-    all.extend(&likes);
-    save(PATH, &all);
-    save(value_path.to_str().unwrap(), &critic);
-    test(threads);
+    if seconds > 200.0 { test(threads); }
 }

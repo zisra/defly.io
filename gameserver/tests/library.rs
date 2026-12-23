@@ -124,3 +124,11 @@ fn only_arenas_are_offered_for_1v1() {
         assert_eq!(i.modes, [2], "{} is only for Defuse", i.id);
     }
 }
+
+#[test]
+fn maps_with_team_bases_are_not_offered_for_ffa() {
+    for i in library::infos().iter().filter(|i| i.bombs == 0) {
+        assert_eq!(i.modes.contains(&0), i.teams == 0, "{}", i.id);
+        assert!(i.modes.contains(&1), "{}", i.id);
+    }
+}

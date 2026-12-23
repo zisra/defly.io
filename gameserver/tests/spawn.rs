@@ -102,3 +102,28 @@ fn safe_on_every_map() {
         if load.as_millis() > 150 || each.as_micros() > 1500 { println!("{} {mode:?}: load {load:?}, spawn {each:?}", i.id); }
     }); });
 }
+
+/// Neither in the grey area nor in a pocket without a way out, though both lie in
+/// the own land.
+#[test]
+fn own_land_around_grey() {
+    let m = Map::parse("m", "MAP_WIDTH 200\nMAP_HEIGHT 200\nd 1 70 70\nd 2 95 70\nd 3 95 130\nd 4 70 130\nl 1 2\nl 2 3\nl 3 4\nl 4 1\nz 1 2 3 4\n\
+        d 5 105 70\nd 6 130 70\nd 7 130 130\nd 8 105 130\nl 5 6\nl 6 7\nl 7 8\nl 8 5").unwrap();
+    let mut w = world(Mode::Ffa, m);
+    let a = add(&mut w, 0);
+    square(&mut w, a, (100.0, 100.0), 45.0);
+    for p in spots(&mut w, a, 500) {
+        assert!((55.0..145.0).contains(&p.0) && (55.0..145.0).contains(&p.1), "at home: {p:?}");
+        assert!(!((69.0..96.0).contains(&p.0) || (104.0..131.0).contains(&p.0)) || !(69.0..131.0).contains(&p.1), "{p:?}");
+    }
+    // Teleporting into grey is refused as well; a closed place without grey is fine.
+    for (x, ok) in [(80.0, false), (120.0, true), (95.2, false), (100.0, true)] {
+        let p = w.players.get_mut(&a).unwrap();
+        (p.p, p.sp, p.sp_active, p.sp_charge, p.teleport) = ((x, 60.0), 5, false, 100.0, None);
+        let mut m = vec![7u8];
+        m.extend(std::f32::consts::FRAC_PI_2.to_be_bytes());
+        m.extend(25f32.to_be_bytes());
+        w.message(a, &m);
+        assert_eq!(w.players[&a].teleport.is_some(), ok, "to x {x}");
+    }
+}

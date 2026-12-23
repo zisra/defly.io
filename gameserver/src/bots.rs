@@ -25,7 +25,7 @@ const LONELY_TICKS: i32 = 3 * TICK_RATE;
 /// How long a bot keeps looking for that person.
 const VISIT_TICKS: i32 = 6 * TICK_RATE;
 /// The most bots a room gets, however large the map is.
-pub const MAX_BOTS: usize = 100;
+pub const MAX_BOTS: usize = 300;
 const RESPAWN_TICKS: i32 = 120;
 
 pub type Obs = [f32; INPUTS];

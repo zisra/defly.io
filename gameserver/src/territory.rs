@@ -80,7 +80,8 @@ pub enum Event {
     /// `animated` is a genuine capture; otherwise a split, merge or load.
     ZoneAdded { id: i32, animated: bool },
     ZoneRemoved { zone: Box<Zone>, silent: bool },
-    DotRemoved { dot: Box<Dot>, bullet: i32 },
+    /// `linked` are the towers that had a wall to it.
+    DotRemoved { dot: Box<Dot>, bullet: i32, linked: Vec<i32> },
     /// Territory points for `creator` (negative when lost).
     Points { creator: i32, points: i32, area: f64 },
 }
@@ -224,7 +225,7 @@ impl Territory {
 
     #[allow(clippy::too_many_arguments)]
     fn insert_dot(&mut self, id: i32, owner: i32, creator: i32, p: P, hp: u8, shield: f64, tick: i32) {
-        let weak = owner != MAP_OWNER && self.zone_at(p, |z| z.owner != owner && z.owner != MAP_OWNER).is_some();
+        let weak = self.zone_at(p, |z| z.owner != owner && z.owner != MAP_OWNER).is_some();
         let (h, s) = if weak { (1, 0.0) } else { (hp, shield) };
         self.dots.insert(id, Dot {
             id, owner, creator, p, hp: h, max_hp: h, shield: s,
@@ -568,6 +569,7 @@ impl Territory {
                 }
             }
         }
+        let linked = walls.iter().map(|w| &self.lines[w]).map(|l| if l.a == id { l.b } else { l.a }).collect();
         for w in walls {
             self.drop_line(w);
         }
@@ -596,7 +598,7 @@ impl Territory {
                 self.points(z, -1);
             }
         }
-        self.events.push(Event::DotRemoved { dot: Box::new(dot), bullet });
+        self.events.push(Event::DotRemoved { dot: Box::new(dot), bullet, linked });
         for c in merged {
             // The merged area belongs to whoever created its largest part.
             let mut parts: Vec<&Zone> =
@@ -638,7 +640,8 @@ impl Territory {
         self.refresh_weak();
     }
 
-    /// Towers inside an enemy area drop to one hit and lose their shield.
+    /// Towers inside an enemy area drop to one hit and lose their shield. Grey ones
+    /// lose the shield, too, but nothing destroys them.
     /// Only looks at towers under areas that changed since the last call.
     fn refresh_weak(&mut self) {
         let mut rects: Vec<Rect> = Vec::new();
@@ -655,7 +658,7 @@ impl Territory {
             self.dots_in(&r, &mut ids);
             for &i in &ids {
                 let d = &self.dots[&i];
-                if d.owner == MAP_OWNER || !done.insert(i) {
+                if !done.insert(i) {
                     continue;
                 }
                 let owner = d.owner;

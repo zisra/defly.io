@@ -37,7 +37,7 @@ fn people_soon_meet_a_bot() {
         w.message(id, &defly::bots::hello("p", 1));
         let mut wait = 60 * 20;
         for t in 0..60 * 20 {
-            let n = Crew::scaled(30, &w) - 1;
+            let n = Crew::scaled(60, &w) - 1;
             crew.tick(&mut w, n);
             w.step();
             let Some(p) = w.players.get(&id).filter(|p| p.alive) else { break };
@@ -52,13 +52,13 @@ fn people_soon_meet_a_bot() {
     }
     waits.sort();
     assert!(waits[7] <= 3 && waits[12] <= 8, "seconds: {waits:?}");
-    assert_eq!(crew.len(), 29);
+    assert_eq!(crew.len(), 59);
     w.t.verify();
 }
 
 #[test]
 fn larger_maps_get_more_bots() {
     let on = |w: f64, h: f64, n| Crew::scaled(n, &World::new(Config::new(Mode::Ffa, vec![Map::empty("f", w, h)])));
-    assert_eq!((on(800.0, 800.0, 30), on(400.0, 800.0, 30), on(3000.0, 3000.0, 30)), (30, 15, 100));
-    assert_eq!((on(100.0, 100.0, 30), on(100.0, 100.0, 1), on(800.0, 800.0, 0)), (4, 1, 0));
+    assert_eq!((on(800.0, 800.0, 60), on(400.0, 800.0, 60), on(1600.0, 800.0, 60), on(3000.0, 3000.0, 60)), (60, 30, 120, 300));
+    assert_eq!((on(100.0, 100.0, 60), on(100.0, 100.0, 1), on(800.0, 800.0, 0)), (4, 1, 0));
 }

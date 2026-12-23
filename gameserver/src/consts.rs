@@ -3,7 +3,7 @@
 
 pub const TICK_RATE: i32 = 60;
 pub const DT: f64 = 1.0 / 60.0;
-/// Positions are sent every 4th tick (live).
+/// Positions are sent every 4th tick (live), unless the settings say otherwise.
 pub const POSITION_INTERVAL: i32 = 4;
 /// Leaderboard is sent every 2 seconds (live).
 pub const LEADERBOARD_INTERVAL: i32 = 120;

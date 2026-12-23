@@ -180,7 +180,7 @@ fn team_choice_knows_names_and_event_looks() {
 fn organizer_watches_and_restarts() {
     let mut cfg = Config::new(Mode::Ffa, vec![field("f", 400.0, 200.0)]);
     cfg.organizer_code = Some("CODE".into());
-    cfg.duration = Some(100_000);
+    cfg.tournament = true;
     let mut w = World::new(cfg);
     let mut a = Client::join(&mut w, "a");
     let b = Client::join(&mut w, "b");
@@ -375,4 +375,111 @@ fn machine_gun_fires_bursts_and_the_shop_stays_open() {
     assert_eq!(fired(&mut w, 100), BURST as usize, "one burst");
     assert_eq!(fired(&mut w, 90), 0, "reloading");
     assert!(fired(&mut w, 60) > 4, "the next burst");
+}
+
+/// Packet 12 names the last tower. The client looks it up at once, and without it
+/// there is no preview of the next wall.
+#[test]
+fn the_last_tower_is_known_before_it_is_named() {
+    let mut w = World::new(Config::new(Mode::Ffa, vec![field("t", 200.0, 200.0)]));
+    let mut a = Client::join(&mut w, "a");
+    let mut known = std::collections::HashSet::new();
+    let mut named = 0;
+    let mut check = |a: &mut Client| {
+        for b in a.read() {
+            match b[0] {
+                49 => known.extend((0..i16::from_be_bytes([b[1], b[2]]) as usize).map(|k| i32_at(&b, 3 + k * 26))),
+                9 => {
+                    known.remove(&i32_at(&b, 1));
+                }
+                12 => {
+                    named = i32_at(&b, 1);
+                    assert!(named == 0 || known.contains(&named), "tower {named} was named before it was sent");
+                }
+                _ => {}
+            }
+        }
+        named
+    };
+    let id = a.id;
+    let aim = |w: &mut World, dir: f32| {
+        let mut m = vec![2u8, 0, 0, 0, 0, 0];
+        m.extend(dir.to_be_bytes());
+        m.extend([0, 0]);
+        m.extend(3f32.to_be_bytes());
+        w.message(id, &m);
+    };
+    steps(&mut w, 5);
+    for i in 0..4 {
+        aim(&mut w, i as f32 * 1.5);
+        w.message(a.id, &[16]);
+        steps(&mut w, 1);
+        let anchor = w.players[&a.id].anchor;
+        assert!(anchor != 0);
+        assert_eq!(check(&mut a), anchor, "new tower {i}");
+        steps(&mut w, 30);
+    }
+    // Losing it takes the preview away.
+    let last = w.players[&a.id].anchor;
+    w.t.destroy_dot(last, 0);
+    steps(&mut w, 1);
+    assert_eq!(check(&mut a), 0);
+    // The next tower brings it back.
+    w.message(a.id, &[16]);
+    steps(&mut w, 2);
+    assert_eq!(check(&mut a), w.players[&a.id].anchor);
+}
+
+/// In Defuse everybody looks like the vehicle they bought, not like their skin.
+#[test]
+fn defuse_shows_the_vehicle() {
+    let map = Map::parse("d", "MAP_WIDTH 120\nMAP_HEIGHT 80\nBOMB 0 60 20 6\nBOMB 1 60 60 6").unwrap();
+    let mut w = World::new(Config::new(Mode::Defuse, vec![map]));
+    let a = Client::join(&mut w, "a");
+    let mut b = Client::join(&mut w, "b");
+    w.players.get_mut(&a.id).unwrap().skin = 129;
+    pick(&mut w, a.id, 2);
+    pick(&mut w, b.id, 3);
+    let looks = |b: &mut Client| -> Vec<i32> {
+        b.read().iter().filter(|p| p[0] == 29 && i32_at(p, 1) == a.id).map(|p| i32_at(p, 8)).collect()
+    };
+    steps(&mut w, 11 * TICK_RATE);
+    let seen = looks(&mut b);
+    assert!(!seen.is_empty() && seen.iter().all(|s| *s == 3), "{seen:?}");
+    for (vehicle, skin) in [(1, 5), (2, 7), (3, 1), (4, 12), (5, 8), (0, 3)] {
+        w.players.get_mut(&a.id).unwrap().gear.money = 9000;
+        w.message(a.id, &[11, vehicle, 0]);
+        assert_eq!(looks(&mut b), [skin], "vehicle {vehicle}");
+    }
+    w.message(a.id, &[11, 100, 0]);
+    assert_eq!(looks(&mut b), [0; 0], "other gear does not change the look");
+}
+
+/// Team mates hear of a newcomer; the newcomer and the other team do not.
+#[test]
+fn nobody_hears_of_their_own_arrival() {
+    let mut w = World::new(Config::new(Mode::Team, vec![field("t", 300.0, 300.0)]));
+    let (mut a, mut b, mut c) = (Client::join(&mut w, "a"), Client::join(&mut w, "b"), Client::join(&mut w, "c"));
+    let news = |c: &mut Client| -> Vec<String> { c.read().iter().filter(|p| p[0] == 39).map(|p| text_at(p, 1)).collect() };
+    pick(&mut w, a.id, 2);
+    pick(&mut w, c.id, 3);
+    assert!(news(&mut a).is_empty());
+    pick(&mut w, b.id, 2);
+    assert_eq!(news(&mut a), ["b joined your team"]);
+    assert!(news(&mut b).is_empty() && news(&mut c).is_empty());
+}
+
+/// The aim overlay is a tool for organizers: players who watch somebody do not get it.
+#[test]
+fn only_organizers_see_where_somebody_aims() {
+    let mut w = World::new(Config::new(Mode::Ffa, vec![field("t", 300.0, 300.0)]));
+    let mut a = Client::join(&mut w, "a");
+    let b = Client::join(&mut w, "b");
+    w.kill(a.id, 1, b.id, 0);
+    assert_eq!(w.players[&a.id].spectate, b.id);
+    w.message(b.id, &[16]);
+    steps(&mut w, 20);
+    let got = a.read();
+    assert!(got.iter().any(|p| p[0] == 28 && i32_at(p, 1) == b.id));
+    assert!(got.iter().all(|p| p[0] != 58));
 }

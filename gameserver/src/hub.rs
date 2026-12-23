@@ -2,12 +2,13 @@
 //! puts players into the fullest room with space, opens another room when all
 //! are full, closes empty extras, and runs tournaments in private rooms.
 
-use crate::bots::{Crew, MAX_BOTS};
+use crate::bots::Crew;
 use crate::consts::*;
 use crate::library::Info;
 use crate::maps::{Map, Store};
 use crate::room::{Config, Mode, World};
-use crate::settings::{Settings, Values};
+use crate::settings::{Common, Settings, Values, EVERYWHERE};
+use crate::stats::{Record, Standing};
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -28,6 +29,10 @@ pub enum Cmd {
     Picture { reply: oneshot::Sender<String> },
     /// Admin: who is playing.
     Report { reply: oneshot::Sender<Vec<PlayerInfo>> },
+    /// The state of a tournament that is still running.
+    Results { reply: oneshot::Sender<Results> },
+    /// Ends a tournament early.
+    Finish,
     /// Admin: disconnect a player.
     Kick { id: i32 },
     /// Admin: show a line in everybody's chat.
@@ -37,6 +42,18 @@ pub enum Cmd {
     /// Closes the room after a warning; newcomers go to another one.
     Retire,
     Stop,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Results {
+    pub winner: Option<String>,
+    pub ranking: Vec<Standing>,
+    pub players: Vec<Record>,
+}
+impl Results {
+    fn of(w: &World) -> Self {
+        Results { winner: w.winner(), ranking: w.ranking(), players: w.log.clone() }
+    }
 }
 
 #[derive(Serialize)]
@@ -50,6 +67,7 @@ pub struct PlayerInfo {
     deaths: i32,
     alive: bool,
     bot: bool,
+    ping: i32,
 }
 
 #[derive(Default)]
@@ -95,29 +113,25 @@ pub enum Status {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Standing {
-    pub name: String,
-    pub players: Vec<String>,
-    pub kills: i32,
-    pub deaths: i32,
-    pub score: i32,
-    /// Seconds the centre was held (king of the hill).
-    pub held: i32,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Tournament {
     /// Players join with this code.
     #[serde(default)]
     pub code: String,
     pub name: String,
+    #[serde(default)]
+    pub description: String,
     /// 0 free-for-all, 1 teams.
     #[serde(default)]
     pub mode: i32,
-    /// Unix time in seconds.
+    /// Unix time in seconds; 0 means now.
+    #[serde(default)]
     pub starts_at: i64,
+    /// 0 goes on until an admin ends it.
     #[serde(default = "sixty")]
     pub minutes: i32,
+    /// Whether a win starts a new game on a fresh map. The stats go on.
+    #[serde(default = "yes")]
+    pub reset_on_win: bool,
     /// What differs from the defaults of the mode. With `KOTH_MODE` the ranking
     /// is the time holding the centre instead of kills minus deaths.
     #[serde(default)]
@@ -127,7 +141,16 @@ pub struct Tournament {
     #[serde(default)]
     pub status: Status,
     #[serde(default)]
+    pub ended_at: i64,
+    #[serde(default)]
+    pub winner: Option<String>,
+    #[serde(default)]
     pub results: Vec<Standing>,
+    #[serde(default)]
+    pub players: Vec<Record>,
+}
+fn yes() -> bool {
+    true
 }
 fn sixty() -> i32 {
     60
@@ -137,10 +160,19 @@ fn sixty() -> i32 {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Preset {
     pub name: String,
+    #[serde(default)]
+    pub description: String,
     pub mode: i32,
     pub minutes: i32,
+    #[serde(default = "yes")]
+    pub reset_on_win: bool,
     #[serde(default)]
     pub settings: Values,
+}
+
+/// Several lines of text.
+fn description(s: &str) -> String {
+    s.replace("\r\n", "\n").chars().filter(|c| *c == '\n' || !c.is_control()).take(500).collect::<String>().trim().into()
 }
 
 impl Tournament {
@@ -164,8 +196,12 @@ impl Tournament {
         if !(0..=1).contains(&self.mode) {
             return Err("mode must be 0 (free-for-all) or 1 (teams)".into());
         }
-        if !(1..=360).contains(&self.minutes) {
-            return Err("minutes must be between 1 and 360".into());
+        if !(0..=360).contains(&self.minutes) {
+            return Err("minutes must be between 1 and 360, or 0 for no end".into());
+        }
+        self.description = description(&self.description);
+        if self.starts_at <= 0 {
+            self.starts_at = now();
         }
         if self.mode == 1 {
             // Usually two large teams that anybody can join at any time.
@@ -180,7 +216,9 @@ impl Tournament {
         self.code = random_code();
         self.organizer_code = random_code() + &random_code();
         self.status = Status::Scheduled;
+        (self.ended_at, self.winner) = (0, None);
         self.results.clear();
+        self.players.clear();
         Ok(self)
     }
 }
@@ -212,6 +250,7 @@ pub struct Hub {
     pub bots: AtomicUsize,
     /// Changed settings by mode number.
     settings: Mutex<HashMap<i32, Values>>,
+    common: Mutex<Arc<Common>>,
     pub store: Mutex<Store>,
     pub tournaments: Mutex<Vec<Tournament>>,
     /// Where the players of each room connect from, by (room, player).
@@ -244,7 +283,30 @@ impl Hub {
             t.status = Status::Scheduled;
         }
         let mut settings = HashMap::new();
-        for (mode, v) in store.settings() {
+        let mut stored = store.settings();
+        let mut all = stored.iter().position(|s| s.0 == EVERYWHERE).map(|i| stored.remove(i).1).unwrap_or_default();
+        // Older versions kept some of them per mode. What only some modes used
+        // must not spread to the others, so it goes back to the default.
+        let old: Vec<Values> = stored.iter_mut().map(|s| Common::split(&mut s.1)).collect();
+        if old.iter().any(|v| !v.is_empty()) {
+            for (k, x) in old.iter().flatten() {
+                if old.len() == 4 && old.iter().all(|v| v.get(k) == Some(x)) {
+                    all.entry(k).or_insert(x.clone());
+                } else {
+                    eprintln!("{k} is the same in all games now; {x} was only used in some and is dropped");
+                }
+            }
+            for (mode, v) in stored.iter().map(|s| (s.0, &s.1)).chain([(EVERYWHERE, &all)]) {
+                if let Err(e) = store.save_settings(mode, v) {
+                    eprintln!("cannot store the settings: {e}");
+                }
+            }
+        }
+        let common = Common::with(&all).unwrap_or_else(|e| {
+            eprintln!("stored settings for all games ignored: {e}");
+            Common::default()
+        });
+        for (mode, v) in stored {
             match Mode::from_id(mode).ok_or("no such mode".into()).and_then(|m| Settings::changes(m, &v)) {
                 Ok(_) => { settings.insert(mode, v); }
                 Err(e) => eprintln!("stored settings of mode {mode} ignored: {e}"),
@@ -255,6 +317,7 @@ impl Hub {
             next: AtomicU32::new(1),
             bots: AtomicUsize::new(0),
             settings: Mutex::new(settings),
+            common: Mutex::new(Arc::new(common)),
             store: Mutex::new(store),
             tournaments: Mutex::new(tournaments),
             addresses: Mutex::default(),
@@ -273,7 +336,7 @@ impl Hub {
     pub fn defaults(&self, mode: Mode) -> Settings {
         let mut s = Settings::defaults(mode);
         if mode == Mode::Ffa {
-            s.bots = env_number("BOTS").unwrap_or(30).min(MAX_BOTS);
+            s.bots = env_number("BOTS").unwrap_or(60).min(100);
         }
         s
     }
@@ -293,6 +356,18 @@ impl Hub {
         let mut cfg = Config::new(mode, self.maps(mode, &s));
         cfg.s = s;
         cfg
+    }
+
+    /// The settings for all games.
+    pub fn common(&self) -> Arc<Common> {
+        lock(&self.common).clone()
+    }
+    /// Replaces the changed settings for all games, running ones included.
+    pub fn configure_all(&self, v: &Values) -> Result<(), String> {
+        let new = Common::with(v)?;
+        lock(&self.store).save_settings(EVERYWHERE, &new.changes()).map_err(|e| e.to_string())?;
+        *lock(&self.common) = Arc::new(new);
+        Ok(())
     }
 
     /// Replaces the changed settings of a mode. Running games keep the old ones
@@ -397,9 +472,10 @@ impl Hub {
         if p.name.is_empty() {
             return Err("a name is required".into());
         }
-        if !(0..=1).contains(&p.mode) || !(1..=360).contains(&p.minutes) {
+        if !(0..=1).contains(&p.mode) || !(0..=360).contains(&p.minutes) {
             return Err("the mode or the length is not possible".into());
         }
+        p.description = description(&p.description);
         let mode = if p.mode == 1 { Mode::Team } else { Mode::Ffa };
         p.settings = Settings::changes(mode, &p.settings)?;
         self.check_maps(mode, &p.settings)?;
@@ -570,70 +646,85 @@ impl Hub {
             let s = t.rules();
             let mut cfg = Config::new(t.mode(), self.maps(t.mode(), &s));
             cfg.s = s;
-            cfg.duration = Some(t.minutes * 60 * TICK_RATE);
+            cfg.tournament = true;
+            cfg.duration = (t.minutes > 0).then_some(t.minutes * 60 * TICK_RATE);
+            cfg.reset_on_win = t.reset_on_win;
             cfg.organizer_code = Some(t.organizer_code.clone());
             self.open(&mut lock(&self.rooms), cfg, Some(t.code));
         }
         self.save();
     }
 
-    fn finish(&self, code: &str, results: Vec<Standing>) {
+    fn finish(&self, code: &str, r: Results) {
         if let Some(t) = lock(&self.tournaments).iter_mut().find(|t| t.code == code) {
-            t.status = Status::Finished;
-            t.results = results;
+            (t.status, t.ended_at) = (Status::Finished, now());
+            (t.winner, t.results, t.players) = (r.winner, r.ranking, r.players);
         }
         self.save();
+    }
+
+    /// Starts a tournament right away, whatever its date says.
+    pub fn start_now(self: &Arc<Self>, code: &str) -> Result<(), String> {
+        lock(&self.tournaments).iter_mut().find(|t| t.code == code && t.status == Status::Scheduled)
+            .ok_or("this tournament is not waiting to start")?.starts_at = now();
+        self.start_due();
+        Ok(())
+    }
+    /// Ends a running tournament and publishes its results.
+    pub fn end_now(&self, code: &str) -> Result<(), String> {
+        let room = self.tournament_room(code).ok_or("this tournament is not running")?;
+        room.tx.send(Cmd::Finish).map_err(|_| "this tournament has just ended".into())
+    }
+    fn tournament_room(&self, code: &str) -> Option<Arc<Room>> {
+        lock(&self.rooms).iter().find(|r| r.tournament.as_deref() == Some(code)).cloned()
+    }
+
+    /// A tournament with its results so far.
+    pub async fn results(&self, code: &str) -> Option<Tournament> {
+        let mut t = lock(&self.tournaments).iter().find(|t| t.code == code).cloned()?;
+        if t.status == Status::Running {
+            let (reply, answer) = oneshot::channel();
+            self.tournament_room(code)?.tx.send(Cmd::Results { reply }).ok()?;
+            let r = answer.await.ok()?;
+            (t.winner, t.results, t.players) = (r.winner, r.ranking, r.players);
+        }
+        Some(t)
     }
 
     /// The line the client reads after the server list to announce an event.
     pub fn event(&self) -> Option<serde_json::Value> {
         let all = lock(&self.tournaments);
-        let t = all.iter().filter(|t| t.status != Status::Finished).min_by_key(|t| t.starts_at)?;
+        let Some(t) = all.iter().filter(|t| t.status != Status::Finished).min_by_key(|t| t.starts_at) else {
+            // The results stay on the homepage for a day.
+            let t = all.iter().filter(|t| t.ended_at > now() - 24 * 3600).max_by_key(|t| t.ended_at)?;
+            return Some(json!({
+                "title": t.name,
+                "ts": t.starts_at * 1000,
+                "details": t.winner.as_ref().map_or("This tournament is over.".into(), |w| format!("{w} won.")),
+                "winner": t.winner,
+                "results": format!("/results/{}", t.code),
+            }));
+        };
         let s = t.rules();
+        let length = if t.minutes > 0 { format!("{} minutes", t.minutes) } else { "No fixed end".into() };
+        let rules = format!("{length}, {}, starting at level {}. {}",
+            if t.mode == 1 { format!("{} teams", s.team_count) } else { "free-for-all".into() }, s.start_level(),
+            if s.koth_mode { "Hold the centre the longest to win." } else { "Most kills minus deaths wins." });
         Some(json!({
             "title": t.name,
             "ts": t.starts_at * 1000,
             "date": "",
-            "duration": t.minutes as f64 / 60.0,
+            // In hours; the client offers to join until then.
+            "duration": if t.minutes > 0 { t.minutes as f64 / 60.0 } else { 1e6 },
             "mode": t.mode,
             "code": t.code,
-            "details": format!("{} minutes, {}, starting at level {}. {}", t.minutes,
-                if t.mode == 1 { format!("{} teams", s.team_count) } else { "free-for-all".into() }, s.start_level(),
-                if s.koth_mode { "Hold the centre the longest to win." } else { "Most kills minus deaths wins." }),
+            "details": format!("{}\n\n{rules}", t.description).trim(),
         }))
     }
 }
 
 pub fn env_number(key: &str) -> Option<usize> {
     std::env::var(key).ok()?.trim().parse().ok()
-}
-
-fn ranking(w: &World) -> Vec<Standing> {
-    let mut out: Vec<Standing> = Vec::new();
-    let mut keys: Vec<i32> = Vec::new();
-    let mut players: Vec<_> = w.players.values().filter(|p| p.joined && !p.ghost).collect();
-    players.sort_by_key(|p| p.id);
-    for p in players {
-        let key = w.owner_of(p);
-        let i = keys.iter().position(|k| *k == key).unwrap_or_else(|| {
-            keys.push(key);
-            let name = if !w.cfg.mode.teams() { p.name.clone() } else {
-                w.cfg.s.names().get((key - 2).max(0) as usize).cloned().unwrap_or(format!("Team {}", key - 1))
-            };
-            out.push(Standing { name, players: vec![], kills: 0, deaths: 0, score: 0, held: w.hold.get(&key).copied().unwrap_or(0) });
-            out.len() - 1
-        });
-        let s = &mut out[i];
-        s.players.push(p.name.clone());
-        s.kills += p.kills;
-        s.deaths += p.deaths;
-        s.score += p.score;
-    }
-    out.sort_by_key(|s| {
-        let main = if w.cfg.s.koth_mode { s.held } else { s.kills - s.deaths };
-        std::cmp::Reverse((main, s.kills, s.score))
-    });
-    out
 }
 
 fn run(hub: Arc<Hub>, room: Arc<Room>, mut cfg: Config, rx: Receiver<Cmd>) {
@@ -645,6 +736,7 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, mut cfg: Config, rx: Receiver<Cmd>) {
     let mut idle_since = Instant::now();
     let (mut sum, mut peak, mut n) = (0u64, 0u64, 0u64);
     let mut end: Option<Instant> = None;
+    let mut published = false;
     'room: loop {
         // An empty room sleeps until somebody arrives; tournaments keep running.
         if people(&world) == 0 && room.tournament.is_none() {
@@ -701,6 +793,7 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, mut cfg: Config, rx: Receiver<Cmd>) {
         }
         let start = Instant::now();
         let ok = catch_unwind(AssertUnwindSafe(|| {
+            world.common = hub.common();
             while let Ok(c) = rx.try_recv() {
                 match c {
                     Cmd::Configure(c) => {
@@ -734,8 +827,14 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, mut cfg: Config, rx: Receiver<Cmd>) {
                 // A bug in one room must not take the others down: its players
                 // are disconnected and it starts over with a clean world.
                 eprintln!("room {}: tick {} panicked, restarting the room", room.id, world.tick);
-                (world, crew) = (World::new(cfg.clone()), Crew::default());
+                let old = std::mem::replace(&mut world, World::new(cfg.clone()));
+                world.take_over(old);
+                crew = Crew::default();
             }
+        }
+        if let (true, false, Some(code)) = (world.over, published, &room.tournament) {
+            hub.finish(code, Results::of(&world));
+            published = true;
         }
         let us = start.elapsed().as_micros() as u64;
         (sum, peak, n) = (sum + us, peak.max(us), n + 1);
@@ -763,8 +862,9 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, mut cfg: Config, rx: Receiver<Cmd>) {
             next = t; // Too far behind (machine was asleep): do not race to catch up.
         }
     }
-    if let Some(code) = &room.tournament {
-        hub.finish(code, ranking(&world));
+    if let (false, Some(code)) = (published, &room.tournament) {
+        world.record_all();
+        hub.finish(code, Results::of(&world));
     }
     lock(&hub.rooms).retain(|r| r.id != room.id);
     println!("room {} closed", room.id);
@@ -799,10 +899,16 @@ fn apply(w: &mut World, crew: &Crew, c: Cmd) -> bool {
                 deaths: p.deaths,
                 alive: p.alive,
                 bot: crew.has(p.id),
+                ping: p.net.as_ref().map_or(0, |n| n.ping),
             }).collect();
             all.sort_by_key(|p| (p.bot, -p.score, p.id));
             let _ = reply.send(all);
         }
+        Cmd::Results { reply } => {
+            w.record_all();
+            let _ = reply.send(Results::of(w));
+        }
+        Cmd::Finish => w.end_tournament(),
         Cmd::Kick { id } => {
             w.send(id, World::chat_line(-2, "An admin removed you from this game."));
             w.leave(id);

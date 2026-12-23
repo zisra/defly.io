@@ -18,6 +18,6 @@ Or build everything and start it like the live site, at http://localhost:8000:
 pnpm serve
 ```
 
-`pnpm start` only starts what is already built (Railway uses this), and `pnpm test` runs the server's tests. Server details: [docs/SERVER.md](docs/SERVER.md).
+`pnpm start` only starts what is already built (Railway uses this), and `pnpm test` runs the server's tests. Server details: [docs/SERVER.md](docs/SERVER.md). How the client differs from the live one: [docs/CLIENT.md](docs/CLIENT.md).
 
 Set `ADMIN_PASS` (see `.env.example`) to use the admin dashboard at `/admin`.

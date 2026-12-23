@@ -7,7 +7,7 @@ use std::time::Instant;
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let bots: usize = args.next().and_then(|a| a.parse().ok()).unwrap_or(30);
+    let bots: usize = args.next().and_then(|a| a.parse().ok()).unwrap_or(60);
     let map = args.next().map_or(Map::empty("open field", 800.0, 800.0), |id| defly::library::get(&id).expect("no such map"));
     let mut w = World::new(Config::new(Mode::Ffa, vec![map]));
     w.set_seed(7);

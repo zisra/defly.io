@@ -5,7 +5,7 @@
 //! `d id x y [owner]`, `l from to [owner]`, `z dot dot dot...`.
 
 use crate::geom::{signed_area, Bounds, Rect, Shape, P};
-use crate::settings::Values;
+use crate::settings::{Common, Values};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
@@ -189,7 +189,9 @@ impl Store {
             let rows = q.query_map([], |r| r.get(0))?.collect();
             rows
         };
-        read().unwrap_or_default().iter().filter_map(|d| serde_json::from_str(d).ok()).collect()
+        let mut all: Vec<crate::hub::Tournament> = read().unwrap_or_default().iter().filter_map(|d| serde_json::from_str(d).ok()).collect();
+        all.iter_mut().for_each(|t| drop(Common::split(&mut t.settings)));
+        all
     }
     pub fn save_tournaments(&mut self, all: &[crate::hub::Tournament]) -> rusqlite::Result<()> {
         let tx = self.0.transaction()?;
@@ -217,7 +219,9 @@ impl Store {
     pub fn presets(&self) -> rusqlite::Result<Vec<crate::hub::Preset>> {
         let mut q = self.0.prepare("SELECT data FROM presets ORDER BY name COLLATE NOCASE")?;
         let rows: Vec<String> = q.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
-        Ok(rows.iter().filter_map(|d| serde_json::from_str(d).ok()).collect())
+        let mut all: Vec<crate::hub::Preset> = rows.iter().filter_map(|d| serde_json::from_str(d).ok()).collect();
+        all.iter_mut().for_each(|p| drop(Common::split(&mut p.settings)));
+        Ok(all)
     }
     pub fn save_preset(&self, p: &crate::hub::Preset) -> rusqlite::Result<()> {
         let data = serde_json::to_string(p).unwrap_or_default();

@@ -148,7 +148,8 @@ async fn phone_without_cursor_can_play() {
         a.get(3).await;
         tokio::time::sleep(Duration::from_millis(300)).await;
     }
-    let z = a.get(51).await;
+    // Flying back over the first tower closed the area, without a click.
+    let z = a.seen.iter().find(|b| b[0] == 51).unwrap_or_else(|| panic!("no area in {:?}", a.ops()));
     assert_eq!(z[1..5], [0, 0, 0, 1]);
 }
 
@@ -289,6 +290,18 @@ async fn admin_session_moderation_and_bots() {
     assert_eq!(line[5], 9);
 
     // Bots fill the room, and people can tell who is one.
+    // Settings for all games reach running ones.
+    let set = call(p, "PUT", "/api/admin/settings/-1", &cookie, r#"{"changes":{"POSITION_INTERVAL":1}}"#).await;
+    assert!(set.starts_with("HTTP/1.1 200"), "{set}");
+    let first = i32_at(&a.wait(4, |_| true).await, 1);
+    a.wait(4, |m| i32_at(m, 1) > first).await;
+    let turn = i32_at(&a.wait(4, |_| true).await, 1);
+    assert_eq!(i32_at(&a.wait(4, |_| true).await, 1), turn + 1);
+    let bad = call(p, "PUT", "/api/admin/settings/-1", &cookie, r#"{"changes":{"PLAYER_SPEED":9}}"#).await;
+    assert!(bad.starts_with("HTTP/1.1 400"), "{bad}");
+    let bad = call(p, "PUT", "/api/admin/settings/0", &cookie, r#"{"changes":{"POSITION_INTERVAL":1}}"#).await;
+    assert!(bad.starts_with("HTTP/1.1 400") && bad.contains("same in all games"), "{bad}");
+
     let set = call(p, "PUT", "/api/admin/settings/0", &cookie, r#"{"changes":{"BOTS":3,"PLAYER_COUNT":7}}"#).await;
     assert!(set.starts_with("HTTP/1.1 200"), "{set}");
     let bad = call(p, "PUT", "/api/admin/settings/0", &cookie, r#"{"changes":{"BOTS":300}}"#).await;
@@ -430,4 +443,40 @@ async fn banned_players_stay_out() {
     let id = list.split("\"id\":").nth(1).unwrap().split(',').next().unwrap();
     assert!(ask(p, &format!("DELETE /api/admin/bans/{id}"), "").await.starts_with("HTTP/1.1 200"));
     assert!(join("203.0.113.7").await.is_ok(), "forgiven");
+}
+
+#[tokio::test]
+async fn tournaments_start_and_end_by_hand_and_publish_results() {
+    let s = start(18115).await;
+    let p = s.1;
+    let body = r#"{"name":"Cup","description":"Prizes = fun\nBring friends","starts_at":4000000000,"minutes":0,"reset_on_win":false}"#;
+    let made = ask(p, "POST /api/tournaments", body).await;
+    assert!(made.starts_with("HTTP/1.1 201"), "{made}");
+    let code = made.split("\"code\":\"").nth(1).unwrap()[..8].to_string();
+    let to = |line: String| -> &'static str { Box::leak(line.into_boxed_str()) };
+    let public = |path: String| async move { http(p, &format!("GET {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")).await };
+    assert!(ask(p, to(format!("POST /api/tournaments/{code}/end")), "").await.starts_with("HTTP/1.1 400"), "not running");
+    assert!(connect_async(format!("ws://127.0.0.1:{p}/0?t={code}")).await.is_err() || public(format!("/results/{code}.csv")).await.contains("404"));
+    assert!(ask(p, to(format!("POST /api/tournaments/{code}/start")), "").await.starts_with("HTTP/1.1 200"));
+    assert!(ask(p, to(format!("POST /api/tournaments/{code}/start")), "").await.starts_with("HTTP/1.1 400"), "only once");
+    let list = public("/servers/0.json".into()).await;
+    assert!(list.contains(r"Prizes \u003d fun\nBring friends\n\nNo fixed end, free-for-all"), "{list}");
+
+    let mut a = Bot::join(p, &format!("0?t={code}"), "anna").await;
+    a.get(2).await;
+    assert!(public(format!("/results/{code}.csv")).await.starts_with("HTTP/1.1 404"), "not before the end");
+    assert!(ask(p, to(format!("GET /results/{code}.csv")), "").await.contains("anna,0,0,"), "admins see it live");
+    assert!(ask(p, to(format!("POST /api/tournaments/{code}/end")), "").await.starts_with("HTTP/1.1 200"));
+    a.get(40).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let table = public(format!("/results/{code}.csv")).await;
+    assert!(table.starts_with("HTTP/1.1 200") && table.contains("text/csv") && table.contains("\nanna,0,0,"), "{table}");
+    let info = public(format!("/results/{code}.json")).await;
+    assert!(info.contains("\"winner\":\"anna\"") && info.contains("\"organizer_code\":\"\"") && info.contains("\"status\":\"finished\""), "{info}");
+    assert!(public(format!("/results/{code}")).await.contains("/admin/results.js"));
+    let list = public("/servers/0.json".into()).await;
+    assert!(list.contains(&format!("\"results\":\"/results/{code}\"")) && !list.contains("\"TR\""), "{list}");
+    for bad in [r#"{"name":"x","minutes":-1}"#, r#"{"name":"x","minutes":361}"#] {
+        assert!(ask(p, "POST /api/tournaments", bad).await.starts_with("HTTP/1.1 400"));
+    }
 }

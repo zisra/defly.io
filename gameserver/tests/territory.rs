@@ -321,3 +321,20 @@ fn fuzz_against_flood_fill() {
     println!("captures {captures}, splits {splits}, merges {merges}");
     assert!(captures > 500 && splits > 300 && merges > 30);
 }
+
+/// Grey areas keep their shields only until somebody closes them in.
+#[test]
+fn surrounding_grey_switches_its_shield_off() {
+    let map = defly::maps::Map::parse("m", "MAP_WIDTH 100\nMAP_HEIGHT 100\nd 1 40 40\nd 2 50 40\nd 3 50 50\nl 1 2\nl 2 3\nl 3 1\nz 1 2 3").unwrap();
+    let mut t = Territory::new(map.bounds);
+    t.load(&map, (0.0, 0.0));
+    let shields = |t: &Territory| t.dots.values().filter(|d| d.owner == defly::consts::MAP_OWNER && t.shield_active(d, 7)).count();
+    assert_eq!(shields(&t), 3);
+    let r = square(&mut t, 5, 30.0, 30.0, 30.0);
+    assert_eq!(shields(&t), 0);
+    let told = |t: &mut Territory| take(t).iter().filter(|e| matches!(e, Event::DotChanged(i) if *i < r[0])).count();
+    assert_eq!(told(&mut t), 3, "the clients hear of it");
+    assert_eq!(t.zones.values().filter(|z| z.owner == defly::consts::MAP_OWNER).count(), 1, "still grey inside");
+    t.destroy_dot(r[0], 0);
+    assert_eq!((shields(&t), told(&mut t)), (3, 3));
+}

@@ -3,7 +3,10 @@ use bytes::Bytes;
 use defly::geom::{dist, Shape};
 use defly::maps::Map;
 use defly::room::{Config, Mode, World};
-use defly::settings::{Settings, Values, FIELDS};
+use defly::hub::Hub;
+use defly::maps::Store;
+use defly::settings::{Common, Settings, Values, COMMON, EVERYWHERE, FIELDS};
+use std::sync::Arc;
 use serde_json::{json, Value};
 use tokio::sync::mpsc::{channel, Receiver};
 
@@ -49,6 +52,125 @@ fn every_setting_is_described_and_accepts_its_default() {
         assert_eq!(Settings::with(mode, &mine).unwrap(), Settings::defaults(mode));
         assert!(Settings::changes(mode, &mine).unwrap().is_empty(), "defaults are not stored");
     }
+}
+
+fn common(v: Value) -> Arc<Common> {
+    Arc::new(Common::with(&values(v)).unwrap())
+}
+
+#[test]
+fn settings_for_all_games_are_not_part_of_a_mode() {
+    let usual = Common::default();
+    assert_eq!(usual.values().len(), COMMON.len());
+    assert_eq!(Common::with(&usual.values()).unwrap(), usual);
+    assert!(usual.changes().is_empty(), "defaults are not stored");
+    assert_eq!((usual.position_interval, usual.interval(true)), (4, 4), "the rate of the original for everybody");
+    for (v, why) in [
+        (json!({"POSITION_INTERVAL": 5}), "not one of the choices"),
+        (json!({"LOW_LAG_PING": 0}), "from 1 to 500"),
+        (json!({"BOTS": 1}), "not a setting for all games"),
+    ] {
+        let e = Common::with(&values(v)).unwrap_err();
+        assert!(e.contains(why), "{e}");
+    }
+    for f in COMMON {
+        assert!(!FIELDS.iter().any(|g| g.key == f.key));
+        let v = Values::from_iter([(f.key.to_string(), usual.values()[f.key].clone())]);
+        assert!(Settings::with(Mode::Team, &v).unwrap_err().contains("same in all games"));
+    }
+}
+
+#[test]
+fn players_with_little_lag_get_more_position_updates() {
+    let ping = |w: &mut World, id: i32, ms: i16| {
+        let mut m = vec![2u8, 0];
+        m.extend([0u8; 8]);
+        m.extend(ms.to_be_bytes());
+        m.extend(1f32.to_be_bytes());
+        w.message(id, &m);
+    };
+    let count = |w: &mut World, rx: &mut Receiver<Bytes>| {
+        read(rx);
+        run(w, 1.0);
+        let turns: Vec<i32> = read(rx).iter().filter(|p| p[0] == 4).map(|p| i32::from_be_bytes(p[1..5].try_into().unwrap())).collect();
+        assert!(turns.windows(2).all(|t| t[1] - t[0] == turns[1] - turns[0]), "evenly spread: {turns:?}");
+        turns.len()
+    };
+    let mut w = world(Mode::Ffa, json!({}));
+    let (near, mut a) = join(&mut w);
+    let (far, mut b) = join(&mut w);
+    ping(&mut w, near, 12);
+    ping(&mut w, far, 120);
+    assert_eq!((count(&mut w, &mut a), count(&mut w, &mut b)), (15, 15), "as in the original");
+    w.common = common(json!({"LOW_LAG_INTERVAL": 1, "LOW_LAG_PING": 40}));
+    ping(&mut w, near, 12);
+    ping(&mut w, far, 120);
+    assert_eq!((count(&mut w, &mut a), count(&mut w, &mut b)), (60, 15));
+    ping(&mut w, near, 48);
+    assert_eq!(count(&mut w, &mut a), 60, "a ping around the limit does not switch back and forth");
+    ping(&mut w, near, 51);
+    assert_eq!(count(&mut w, &mut a), 15);
+    ping(&mut w, near, 48);
+    assert_eq!(count(&mut w, &mut a), 15);
+    ping(&mut w, near, 0);
+    assert_eq!(count(&mut w, &mut a), 15, "not measured yet");
+    // Little lag never means fewer updates.
+    w.common = common(json!({"POSITION_INTERVAL": 2, "LOW_LAG_INTERVAL": 10}));
+    ping(&mut w, near, 12);
+    assert_eq!((count(&mut w, &mut a), count(&mut w, &mut b)), (30, 30));
+}
+
+#[test]
+fn values_of_older_versions_move_to_all_games() {
+    let dir = std::env::temp_dir().join(format!("defly-common-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("old.db");
+    let open = || Store::open(path.to_str().unwrap()).unwrap();
+    let store = open();
+    for mode in [0, 1, 2, 4] {
+        let mut v = values(json!({"WELCOME_MESSAGE": "Hi", "PLAYER_SPEED": 9.0}));
+        if mode == 2 {
+            v.insert("DISABLE_CHAT".into(), json!(true));
+        }
+        store.save_settings(mode, &v).unwrap();
+    }
+    let hub = Hub::new(store);
+    assert_eq!((hub.common().welcome_message.as_str(), hub.common().disable_chat), ("Hi", false), "chat was only off in Defuse");
+    assert_eq!(hub.changes(Mode::Defuse), values(json!({"PLAYER_SPEED": 9.0})), "the rest stays");
+    hub.configure_all(&values(json!({"LOW_LAG_INTERVAL": 1}))).unwrap();
+    assert!(hub.configure_all(&values(json!({"LOW_LAG_INTERVAL": 7}))).is_err());
+    drop(hub);
+    let hub = Hub::new(open());
+    assert_eq!(hub.common().changes(), values(json!({"LOW_LAG_INTERVAL": 1})), "the old message does not come back");
+    assert!(open().settings().iter().any(|s| s.0 == EVERYWHERE));
+    drop(hub);
+
+    let t = json!({"code": "ABCD", "name": "Cup", "mode": 1, "minutes": 5, "reset_on_win": true, "starts_at": 1, "settings": {"DISABLE_CHAT": true, "TEAM_COUNT": 3}});
+    let mut store = open();
+    store.save_tournaments(&[serde_json::from_value(t.clone()).unwrap()]).unwrap();
+    store.save_preset(&serde_json::from_value(t).unwrap()).unwrap();
+    let kept = values(json!({"TEAM_COUNT": 3}));
+    assert_eq!((&store.tournaments()[0].settings, &store.presets().unwrap()[0].settings), (&kept, &kept));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_team_that_is_too_large_is_unavailable() {
+    let mut w = world(Mode::Team, json!({"TEAM_COUNT": 2, "PLAYERS_PER_TEAM": 100}));
+    let _keep: Vec<_> = [2, 2, 3].into_iter().map(|team| {
+        let (id, rx) = join(&mut w);
+        pick(&mut w, id, team);
+        assert_eq!(w.players[&id].team, team);
+        rx
+    }).collect();
+    // Two against one: the third for Blue would be fine, the fourth not.
+    let (third, _rx) = join(&mut w);
+    pick(&mut w, third, 2);
+    let (fourth, _rx) = join(&mut w);
+    pick(&mut w, fourth, 2);
+    assert!(w.players[&third].joined && !w.players[&fourth].joined, "three against one is the limit");
+    pick(&mut w, fourth, 3);
+    assert!(w.players[&fourth].joined);
 }
 
 #[test]
@@ -208,9 +330,9 @@ fn new_settings_start_with_the_next_game() {
 fn flying_shooting_and_walls_follow_the_settings() {
     let mut w = world(Mode::Ffa, json!({
         "PLAYER_SPEED": 14, "PLAYER_FRICTION": 5, "BULLET_SPEED": 20, "BULLET_LIFETIME": 30, "RELOAD_TIME": 90,
-        "MAX_WALL_LENGTH": 12, "MIN_TOWER_DISTANCE": 5, "WELCOME_MESSAGE": "Hi <3", "SUPERPOWER_DURATION": [3, 3, 3, 3, 3, 2, 3],
-        "DISABLE_CHAT": true,
+        "MAX_WALL_LENGTH": 12, "MIN_TOWER_DISTANCE": 5, "SUPERPOWER_DURATION": [3, 3, 3, 3, 3, 2, 3],
     }));
+    w.common = common(json!({"WELCOME_MESSAGE": "Hi <3", "DISABLE_CHAT": true}));
     let (id, mut rx) = join(&mut w);
     let got = read(&mut rx);
     let init = got.iter().find(|p| p[0] == 2).unwrap();

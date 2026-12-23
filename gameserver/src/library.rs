@@ -163,7 +163,8 @@ impl Map {
     /// Whether the map has what a mode needs.
     pub fn suits(&self, mode: Mode) -> bool {
         match mode {
-            Mode::Ffa | Mode::Team => self.bombs.is_empty(),
+            Mode::Ffa => self.bombs.is_empty() && self.teams() == 0,
+            Mode::Team => self.bombs.is_empty(), // Without bases, teams start anywhere.
             Mode::Defuse => !self.bombs.is_empty(),
             // Maps made for another mode are no arenas. Fifty copies are loaded side by side.
             Mode::Duel => {

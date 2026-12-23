@@ -22,6 +22,8 @@ struct View {
     dots: HashMap<i32, (i32, f32, f32)>,
     lines: HashMap<i32, (i32, i32, i32)>,
     zones: HashMap<i32, (i32, Vec<i32>)>,
+    /// Where the client's camera is, if it knows.
+    camera: Option<(f64, f64)>,
 }
 fn int(b: &[u8], i: usize) -> i32 {
     i32::from_be_bytes(b[i..i + 4].try_into().unwrap())
@@ -34,6 +36,31 @@ fn short(b: &[u8], i: usize) -> usize {
 }
 
 impl View {
+    /// `pv` in the client: far enough off screen to be forgotten.
+    fn off_screen(&self, dot: i32) -> bool {
+        let Some(c) = self.camera else { return true };
+        let d = self.dots[&dot];
+        let cells = |a: f64, b: f32| ((a / 4.0).floor() - (b as f64 / 4.0).floor()).abs();
+        cells(c.0, d.1) > 9.0 || cells(c.1, d.2) > 5.0
+    }
+    /// `Fv` in the client: a tower that lost its last wall.
+    fn forget_dot(&mut self, dot: i32) {
+        if self.dots.contains_key(&dot) && !self.lines.values().any(|l| l.1 == dot || l.2 == dot) && self.off_screen(dot) {
+            self.dots.remove(&dot);
+        }
+    }
+    /// `ov` in the client: an area disappears, and with it what is off screen.
+    fn drop_zone(&mut self, id: i32) {
+        let Some((_, walls)) = self.zones.remove(&id) else { return };
+        for w in walls {
+            let Some(&(_, a, b)) = self.lines.get(&w) else { continue };
+            if !self.zones.values().any(|z| z.1.contains(&w)) && self.off_screen(a) && self.off_screen(b) {
+                self.lines.remove(&w);
+                self.forget_dot(a);
+                self.forget_dot(b);
+            }
+        }
+    }
     fn wipe(&mut self, o: i32) {
         self.zones.retain(|_, z| z.0 != o);
         self.lines.retain(|_, l| l.0 != o);
@@ -41,7 +68,7 @@ impl View {
     }
     fn apply(&mut self, b: &[u8], teams: bool) {
         match b[0] {
-            2 => *self = View::default(),
+            2 => *self = View { camera: self.camera, ..View::default() },
             10 if !teams => self.wipe(int(b, 1)),
             52 => self.wipe(int(b, 1)),
             49 => {
@@ -75,15 +102,18 @@ impl View {
                 }
                 assert_eq!(o + 2, b.len());
             }
-            15 | 32 => {
-                self.zones.remove(&int(b, 1));
-            }
+            15 | 32 => self.drop_zone(int(b, 1)),
             9 => {
                 let d = int(b, 1);
-                let gone: HashSet<i32> = self.lines.iter().filter(|(_, l)| l.1 == d || l.2 == d).map(|l| *l.0).collect();
+                let gone: Vec<(i32, i32)> = self.lines.iter().filter(|(_, l)| l.1 == d || l.2 == d)
+                    .map(|(id, l)| (*id, if l.1 == d { l.2 } else { l.1 })).collect();
                 self.dots.remove(&d);
-                self.zones.retain(|_, z| !z.1.iter().any(|l| gone.contains(l)));
-                self.lines.retain(|l, _| !gone.contains(l));
+                self.lines.retain(|l, _| !gone.iter().any(|g| g.0 == *l));
+                for (wall, other) in gone {
+                    let open: Vec<i32> = self.zones.iter().filter(|(_, z)| z.1.contains(&wall)).map(|z| *z.0).collect();
+                    open.into_iter().for_each(|z| self.drop_zone(z));
+                    self.forget_dot(other);
+                }
             }
             16..=19 => {
                 let (axis, above, at) = (b[0] < 18, b[0] % 2 == 1, float(b, 1));
@@ -136,6 +166,7 @@ fn storm(mode: Mode, map: Map, seed: u64) -> (usize, usize) {
     let mut r = Rng(seed);
     let mut clients: Vec<(i32, Receiver<Bytes>, View)> = Vec::new();
     let (mut deaths, mut captures) = (0, 0);
+    let mut trail: std::collections::VecDeque<HashMap<i32, (f64, f64)>> = Default::default();
     for t in 0..60 * 100 {
         if clients.len() < 14 && r.n(20) == 0 {
             let (tx, rx) = channel(5000);
@@ -173,7 +204,11 @@ fn storm(mode: Mode, map: Map, seed: u64) -> (usize, usize) {
             w.message(id, &m);
         }
         w.step();
+        // The camera is late by a slow connection, or half a teleport.
+        trail.push_back(w.players.values().filter(|p| p.alive).map(|p| (p.id, p.p)).collect());
+        let late = if trail.len() > 12 { trail.pop_front() } else { None }.unwrap_or_default();
         for (id, rx, view) in &mut clients {
+            view.camera = late.get(id).copied();
             while let Ok(b) = rx.try_recv() {
                 deaths += (b[0] == 10) as usize;
                 captures += (b[0] == 51) as usize;

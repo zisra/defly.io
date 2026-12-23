@@ -15,6 +15,8 @@ pub const RED: i32 = 3;
 // Defuse timing and prices. Live values except where noted.
 const VOTE_SECONDS: i32 = 10; // assumed: a longer break while people vote for a map
 const VEHICLE_COST: [i32; 6] = [0, 2000, 1000, 2000, 3000, 4000];
+/// The skin of each vehicle, as pictured in the client's shop.
+pub const VEHICLE_SKIN: [i32; 6] = [3, 5, 7, 1, 12, 8];
 /// Speed, bullet speed, range, reload, build range, tower shield, tower health.
 /// 0 and 2 were read from the live game, the others derived from the shop bars.
 // All but the last were read from the live game, the last comes from the shop's bars.
@@ -181,6 +183,7 @@ impl World {
         }
         if self.cfg.mode == Mode::Defuse {
             self.apply_gear(id);
+            self.show_vehicle(id);
             self.show_round(id);
             if matches!(self.round.phase, Phase::Ended | Phase::Planted) {
                 self.players.get_mut(&id).unwrap().alive = false;
@@ -191,7 +194,12 @@ impl World {
             return;
         }
         self.send_ghosts(W::op(39).str(&format!("{name} joined the game in team #{team}")).done());
-        self.send_team(team, W::op(39).str(&format!("{name} joined your team")).done());
+        let b = W::op(39).str(&format!("{name} joined your team")).done();
+        for p in self.players.values_mut().filter(|p| p.team == team && p.id != id) {
+            if let Some(n) = p.net.as_mut() {
+                n.send(b.clone());
+            }
+        }
     }
 
     // ---- defuse ----
@@ -242,6 +250,12 @@ impl World {
         let g = self.players[&id].gear;
         let b = W::op(46).f32(g.money as f64).f32(g.spent as f64).f32(g.earned as f64).u8(g.vehicle).raw(&g.items).done();
         self.send(id, b);
+    }
+
+    /// Tells everybody; the client redraws the helicopter.
+    fn show_vehicle(&mut self, id: i32) {
+        let b = self.meta(&self.players[&id]);
+        self.broadcast(b);
     }
 
     fn apply_gear(&mut self, id: i32) {
@@ -313,6 +327,9 @@ impl World {
         g.money -= cost;
         g.spent += cost;
         self.apply_gear(id);
+        if item < 6 {
+            self.show_vehicle(id);
+        }
     }
 
     /// Shot directions relative to the aim: vehicle 1 fires five bullets, the others
@@ -429,6 +446,7 @@ impl World {
         for &id in &ids {
             self.enter(id);
             self.apply_gear(id);
+            self.show_vehicle(id);
             self.show_round(id);
         }
         let ghosts: Vec<i32> = self.players.values().filter(|p| p.ghost).map(|p| p.id).collect();

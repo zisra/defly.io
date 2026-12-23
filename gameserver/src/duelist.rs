@@ -9,7 +9,7 @@
 
 use crate::consts::*;
 use crate::geom::*;
-use crate::room::{Player, World};
+use crate::room::{Bullet, Player, World};
 
 /// Ticks between two decisions; clients get positions this often, too.
 pub const THINK: i32 = 4;
@@ -22,8 +22,12 @@ pub const OUTPUTS: usize = 40;
 pub const INPUTS: usize = 163;
 const H1: usize = 96;
 const H2: usize = 64;
-/// Network weights, then how much each of the 7 upgrades is liked.
-pub const PARAMS: usize = net_size(OUTPUTS) + 7;
+/// Network weights.
+pub const PARAMS: usize = net_size(OUTPUTS);
+/// How much it likes each upgrade: everything goes into speed, bullet speed, range
+/// and reload. It never spends a point on the others.
+pub const LIKES: [f32; 7] = [1.0, 1.0, 1.0, 1.0, NEVER, NEVER, NEVER];
+pub const NEVER: f32 = f32::MIN;
 
 /// How far ahead it looks: steps of 0.05 seconds.
 const STEPS: usize = 20;
@@ -162,12 +166,6 @@ pub fn choose(p: &[f32; OUTPUTS], mut rand: impl FnMut() -> f64) -> Act {
 #[derive(Clone)]
 pub struct Policy(pub Vec<f32>);
 
-impl Policy {
-    pub fn likes(&self) -> &[f32] {
-        &self.0[PARAMS - 7..]
-    }
-}
-
 // ---- what lies ahead ----
 
 fn sub(a: P, b: P) -> P {
@@ -272,6 +270,8 @@ pub struct Duelist {
     attack: i32,
     goal: P,
     corner: usize,
+    /// Which side of somebody peaceful it shoots past next.
+    side: f64,
 }
 
 struct Pen<'a>(&'a mut Obs, usize);
@@ -289,7 +289,7 @@ impl Duelist {
         Duelist {
             id, tower: 0, bodies: Vec::new(), seen: 0, shot: (0, 0),
             front: (1.0, 0.0), aims: [[0.0; 8]; 2], target: None, spots: [(0.0, 0.0); 8],
-            busy: 0, attack: 0, goal: (0.0, 0.0), corner: 0,
+            busy: 0, attack: 0, goal: (0.0, 0.0), corner: 0, side: 1.0,
         }
     }
 
@@ -552,16 +552,22 @@ impl Duelist {
             let d = reach / i as f64;
             let at = b.clamp((me.p.0 + front.0 * d, me.p.1 + front.1 * d));
             // Never a second one, and none where it could not stand.
-            allow(4, i, own.is_none() && me.anchor == 0 && !bodies.is_empty() && d >= 1.5 && w.t.can_place(at).is_ok());
+            allow(4, i, own.is_none() && me.anchor == 0 && !bodies.is_empty() && (d >= 1.5 || i == 1) && w.t.can_place(at).is_ok());
         }
-        (x, self.push(mask, tick, me, range, (b.w, b.h)))
+        (x, self.push(mask, tick, me, range, (w.map.bounds.w, w.map.bounds.h)))
     }
 
-    /// Waiting at a distance never ends a duel. After a few quiet seconds it has to
+    /// Waiting at a distance never ends a duel. It shoots whenever it sees the enemy
+    /// within range. After a few quiet seconds it has to
     /// look for the enemy and shoot, but still only in ways that are safe.
     fn push(&mut self, mut mask: Mask, tick: i32, me: &Player, range: f64, size: P) -> Mask {
         let reach = range * 0.85;
         let near = self.bodies.first().is_some_and(|b| dist(b.0, me.p) < reach);
+        if near && tick == self.seen {
+            // Holding fire has no advantage: it always shoots at an enemy it can reach.
+            self.busy = tick;
+            return mask & !(1 << MOVES);
+        }
         if self.busy == 0 || near && tick - me.last_shot <= THINK {
             self.busy = tick;
         }
@@ -576,10 +582,10 @@ impl Duelist {
             return mask & !(1 << MOVES);
         }
         if tick != self.seen && dist(me.p, self.goal) < 8.0 {
-            // Nobody here: around the middle of the map, where the arena is.
+            // Nobody here: around the middle of this arena. They lie side by side.
             self.corner = (self.corner + 1) % 4;
             let (x, y) = [(0.38, 0.38), (0.62, 0.38), (0.62, 0.62), (0.38, 0.62)][self.corner];
-            self.goal = (size.0 * x, size.1 * y);
+            self.goal = (((me.p.0 / size.0).floor() + x) * size.0, ((me.p.1 / size.1).floor() + y) * size.1);
         }
         let to = unit(sub(self.goal, me.p));
         let to = (to.0 * self.front.0 + to.1 * self.front.1, to.1 * self.front.0 - to.0 * self.front.1);
@@ -633,14 +639,99 @@ impl Duelist {
         }
     }
 
+    /// Against somebody who does not shoot: hovers, now and then moves a bit
+    /// closer, and shoots past them, left and right in turn, so that no bullet can catch
+    /// them. It backs off when they come too close or when staying would be deadly.
+    pub fn spar(&mut self, w: &mut World, mask: Mask) {
+        let me = &w.players[&self.id];
+        let (at, tick) = (me.p, w.tick);
+        let seen = (tick == self.seen).then(|| self.bodies.first().copied()).flatten();
+        let ahead = self.front.1.atan2(self.front.0);
+        let d = seen.map_or(20.0, |b| dist(b.0, at));
+        let solid: Vec<(P, P)> = {
+            let mut ids = Vec::new();
+            w.t.lines_in(&Rect::around(at, 45.0, 45.0), &mut ids);
+            ids.iter().map(|l| &w.t.lines[l]).filter(|l| l.owner != self.id).map(|l| (l.pa, l.pb)).collect()
+        };
+
+        let shields: Vec<P> = {
+            let mut ids = Vec::new();
+            w.t.dots_in(&Rect::around(at, 45.0, 45.0), &mut ids);
+            ids.iter().map(|d| &w.t.dots[d]).filter(|d| d.owner != self.id && w.t.shield_active(d, tick)).map(|d| d.p).collect()
+        };
+
+        let wall = |i: usize| {
+            let turn = i as f64 / 16.0 * std::f64::consts::TAU + ahead;
+            let to = (at.0 + turn.cos() * 7.0, at.1 + turn.sin() * 7.0);
+            solid.iter().any(|l| segment_cross(at, to, l.0, l.1).is_some())
+        };
+        let can = |i: usize| mask >> i & 1 == 1;
+        let way = if seen.is_none() {
+            None
+        } else if d < 8.0 || !can(MOVES - 1) {
+            let worth = |i: usize| Self::way(i).map_or(-0.5, |v| -v.0 - wall(i) as i32 as f64 * 4.0);
+            (0..MOVES).filter(|&i| can(i)).max_by(|&a, &b| worth(a).total_cmp(&worth(b))).and_then(Self::way)
+        } else {
+            Self::way(0).filter(|_| d > 14.0 && tick % 180 < 24 && can(0) && !wall(0))
+        };
+
+        // Shoots only at the moment it looked at. The bullets of a clone would come
+        // from somewhere else.
+        let loaded = tick + 1 - me.last_shot >= reload_ticks(w.cfg.s.reload_time, me.skills[RELOAD] as i32).max(UNHURRIED);
+        let aim = seen.filter(|_| loaded && me.clone.is_none()).and_then(|(p, v)| {
+            let s = &w.cfg.s;
+            let speed = bullet_speed(s.bullet_speed, me.skills[BULLET_SPD] as i32);
+            let life = bullet_lifetime(s.bullet_lifetime, me.skills[RANGE] as i32);
+            let boost = if w.players.values().any(|e| e.arena == me.arena && e.id != self.id && e.sp_active && e.sp == SP_SPEED) { 1.5 } else { 1.0 };
+            let top = s.player_speed * speed_factor(8) * boost;
+            // Even flying into its way at full speed is not enough to be hit.
+            let wide = (top / speed).min(0.95).asin() + (1.8 / d.max(1.8)).asin();
+            let straight = (p.1 - at.1).atan2(p.0 - at.0);
+            (0..10).map(|i| straight + self.side * (wide + i as f64 * 0.12)).find(|a| {
+                // Nor may it bounce back at them. Rebounds depend on details, so
+                // neighboring paths have to be safe, too.
+                [0.0, 0.2, -0.2, 0.45, -0.45].iter().all(|&off| {
+                    let mut b = Bullet::trial((at.0 - a.sin() * off, at.1 + a.cos() * off), (a.cos() * speed, a.sin() * speed));
+                    let mut back = false;
+                    for i in 0..life {
+                        back |= b.fly(&solid);
+                        let t = i as f64 * DT;
+                        let then = (p.0 + v.0 * t.min(1.0), p.1 + v.1 * t.min(1.0));
+                        // After a bounce, nobody knows where they are by then.
+                        let space = if back { 3.0 + top * t } else { 3.0 };
+                        // Nobody can tell where a round shield sends it.
+                        let shield = shields.iter().any(|s| dist(*s, b.p) < DOT_RADIUS + BULLET_RADIUS + 0.2);
+                        if shield || dist(b.p, p) < space || dist(b.p, then) < 3.0 {
+                            return false;
+                        }
+                    }
+                    true
+                })
+            })
+        });
+        if tick - me.last_shot < THINK || loaded && aim.is_none() && tick % 40 < THINK {
+            self.side = -self.side; // Counts from the next decision on.
+        }
+        let front = self.front;
+        let way = way.map(|v| (v.0 * front.1 + v.1 * front.0).atan2(v.0 * front.0 - v.1 * front.1));
+        let mut m = vec![2u8, aim.is_some() as u8 | (way.is_some() as u8) << 1];
+        m.extend((way.unwrap_or(0.0) as f32).to_be_bytes());
+        m.extend((aim.unwrap_or(me.input.aim) as f32).to_be_bytes());
+        m.extend(0i16.to_be_bytes());
+        m.extend(10f32.to_be_bytes());
+        w.message(self.id, &m);
+    }
+
     /// Picks a superpower and spends the points of a new level.
-    pub fn prepare(&self, w: &mut World, likes: &[f32], power: u8) {
-        w.message(self.id, &[6, power]);
+    pub fn prepare(&self, w: &mut World, likes: &[f32], power: Option<u8>) {
+        if let Some(p) = power {
+            w.message(self.id, &[6, p]);
+        }
         for _ in 0..MAX_LEVEL {
             let Some(p) = w.players.get(&self.id).filter(|p| p.points > 0) else { return };
             let caps = w.cfg.s.max_skill_upgrade;
             let want = |i: usize| likes[i] - p.skills[i] as f32 * 0.25;
-            let best = (0..7).filter(|&i| p.skills[i] < caps[i] as i8).max_by(|&a, &b| want(a).total_cmp(&want(b)));
+            let best = (0..7).filter(|&i| likes[i] > NEVER && p.skills[i] < caps[i] as i8).max_by(|&a, &b| want(a).total_cmp(&want(b)));
             let Some(i) = best else { return };
             w.message(self.id, &[5, i as u8]);
         }
@@ -650,6 +741,12 @@ impl Duelist {
 // ---- the lobby ----
 
 const NAME: &str = "bot";
+/// Superpowers it never takes: no fun to play against.
+const UNLOVED: [u8; 2] = [SP_FLASH as u8, SP_TELEPORT as u8];
+/// It only fights somebody who shot within this time.
+const CALM: i32 = 3 * TICK_RATE;
+/// Time between two shots past somebody who does not shoot.
+const UNHURRIED: i32 = 40;
 /// It waits this long before it accepts, so that people see their request go out.
 const POLITE: i32 = TICK_RATE / 2;
 
@@ -661,7 +758,8 @@ pub struct Host {
     brain: Option<Duelist>,
     playing: bool,
     asked: Option<i32>,
-    power: u8,
+    /// Nothing if only superpowers it never takes are allowed.
+    power: Option<u8>,
 }
 
 impl Policy {
@@ -714,14 +812,20 @@ impl Host {
         if !self.playing {
             (self.playing, self.asked) = (true, None);
             brain.reset();
-            let powers = w.cfg.s.superpower_list.clone();
-            self.power = if powers.is_empty() { 0 } else { powers[(w.rand() * powers.len() as f64) as usize] };
+            let powers: Vec<u8> = w.cfg.s.superpower_list.iter().copied().filter(|p| !UNLOVED.contains(p)).collect();
+            let i = (w.rand() * powers.len() as f64) as usize;
+            self.power = powers.get(i).copied();
         }
         if w.tick % 15 == 0 {
-            brain.prepare(w, policy.likes(), self.power);
+            brain.prepare(w, &LIKES, self.power);
         }
         if w.tick % THINK == 0 && w.can_act(id) {
             let (x, mask) = brain.observe(w);
+            let me = &w.players[&id];
+            let quiet = !w.players.values().any(|e| e.id != id && e.arena == me.arena && w.tick - e.last_shot < CALM);
+            if quiet {
+                return brain.spar(w, mask);
+            }
             let mut out = [0f32; OUTPUTS];
             forward(&policy.0, &x, &mut out);
             let a = choose(&chances(&out, mask, SHARP), || w.rand());

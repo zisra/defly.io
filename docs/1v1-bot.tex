@@ -1,0 +1,491 @@
+\documentclass[11pt]{article}
+\usepackage[a4paper,margin=2.45cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,xcolor,microtype,caption,enumitem}
+\usepackage{pgfplots}
+\usepackage[hidelinks]{hyperref}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{positioning,arrows.meta}
+\definecolor{defly}{HTML}{800080}
+\definecolor{gold}{HTML}{C48A10}
+\definecolor{soft}{HTML}{8A8A94}
+\captionsetup{font=small,labelfont={bf,color=defly}}
+\setlist{itemsep=2pt,topsep=4pt}
+\pgfplotsset{every axis/.append style={axis lines=left,tick align=outside,
+  label style={font=\small},tick label style={font=\small},legend style={draw=none,font=\small},
+  ymajorgrids,grid style={soft!25},title style={font=\small\bfseries}}}
+
+\title{A Reinforcement Learning Agent for One-on-One\\Helicopter Combat in a Defly.io Server}
+\author{}
+\date{23 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+We describe the computer opponent of the 1v1 mode in our reimplementation of the defly.io game server. The agent
+combines a hand-written forecast of the next second of play with a small neural network trained by self-play using
+proximal policy optimization. To make the agent harder to exploit, training periodically adds opponents that were optimized only
+to defeat its current version. Starting from random parameters, the network was trained in five stages with a total of about two hours on one computer and 730 million decisions. In 3000 duels
+against the first released version, the final version won 36.8\% and lost 16.9\%, with the remainder ending in draws or mutual destruction. A newly
+trained adversary won 51.7\% of its duels against the first released version but only 13.5\% against the final one. We also
+measure the contribution of each component, discuss known limitations, and propose extensions. The text assumes no prior
+knowledge of machine learning.
+\end{abstract}
+
+\section{Introduction}
+
+In the 1v1 mode, two players each control a helicopter in a closed arena. A player is eliminated by a single enemy bullet or by
+touching an enemy wall. Players can also build towers and use one superpower, such as a temporary clone or a shield. This paper covers the
+complete development of a computer opponent for this mode, from an untrained network to the current version. The goal is an opponent that plays this mode well, runs cheaply on the game server, and remains enjoyable for beginners.
+
+The agent makes a decision every four game ticks, or 15 times per second. A decision consists of five choices: a
+direction of flight (17 options), a target (4), a method of leading the shot (8), a use of the superpower (8), and the placement
+of a tower (3). This gives $17\cdot4\cdot8\cdot8\cdot3=13\,056$ combinations per decision. A duel of six
+seconds contains 90 decisions, so exhaustive search is not feasible, and writing rules by hand for every situation is not practical either. We therefore use
+\emph{reinforcement learning}, in which an agent improves its behavior by trial and error, guided by a numerical reward
+\cite{sutton}.
+
+Section~\ref{sec:agent} describes the agent, and Sections~\ref{sec:learning} and~\ref{sec:training} explain how it is trained.
+Section~\ref{sec:revisions} covers changes made after earlier versions were tested. Section~\ref{sec:results} presents the
+results, and Sections~\ref{sec:limits} and~\ref{sec:future} discuss limitations and possible extensions.
+
+\section{The agent}\label{sec:agent}
+
+Figure~\ref{fig:pipe} shows how a decision is made. Parts of the problem with a known solution, such as the motion of
+bullets, are computed directly. The network is used only for choices that have no obvious formula.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[node distance=6mm,every node/.style={font=\small},
+ box/.style={draw=defly!70,rounded corners=2pt,align=center,minimum height=13mm,text width=24mm,fill=defly!4},
+ g/.style={box,draw=gold,fill=gold!8}, >={Stealth}]
+\node[box](a){Observation};
+\node[box,right=of a](b){One-second\\forecast};
+\node[g,right=of b](c){Policy\\network};
+\node[box,right=of c](d){Action mask};
+\node[box,right=of d](e){Sampling and\\execution};
+\draw[->](a)--(b);\draw[->](b)--(c);\draw[->](c)--(d);\draw[->](d)--(e);
+\end{tikzpicture}
+\caption{Steps of one decision. The policy network (gold) is learned; all other steps are hand-written. The median computation
+time is about 17 microseconds per decision.}\label{fig:pipe}
+\end{figure}
+
+\subsection{Forecast}
+
+The physics of the game are known exactly and do not need to be learned. For each of the 17 flight options (16 directions and no
+thrust), the agent simulates the next second in 20 steps. The simulation includes the ten most threatening bullets and their
+reflections from walls. It yields the time until the option becomes fatal and the smallest distance to any bullet. Options that are fatal within
+0.35\,s are excluded whenever a safer option exists.
+
+\subsection{Aiming}
+
+Because bullets take time to arrive, the agent must aim at the future position of its target. Let $r$ be the position of the enemy relative to
+the agent, $v$ the enemy's velocity, $s$ the bullet speed, and $o$ the distance from the agent at which bullets
+appear. The time $t$ until impact satisfies
+\begin{equation}
+ t = \frac{\lVert r + v\,t\rVert - o}{s}.
+\end{equation}
+Since $t$ appears on both sides, the equation is solved by \emph{fixed-point iteration}: starting from $t=0$, the right-hand
+side is evaluated repeatedly, and each result is used as the next value of $t$. The method converges because the enemy is slower than the bullets.
+The agent uses six iterations.
+
+This solution assumes that the enemy keeps its velocity. The agent therefore computes several alternatives, in which the enemy stops,
+slows down, or accelerates to either side, and the network selects one of them.
+
+\subsection{Observation}
+
+The input of the network is a vector $x$ of 163 numbers. It contains the forecasts, the distances to walls in 16 directions,
+and the state of the agent, the enemy, nearby bullets, and towers.\footnote{Only 155 entries are in use. The last eight are always zero and
+have no effect on the output.} All directions are expressed relative to the direction of the enemy. Situations that differ only by a rotation
+therefore produce nearly the same input and do not have to be learned separately.
+
+\subsection{Policy network}
+
+The network has two hidden layers with 96 and 64 units:
+\begin{equation}
+ h_1=\sigma(W_1x+b_1),\qquad h_2=\sigma(W_2h_1+b_2),\qquad z=W_3h_2+b_3 .
+\end{equation}
+The matrices $W_i$ and vectors $b_i$ are the parameters adjusted during training. The function $\sigma$ is a fast approximation of $\tanh$. Without this
+nonlinear function, the three layers would be equivalent to a single linear map. The network has
+\begin{equation}
+(163+1)\cdot96+(96+1)\cdot64+(64+1)\cdot40=24\,552
+\end{equation}
+parameters, which occupy 98\,KB.
+
+The output $z$ contains one score for each of the $17+4+8+8+3=40$ options. Within each of the five choices, the scores are converted to
+probabilities by a \emph{softmax} function:
+\begin{equation}
+\pi(a\mid x)=\frac{m_a\,e^{\beta z_a}}{\sum_k m_k\,e^{\beta z_k}} .
+\end{equation}
+The mask $m_a$ is 0 for options that are impossible or excluded by a rule, and 1 otherwise. The parameter $\beta$
+controls how strongly high scores are preferred. It is 1 during training and 1.5 in play. For example, two options with scores 2 and 1
+receive probabilities of 73\% and 27\% for $\beta=1$, and 82\% and 18\% for $\beta=1.5$. The action is then drawn at random from
+these probabilities, which makes the agent less predictable.
+
+\section{Learning method}\label{sec:learning}
+
+\subsection{Reward and return}
+
+The agent is not told which actions are correct. It receives the rewards listed in Table~\ref{tab:reward}. The small penalties
+discourage passive play and unnecessary towers.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lr}
+\toprule
+Event & Reward\\
+\midrule
+Enemy eliminated, agent survives & $+1$\\
+Agent eliminated, including mutual destruction & $-1$\\
+No winner after 45 seconds & $-0.5$\\
+Enemy clone destroyed & $+0.1$\\
+Enemy tower destroyed & $+0.02$\\
+Tower built & $-0.04$\\
+Each decision & $-0.001$\\
+\bottomrule
+\end{tabular}
+\caption{Rewards used in training.}\label{tab:reward}
+\end{table}
+
+An action often affects the outcome only seconds later. The quantity to maximize is therefore the \emph{discounted return}
+\begin{equation}
+G_t=r_t+\gamma r_{t+1}+\gamma^2r_{t+2}+\cdots,\qquad \gamma=0.995,
+\end{equation}
+where $r_t$ is the reward after decision $t$. The factor $\gamma$ gives less weight to distant rewards. With
+$\gamma=0.995$, the weight falls to one half after $\ln 0.5/\ln 0.995\approx138$ decisions, or about 9 seconds.
+
+\subsection{Advantage estimation}
+
+A high return does not show that an action was good, because the situation may already have been favorable. A second network, the
+\emph{critic} $V(x)$, is trained to predict the return from a given situation. The difference between consecutive predictions,
+\begin{equation}
+\delta_t=r_t+\gamma V(x_{t+1})-V(x_t),
+\end{equation}
+is positive if decision $t$ went better than expected. Generalized advantage estimation \cite{gae} combines these
+differences over time:
+\begin{equation}
+A_t=\sum_{l\ge0}(\gamma\lambda)^l\,\delta_{t+l},\qquad\lambda=0.95 .
+\end{equation}
+Actions with a positive advantage $A_t$ are made more probable, and actions with a negative advantage less probable.
+
+As an example, suppose that the critic predicts 0.2 before a shot and 0.6 after it, and that no event occurs in between. Then
+$\delta_t=-0.001+0.995\cdot0.6-0.2\approx0.40$, and the probability of taking that shot in similar situations increases.
+
+\subsection{Proximal policy optimization}
+
+Advantages are estimated from a limited number of duels and contain considerable noise. Large updates based on them can damage a working policy. Proximal policy
+optimization (PPO) \cite{ppo} addresses this problem by limiting the size of each update. Let $\rho$ be the probability of an
+action under the new policy divided by its probability under the policy that collected the data. PPO maximizes
+\begin{equation}
+L=\mathbb{E}\big[\min\big(\rho A,\ \operatorname{clip}(\rho,0.8,1.2)\,A\big)\big]+c\,\mathbb{E}\big[H(\pi)\big],
+\qquad H(\pi)=-\sum_a\pi(a)\ln\pi(a).
+\end{equation}
+As Figure~\ref{fig:clip} shows, the first term stops increasing once the probability of an action has changed by 20\% in the desired
+direction. The second term is the \emph{entropy} of the policy, which is large when the probabilities are evenly spread. It rewards the agent slightly for
+continuing to explore.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=7.2cm,height=4.4cm,xmin=0.4,xmax=1.7,ymin=0.3,ymax=1.5,xlabel={$\rho$ (probability ratio)},ylabel={objective},title={$A=1$},xtick={0.8,1,1.2}]
+\addplot[defly,very thick] coordinates {(0.4,0.4)(1.2,1.2)(1.7,1.2)};
+\addplot[soft,dashed] coordinates {(1.2,1.2)(1.5,1.5)};
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\begin{axis}[width=7.2cm,height=4.4cm,xmin=0.4,xmax=1.7,ymin=-1.7,ymax=-0.3,xlabel={$\rho$ (probability ratio)},title={$A=-1$},xtick={0.8,1,1.2}]
+\addplot[defly,very thick] coordinates {(0.4,-0.8)(0.8,-0.8)(1.7,-1.7)};
+\addplot[soft,dashed] coordinates {(0.4,-0.4)(0.8,-0.8)};
+\end{axis}
+\end{tikzpicture}
+\caption{The clipped objective for a positive and a negative advantage. Dashed lines show the objective without clipping.}\label{fig:clip}
+\end{figure}
+
+The gradient of $L$ with respect to all parameters is computed by backpropagation, an application of the chain rule. The
+parameters are updated with the Adam optimizer \cite{adam}, using a learning rate that decreases from $3\cdot10^{-4}$ to
+$3\cdot10^{-5}$. Each batch of data is used for at most four passes.
+
+\section{Training}\label{sec:training}
+
+Training runs 224 duels in parallel on the unmodified game code. The network is updated after every 128 decisions per duel. In
+about two hours of training, the agent made about 730 million decisions, which corresponds to more than 560 days of play in real time.
+Sections~\ref{sec:opp} and~\ref{sec:expl} describe the final and longest stage, and Section~\ref{sec:history} summarizes the complete history.
+
+\subsection{Opponents}\label{sec:opp}
+
+An agent that trains only against itself may perform poorly against unfamiliar strategies. Opponents are therefore drawn from the mixture in
+Table~\ref{tab:rivals}.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lrl}
+\toprule
+Opponent & Share & Description\\
+\midrule
+Current version & 34\% & The agent itself; both sides provide training data\\
+Exploiters & 22\% & Networks trained only to defeat the agent\\
+Ace & 18\% & Script; reacts after 0.2\,s, predicts movement, controls distance\\
+Earlier versions & 10\% & Snapshots taken during training\\
+Still & 5\% & Script; moves and shoots rarely\\
+Builder & 5\% & Script; builds enclosed areas while fighting\\
+Person & 4\% & Script; delayed reactions and imprecise aim\\
+FFA bots & 2\% & Computer players of the free-for-all mode\\
+\bottomrule
+\end{tabular}
+\caption{Opponents in the final stage of training.}\label{tab:rivals}
+\end{table}
+
+\subsection{Exploiters}\label{sec:expl}
+
+Exploiters were introduced in the training of AlphaStar, an agent for the game StarCraft~II \cite{star}. In our setup,
+training is divided into cycles of about nine minutes. The agent first trains for six minutes. A copy of it then trains for three minutes against the
+fixed agent, with the sole objective of defeating it. This copy, the exploiter, joins the set of opponents for all
+later cycles, so the agent learns to counter the weakness that was found.
+
+Figure~\ref{fig:exploit} shows the results of the seven exploiters. Most of them performed about as well as the agent. The fifth won 37.6\% of
+its duels. The two exploiters trained after it had been added to the opponents won 15.8\% and 18.3\%, which suggests that the agent had learned to counter
+its strategy.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=13cm,height=5.4cm,ybar,bar width=9pt,ymin=0,ymax=44,xmin=0.4,xmax=7.6,xtick={1,...,7},xlabel={exploiter},ylabel={duels (\%)},legend style={at={(0.02,0.98)},anchor=north west,legend columns=2}]
+\addplot[fill=defly,draw=none] coordinates {(1,19.2)(2,19.5)(3,16.5)(4,19.0)(5,37.6)(6,15.8)(7,18.3)};
+\addplot[fill=gold!70,draw=none] coordinates {(1,18.8)(2,18.7)(3,16.1)(4,19.7)(5,29.6)(6,16.8)(7,18.8)};
+\legend{exploiter wins,agent wins}
+\end{axis}
+\end{tikzpicture}
+\caption{Results of each exploiter against the agent during the second half of its training. The remaining duels were
+draws.}\label{fig:exploit}
+\end{figure}
+
+\subsection{Development from random parameters}\label{sec:history}
+
+The network was developed in five stages (Table~\ref{tab:stages}). Each stage continued from the network of the previous one.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lrrl}
+\toprule
+Stage & Minutes & Decisions & Main change\\
+\midrule
+1 & 4.5 & 31 million & Start from random parameters\\
+2 & 40 & 312 million & Script Person added; error in the setup of duels corrected\\
+3 & 7 & 55 million & Script Still added; first released version\\
+4 & 6 & 44 million & Script Ace, exploiters, and fixed upgrades added\\
+5 & 70 & 290 million & Firing rule added; current version\\
+\bottomrule
+\end{tabular}
+\caption{Stages of training. The 70 minutes of stage~5 include the training of the exploiters; the decisions are those of the agent
+only.}\label{tab:stages}
+\end{table}
+
+In the first three stages, the agent played against itself in at least half of the duels, and against earlier versions and simple scripts in the
+others. Stage~3 was added because the agent sometimes stayed out of range of an opponent that did not move. Stage~4 followed after a person had
+played against the released version and found it weak, although it won more than 90\% of its duels against every script. This showed that the
+scripts were too easy, and led to the stronger script Ace and to the exploiters.
+
+Figure~\ref{fig:history} shows the win rates after each stage. Most of the improvement against the scripts occurred early: after 4.5 minutes, the win rate against Ace had
+risen from 27.8\% to 71.3\%. After stage~3 it changed little. Later progress is visible mainly in direct duels and in the resistance to
+exploiters, which are examined in Section~\ref{sec:results}.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=11cm,height=5.4cm,xmin=-3,xmax=134,ymin=0,ymax=108,xlabel={total training time (minutes)},ylabel={wins (\%)},
+ ymajorgrids,legend style={at={(0.97,0.08)},anchor=south east,draw=none},legend columns=3]
+\addplot[mark=*,thick,color=gray] coordinates {(0,80.2)(4.5,88.8)(44.5,94.8)(51.5,96.8)(57.5,95.5)(127.5,96.5)};
+\addplot[mark=square*,thick,color=gold] coordinates {(0,43.4)(4.5,82.0)(44.5,92.3)(51.5,94.8)(57.5,94.5)(127.5,96.2)};
+\addplot[mark=triangle*,thick,color=defly] coordinates {(0,27.8)(4.5,71.3)(44.5,90.4)(51.5,93.2)(57.5,93.0)(127.5,94.5)};
+\legend{FFA bots,Person,Ace}
+\end{axis}
+\end{tikzpicture}
+\caption{Win rates before training and after each of the five stages, with 2000 duels per point. All networks were evaluated with the
+current upgrades and rules, which the networks of the first three stages did not use in training.}\label{fig:history}
+\end{figure}
+
+\section{Revisions}\label{sec:revisions}
+
+Three aspects of the agent were changed after earlier versions had been tested.
+
+\paragraph{Firing.}
+An earlier version held its fire in 66\% of the decisions in which the enemy was within range. We compared it with a variant that
+was forced to shoot in these situations (Table~\ref{tab:fire}). The differences are within the margin of error, so holding fire gave no measurable
+advantage. Since constant fire also puts more pressure on human opponents, it was made a fixed rule, and the network was retrained under
+this rule.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lrrr}
+\toprule
+ & Fire held & Wins against Ace & Wins against Person\\
+\midrule
+Free choice & 66\% & 93.7\% & 94.1\%\\
+Forced to shoot & 1\% & 92.4\% & 94.5\%\\
+\bottomrule
+\end{tabular}
+\caption{Effect of forcing an earlier version to shoot whenever the enemy was within range.}\label{tab:fire}
+\end{table}
+
+\paragraph{Upgrades.}
+Earlier versions were trained with random upgrades and spent some of their points on build range. The agent now always maximizes player speed,
+bullet speed, bullet range, and reload speed, and it is trained with this configuration. In 40\% of the duels against scripted
+opponents and earlier networks, the opponent uses random upgrades.
+
+\paragraph{Passive opponents.}
+Earlier versions also attacked players who were not fighting, which is unsuitable for beginners. If the opponent has not fired for three seconds, a
+hand-written routine now takes over. It hovers in place, occasionally moves slightly closer, and fires past the opponent on alternating sides, about every 0.7 seconds. It retreats only
+if the opponent comes very close or if hovering would be fatal. A player moves at no more than
+9.1 units per second without a speed boost, while the agent's bullets move at 15 units per second. A player can therefore not intercept a bullet whose direction
+deviates from the direct line by more than
+\begin{equation}
+\arcsin\frac{9.1}{15}\approx 37^\circ .
+\end{equation}
+The routine adds a margin for the size of the helicopters and simulates the complete path of each bullet, including
+reflections. In an automated test with 60 passive opponents and 90 seconds per duel, no opponent was eliminated.
+
+\section{Results}\label{sec:results}
+
+All measurements were made with the unmodified game code. For a win rate $p$ measured over $n$ duels, the 95\% confidence interval is approximately
+\begin{equation}
+p\pm1.96\sqrt{\frac{p(1-p)}{n}} .
+\end{equation}
+For $p=36.8\%$ and $n=3000$, this gives a margin of 1.7 percentage points.
+
+\subsection{Comparison with the previous version}
+
+In this section, the \emph{previous version} is the first released version (stage~3), and the \emph{new version} is the current one (stage~5).
+
+Figure~\ref{fig:old} shows the results of direct duels between the new and the previous version. The new version won about twice as many duels as it
+lost, both in empty arenas and in arenas with walls. If draws are counted as half a win, the result in empty arenas corresponds to a difference of about 70
+Elo points.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=13cm,height=3.7cm,xbar stacked,bar width=13pt,xmin=0,xmax=101,xtick={0,20,...,100},ytick={1,2},yticklabels={with walls,empty arena},ymin=0.4,ymax=2.6,xlabel={duels (\%)},ymajorgrids=false,legend style={at={(0.5,1.05)},anchor=south,legend columns=3},nodes near coords,every node near coord/.append style={font=\scriptsize,text=black},area legend]
+\addplot[fill=defly!55,draw=white] coordinates {(40.3,1)(36.8,2)};
+\addplot[fill=soft!30,draw=white] coordinates {(40.1,1)(46.3,2)};
+\addplot[fill=gold!60,draw=white] coordinates {(19.7,1)(16.9,2)};
+\legend{new version wins,draw or crash,previous version wins}
+\end{axis}
+\end{tikzpicture}
+\caption{Direct comparison of the new and the previous version, with 3000 duels per arena type.}\label{fig:old}
+\end{figure}
+
+\subsection{Contribution of the components}
+
+Table~\ref{tab:main} compares four configurations against the scripted opponents. The untrained configuration uses random network parameters
+together with all hand-written components. It defeats the weaker opponents reliably but wins only 27.8\% of its duels against Ace. Training increases
+this value to 94.5\%.
+
+In the last configuration, the trained network is no longer prevented from choosing directions that the forecast considers fatal. Its win rate against Ace falls
+to 36.0\%. This experiment overstates the importance of the forecast to some degree, because the network was trained with the restriction in place and had
+no reason to learn to avoid these directions itself.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lrrrr}
+\toprule
+Opponent & Untrained & Previous & New & New, no exclusion\\
+\midrule
+FFA bots & 80.2\% & 96.8\% & 96.5\% & 50.1\%\\
+Builder & 98.0\% & 99.6\% & 99.6\% & 96.5\%\\
+Person & 43.4\% & 94.8\% & 96.2\% & 27.8\%\\
+Ace & 27.8\% & 93.2\% & 94.5\% & 36.0\%\\
+Still & 96.8\% & 100.0\% & 100.0\% & 76.8\%\\
+\bottomrule
+\end{tabular}
+\caption{Win rates against scripted opponents, with 2000 duels per entry. The margin of error is at most 2.2 percentage
+points.}\label{tab:main}
+\end{table}
+
+\subsection{Resistance to exploitation}
+
+The previous and the new version perform similarly against the scripted opponents, so these results reveal little about their weaknesses. We therefore trained a new
+exploiter against each version for 200 seconds and measured its win rate at regular intervals (Figure~\ref{fig:hunt}). The
+exploiter of the previous version reached 51.7\%, while the exploiter of the new version reached only 13.5\%.
+
+Two caveats apply. The previous version was evaluated with the new upgrades and the firing rule, neither of which was used in its training. In addition,
+only one exploiter was trained per version, and longer training might reveal weaknesses that were not found here.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=11cm,height=5.4cm,xmin=40,xmax=215,ymin=0,ymax=75,xtick={50,100,150,200},xlabel={training time of the exploiter (s)},ylabel={exploiter wins (\%)},legend style={at={(0.02,0.98)},anchor=north west,legend columns=2}]
+\addplot[gold,very thick,mark=*] coordinates {(50,37.7)(100,46.5)(150,52.8)(200,51.7)};
+\addplot[defly,very thick,mark=square*] coordinates {(50,16.7)(100,15.7)(150,18.3)(200,13.5)};
+\legend{previous version,new version}
+\end{axis}
+\end{tikzpicture}
+\caption{Win rate of a newly trained exploiter against each version, with 1500 duels per point. Lower values indicate a more robust
+agent.}\label{fig:hunt}
+\end{figure}
+
+\section{Limitations}\label{sec:limits}
+
+\begin{itemize}
+\item The agent has almost no memory. It does not recognize habits of its opponent, such as a tendency to dodge to the same side.
+\item The agent cannot distinguish a clone from the original player.
+\item No human data were used. The scripted opponents only approximate human play, and win rates against them should not be
+interpreted as win rates against people. The final version has not yet been evaluated against human players.
+\item Duels between two copies of the agent often have no winner. For most superpowers, between 74\% and 80\% of them ended in a draw.
+\end{itemize}
+
+\section{Future work}\label{sec:future}
+
+\paragraph{Human data.}
+Duels against people could be recorded with their consent and used to train a network that imitates them. Adding this network to the opponents
+would address unusual playing styles most directly.
+
+\paragraph{Memory.}
+A simple approach is to extend the observation with statistics about the opponent, such as the frequency of dodges to each side or the preferred
+distance. A more general approach is a recurrent network, in which a hidden state $h_t=f(h_{t-1},x_t)$ is passed from one decision to the
+next. Memory could also help to identify clones by their movement.
+
+\paragraph{Diverse exploiters.}
+Exploiters could receive modified rewards that favor specific styles, such as rushing, keeping a large distance, or building many towers. Random reaction times and
+aiming errors would add further variety.
+
+\paragraph{Prioritized opponents.}
+Opponents are currently drawn with fixed probabilities. Selecting opponent $i$ with a probability proportional to $(1-p_i)^2$, where $p_i$ is
+the win rate against it, would focus training on difficult opponents. A similar scheme was used for AlphaStar \cite{star}.
+
+\paragraph{Longer training.}
+The fifth exploiter found a weakness about 45 minutes into the final stage, which indicates that further training is likely to be useful.
+
+\section{Conclusion}
+
+A small network combined with an exact short-term forecast is sufficient for a strong 1v1 opponent that needs very little computation. The measurements
+indicate that both components are necessary. The largest difference between the two versions is their resistance to exploitation. The most important open question is how the agent performs against
+people.
+
+\appendix
+\section{Reproducing the experiments}
+
+All paths are relative to \texttt{gameserver/}. The agent is implemented in \texttt{src/duelist.rs} and the
+training in \texttt{examples/duel.rs}. The following commands are intended for \texttt{bash}. Training overwrites \texttt{bots/duelist.bin}.
+
+\begin{small}
+\begin{verbatim}
+D="cargo run --release --example duel --"
+$D 4200 8                  # continue training for 70 minutes
+$D 4200 8 fresh            # start from random parameters
+$D test 8                  # evaluate the current network
+$D compare 8 a.bin b.bin   # compare two networks
+$D hunt 8 200 a.bin        # train an exploiter for 200 seconds
+\end{verbatim}
+\end{small}
+
+Suitable first experiments are changing a single reward in Table~\ref{tab:reward}, or reducing $\gamma$ to 0.9 and observing how the agent's behavior
+changes when it considers only the near future.
+
+\begin{thebibliography}{9}\small
+\bibitem{ppo} J.~Schulman et al. \emph{Proximal Policy Optimization Algorithms}. 2017. arXiv:1707.06347.
+\bibitem{gae} J.~Schulman et al. \emph{High-Dimensional Continuous Control Using Generalized Advantage Estimation}. 2015. arXiv:1506.02438.
+\bibitem{star} O.~Vinyals et al. \emph{Grandmaster level in StarCraft II using multi-agent reinforcement learning}. Nature 575, 2019.
+\bibitem{adam} D.~Kingma, J.~Ba. \emph{Adam: A Method for Stochastic Optimization}. 2014. arXiv:1412.6980.
+\bibitem{sutton} R.~Sutton, A.~Barto. \emph{Reinforcement Learning: An Introduction}. 2nd edition, 2018. 
+\end{thebibliography}
+\end{document}
