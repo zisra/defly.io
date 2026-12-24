@@ -775,6 +775,7 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, mut cfg: Config, rx: Receiver<Cmd>) {
                 (world, crew) = (World::new(cfg.clone()), Crew::default());
                 room.stats.players.store(0, Relaxed);
                 room.stats.bots.store(0, Relaxed);
+                room.stats.open.store(end.is_none(), Relaxed); // It starts over.
             }
             room.stats.mean_us.store(0, Relaxed);
             room.stats.peak_us.store(0, Relaxed);
@@ -879,7 +880,7 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, mut cfg: Config, rx: Receiver<Cmd>) {
         let people = people(&world);
         room.stats.players.store(people, Relaxed);
         room.stats.bots.store(crew.len(), Relaxed);
-        room.stats.open.store(world.dominant == 0 && world.finished.is_none() && end.is_none(), Relaxed);
+        room.stats.open.store(world.dominant == 0 && world.finished.is_none() && !world.crowded() && end.is_none(), Relaxed);
         room.stats.capacity.store(world.cfg.capacity(), Relaxed);
         room.stats.parked.store(world.parked, Relaxed);
         if people > 0 {

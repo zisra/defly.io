@@ -3,7 +3,8 @@
 use bytes::Bytes;
 use defly::consts::*;
 use defly::maps::Map;
-use defly::room::{Config, Mode, World};
+use defly::modes::Phase;
+use defly::room::{Config, Mode, World, CAUSE_BULLET};
 use tokio::sync::mpsc::{channel, Receiver};
 
 fn i32_at(b: &[u8], i: usize) -> i32 {
@@ -80,12 +81,15 @@ fn no_room_to_spawn_asks_the_client_to_retry() {
     let got = c.read();
     assert_eq!(got.iter().map(|p| p[0]).collect::<Vec<_>>(), [1], "a newcomer reconnects");
     assert!(!w.players[&c.id].joined);
+    assert!(w.crowded(), "the next one goes to another room");
     // Somebody who died asks to respawn instead, and stays in the game.
     w.kill(b.id, 3, a.id, 0);
     b.read();
     w.message(b.id, &[4, 0, 0, 0, 1]);
     assert_eq!(b.read().last().unwrap()[..], [1]);
     assert!(w.players[&b.id].joined);
+    w.tick += TURNED_AWAY;
+    assert!(!w.crowded(), "after a while this one gets another chance");
 }
 
 #[test]
@@ -577,6 +581,107 @@ fn an_emp_destroys_towers_but_not_helicopters() {
     assert!(!w.t.dots.contains_key(&near) && w.t.dots.contains_key(&far) && w.t.dots.contains_key(&own));
     assert!(w.players[&blue.id].alive && w.players[&blue.id].gear.shield == 0, "only the shield breaks");
     assert_eq!(w.players[&red.id].gear.money, money, "no money for towers");
+}
+
+/// Whoever comes to Defuse after the bomb was planted, or after the end of the round,
+/// watches a teammate until the next round (client and changelog of 2019-01-31).
+#[test]
+fn latecomers_watch_once_the_bomb_is_planted() {
+    for (planted, ended, red_dead) in [(false, false, false), (true, false, false), (true, false, true), (true, true, false), (false, true, false)] {
+        let map = Map::parse("d", BOMBS).unwrap();
+        let mut w = World::new(Config::new(Mode::Defuse, vec![map.clone(), map]));
+        let (blue, mut red) = (Client::join(&mut w, "b"), Client::join(&mut w, "r"));
+        pick(&mut w, blue.id, 2);
+        pick(&mut w, red.id, 3);
+        steps(&mut w, 11 * TICK_RATE);
+        let round = w.round.number;
+        w.players.get_mut(&blue.id).unwrap().p = (10.0, 10.0);
+        if planted {
+            w.players.get_mut(&red.id).unwrap().p = (60.0, 20.0);
+            steps(&mut w, 310);
+            assert!(w.round.phase == Phase::Planted);
+        }
+        if red_dead {
+            w.kill(red.id, CAUSE_BULLET, blue.id, blue.id);
+            assert!(w.round.phase == Phase::Planted, "the bomb can still win it for Red");
+        }
+        if ended {
+            w.kill(blue.id, CAUSE_BULLET, red.id, red.id);
+            assert!(w.round.phase == Phase::Ended);
+        }
+        red.read();
+        let late = planted || ended;
+        let mut new = Client::join(&mut w, "late");
+        pick(&mut w, new.id, 3);
+        assert_eq!(w.players[&new.id].alive, !late, "{planted} {ended}");
+        let got = new.read();
+        let watch: Vec<i32> = got.iter().filter(|b| b[0] == 28).map(|b| i32_at(b, 1)).collect();
+        assert_eq!(watch, if !late { vec![] } else if red_dead { vec![0] } else { vec![red.id] });
+        // The client needs its own helicopter from packet 2 to start watching.
+        let at = |op: u8| got.iter().position(|b| b[0] == op);
+        assert!(!late || at(2) < at(28));
+        if late {
+            // They cannot sneak in, and nobody sees them.
+            w.message(new.id, &[3]);
+            steps(&mut w, 60);
+            assert!(!w.players[&new.id].alive);
+            for b in red.only(4) {
+                let ids: Vec<i32> = (0..i16::from_be_bytes([b[5], b[6]]) as usize).map(|k| i32_at(&b, 7 + 25 * k)).collect();
+                assert!(!ids.contains(&new.id));
+            }
+            while w.round.number == round {
+                w.step();
+            }
+            assert!(w.players[&new.id].alive, "in the next round they play");
+        }
+    }
+}
+
+/// Changelog of 2019-01-31. The client repeats its input every 0.5 s.
+#[test]
+fn a_lost_connection_stops_the_helicopter() {
+    let mut w = World::new(Config::new(Mode::Ffa, vec![field("wide", 800.0, 800.0)]));
+    let a = Client::join(&mut w, "a");
+    w.players.get_mut(&a.id).unwrap().p = (100.0, 400.0);
+    for _ in 0..6 {
+        fly(&mut w, a.id, true);
+        steps(&mut w, 30);
+    }
+    let speed = |w: &World| w.players[&a.id].v.0;
+    let top = speed(&w);
+    assert!(top > 5.0);
+    steps(&mut w, 25);
+    assert_eq!(speed(&w), top, "one late packet does not matter");
+    steps(&mut w, 240);
+    assert_eq!(speed(&w), 0.0);
+    assert!(w.players[&a.id].alive);
+    fly(&mut w, a.id, true);
+    steps(&mut w, 20);
+    assert!(speed(&w) > 0.0, "it goes on by itself");
+}
+
+#[test]
+fn latecomers_may_be_allowed_to_play_at_once() {
+    let map = Map::parse("d", BOMBS).unwrap();
+    let mut cfg = Config::new(Mode::Defuse, vec![map.clone(), map]);
+    assert!(cfg.s.defuse_late_spectate, "they watch by default");
+    cfg.s.defuse_late_spectate = false;
+    let mut w = World::new(cfg);
+    let (blue, red) = (Client::join(&mut w, "b"), Client::join(&mut w, "r"));
+    pick(&mut w, blue.id, 2);
+    pick(&mut w, red.id, 3);
+    steps(&mut w, 11 * TICK_RATE);
+    w.players.get_mut(&red.id).unwrap().p = (60.0, 20.0);
+    steps(&mut w, 310);
+    assert!(w.round.phase == Phase::Planted);
+    let late = Client::join(&mut w, "late");
+    pick(&mut w, late.id, 3);
+    assert!(w.players[&late.id].alive);
+    w.kill(blue.id, CAUSE_BULLET, red.id, red.id);
+    assert!(w.round.phase == Phase::Ended);
+    let last = Client::join(&mut w, "last");
+    pick(&mut w, last.id, 2);
+    assert!(!w.players[&last.id].alive, "a round that is over is still over");
 }
 
 /// Three crashes of the last two players, seen live: Red won each time.

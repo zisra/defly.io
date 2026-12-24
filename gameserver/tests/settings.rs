@@ -331,6 +331,62 @@ fn idle_players_are_removed_later_when_they_are_dead_in_a_full_team() {
     assert!(!w.players.contains_key(&b.0));
 }
 
+/// What the client sends every 0.5 s, even if nobody touches it.
+fn repeat(w: &mut World, id: i32, aim: f32, seconds: i32) {
+    let mut m = vec![2, 0];
+    m.extend(0f32.to_be_bytes());
+    m.extend(aim.to_be_bytes());
+    m.extend(50i16.to_be_bytes());
+    m.extend(f32::NAN.to_be_bytes());
+    for _ in 0..seconds * 2 {
+        if w.players.contains_key(&id) {
+            w.message(id, &m);
+        }
+        run(w, 0.5);
+    }
+}
+
+#[test]
+fn repeating_the_same_input_is_no_activity() {
+    let mut w = world(Mode::Ffa, json!({"AFK_TIMEOUT": 1}));
+    let (a, b) = (join(&mut w), join(&mut w));
+    // One aims somewhere else now and then, the other does nothing.
+    for aim in [0.1, 0.2] {
+        w.message(b.0, &[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 50, 0x7f, 0xc0, 0, 0]);
+        repeat(&mut w, a.0, aim, 28);
+    }
+    assert!(w.players.contains_key(&a.0) && w.players.contains_key(&b.0));
+    for aim in [0.3, 0.4] {
+        if w.players.contains_key(&b.0) {
+            w.message(b.0, &[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 50, 0x7f, 0xc0, 0, 0]);
+        }
+        repeat(&mut w, a.0, aim, 5);
+    }
+    assert!(w.players.contains_key(&a.0) && !w.players.contains_key(&b.0));
+    repeat(&mut w, a.0, 0.4, 65);
+    assert!(!w.players.contains_key(&a.0), "now the first one stopped as well");
+}
+
+/// New rounds and waiting for them are neither activity nor idleness.
+#[test]
+fn doing_nothing_in_defuse_adds_up_over_the_rounds() {
+    let mut w = world(Mode::Defuse, json!({"AFK_TIMEOUT": 1, "DEFUSE_TIMER_STARTING": 5, "DEFUSE_TIMER_PLAYING": 20, "DEFUSE_TIMER_ENDING": 5}));
+    let (a, b) = (join(&mut w), join(&mut w));
+    pick(&mut w, a.0, 2);
+    pick(&mut w, b.0, 3);
+    let first = w.round.number;
+    let mut waited = 0;
+    while w.players.contains_key(&a.0) && waited < 200 {
+        repeat(&mut w, a.0, 0.0, 1);
+        if w.players.contains_key(&b.0) {
+            w.players.get_mut(&b.0).unwrap().last_active = w.tick;
+        }
+        waited += 1;
+    }
+    assert!((58..70).contains(&waited), "{waited}");
+    assert!(w.round.number > first && w.players.contains_key(&b.0));
+}
+
 #[test]
 fn new_settings_start_with_the_next_game() {
     let mut w = world(Mode::Ffa, json!({}));
@@ -448,6 +504,24 @@ fn the_death_blast_is_a_percentage() {
         assert_eq!(before, 2);
         w.kill(id, defly::room::CAUSE_BULLET, 0, 0);
         assert_eq!(w.t.dots.len(), left, "{percent}%");
+    }
+}
+
+/// Grenades always destroy towers; helicopters and clones only if the setting says so.
+#[test]
+fn grenades_can_spare_helicopters() {
+    for (rules, deadly) in [(json!({}), true), (json!({"DEADLY_GRENADES": true}), true), (json!({"DEADLY_GRENADES": false}), false)] {
+        let mut w = world(Mode::Ffa, rules);
+        let (thrower, _a) = join(&mut w);
+        let (victim, _b) = join(&mut w);
+        w.players.get_mut(&thrower).unwrap().p = (100.0, 100.0);
+        w.players.get_mut(&victim).unwrap().p = (120.0, 100.0);
+        w.t.add_dot(victim, victim, (122.0, 100.0), 1, 0.0, 0);
+        w.throw(thrower, false, 0.0, 20.0);
+        run(&mut w, 3.0);
+        assert!(w.t.dots.is_empty(), "towers go either way");
+        assert_eq!(w.players[&victim].alive, !deadly);
+        assert!(w.players[&thrower].alive);
     }
 }
 

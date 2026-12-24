@@ -49,6 +49,7 @@ pub struct Settings {
     pub afk_timeout_team_winning: f64,
     pub defuse_disable_team_balancing: bool,
     pub defuse_disable_map_vote: bool,
+    pub defuse_late_spectate: bool,
     pub defuse_timer_starting: i32,
     pub defuse_timer_playing: i32,
     pub defuse_timer_captured: i32,
@@ -89,6 +90,8 @@ pub struct Rules {
     /// Seconds, by superpower id.
     pub superpower_duration: [f64; 7],
     pub superpower_cooldown: [f64; 7],
+    /// Off: grenades only destroy towers. EMPs, the grenades of Defuse, are something else.
+    pub deadly_grenades: bool,
 }
 
 impl Default for Rules {
@@ -107,6 +110,7 @@ impl Default for Rules {
             repair_cooldown: 0,
             superpower_duration: [10.0, 10.0, 10.0, 10.0, 10.0, 1.0, 10.0], // live
             superpower_cooldown: [30.0; 7],                                 // live
+            deadly_grenades: true,
         }
     }
 }
@@ -252,6 +256,7 @@ pub const FIELDS: &[Field] = &[
     advanced(field("Rounds", "DEFUSE_TIMER_ENDING", "After a round", "At least 10 seconds when there is a map vote.", int(1, 120, "seconds"), DEFUSE)),
     field("Rounds", "DEFUSE_SWITCH_TEAMS_EVERY", "Switch sides every", "", int(1, 1000, "rounds"), DEFUSE),
     field("Rounds", "DEFUSE_SWITCH_MAP_EVERY", "Switch map every", "", int(1, 1000, "rounds"), DEFUSE),
+    field("Rounds", "DEFUSE_LATE_SPECTATE", "Latecomers watch", "Whoever joins after the bomb was planted watches until the next round. When off, they play at once.", Kind::Bool, DEFUSE),
     field("Rounds", "DEFUSE_DISABLE_MAP_VOTE", "Map votes", "Players vote for the next map. When off, the maps take turns.", Kind::Off, DEFUSE),
 
     field("Bomb and money", "DEFUSE_PLANT_TIME", "Time to plant", "", int(1, 60, "seconds"), DEFUSE),
@@ -289,6 +294,7 @@ pub const COMMON: &[Field] = &[
 
     advanced(field("Superpowers", "SUPERPOWER_DURATION", "How long superpowers last", "In seconds. For Teleport, half of this passes before the jump.", Kind::Times { min: 0.5, max: 120.0 }, &[EVERYWHERE])),
     advanced(field("Superpowers", "SUPERPOWER_COOLDOWN", "Time to recharge", "In seconds.", Kind::Times { min: 1.0, max: 600.0 }, &[EVERYWHERE])),
+    field("Superpowers", "DEADLY_GRENADES", "Deadly grenades", "When off, grenades only destroy towers and leave helicopters alone. This does not change the EMPs of Defuse.", Kind::Bool, &[EVERYWHERE]),
 
     field("Smoothing", "POSITION_INTERVAL", "Position updates", "How often players are told where the others are; the game smooths what is in between. The original sends 15 per second. More is snappier, but takes more traffic and can jitter on bad connections.", RATES, &[EVERYWHERE]),
     field("Smoothing", "LOW_LAG_INTERVAL", "Position updates with little lag", "For players with a low ping, for example on the same computer or network. They never get fewer than the others.", RATES, &[EVERYWHERE]),
@@ -510,6 +516,7 @@ impl Settings {
             afk_timeout_team_winning: 1.0,
             defuse_disable_team_balancing: false,
             defuse_disable_map_vote: false,
+            defuse_late_spectate: true,
             defuse_timer_starting: 10,
             defuse_timer_playing: 180,
             defuse_timer_captured: 60,

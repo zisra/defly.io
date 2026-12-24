@@ -141,7 +141,7 @@ impl Net {
     }
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 pub struct Input {
     pub shoot: bool,
     pub moving: bool,
@@ -191,7 +191,11 @@ pub struct Player {
     pub anchor: i32,
     pub last_shot: i32,
     last_build: i32,
+    /// Tick of the last packet. The client repeats its input every 0.5 s.
     pub last_input: i32,
+    /// Tick of the last thing the player really did.
+    pub last_active: i32,
+    entered: i32,
     last_chat: i32,
     pub spectate: i32,
     aim_sent: (i32, bool),
@@ -314,6 +318,8 @@ pub struct World {
     /// The tournament has ended, and nothing counts anymore.
     pub over: bool,
     minimap_dirty: FxHashSet<i32>,
+    /// Tick at which a newcomer last found no place to spawn.
+    turned_away: Option<i32>,
     /// Maps (by index) that can be voted for right now.
     pub ballot: Vec<usize>,
     /// Tick at which the tournament began.
@@ -359,6 +365,7 @@ impl World {
             invade: false,
             over: false,
             minimap_dirty: FxHashSet::default(),
+            turned_away: None,
             ballot: Vec::new(),
             started: 0,
             round: Round::default(),
@@ -391,6 +398,14 @@ impl World {
         self.throws.clear();
         self.flashes.clear();
         self.fresh.clear();
+        self.turned_away = None;
+    }
+
+    /// Newcomers should try another room, because this one has no place for them. An
+    /// otherwise empty room does not count: a new one would be just the same.
+    pub fn crowded(&self) -> bool {
+        self.turned_away.is_some_and(|t| self.tick - t < TURNED_AWAY)
+            && self.players.values().any(|p| p.joined && p.net.is_some())
     }
 
     pub fn rand(&mut self) -> f64 {
@@ -493,7 +508,7 @@ impl World {
             input: Input::default(), skills: [0; 7], points: 0, level: 0, xp: 0.0, score: 0,
             max_score: 0, max_area: 0.0, kills: 0, deaths: 0, died: None, sp: -1, sp_active: false,
             sp_charge: 0.0, sp_left: 0, teleport: None, clone: None, anchor: 0,
-            last_shot: -1000, last_build: -1000, last_input: self.tick, last_chat: -1000,
+            last_shot: -1000, last_build: -1000, last_input: self.tick, last_active: self.tick, entered: -1000, last_chat: -1000,
             spectate: 0, aim_sent: (0, false), gear: Default::default(), challengers: Vec::new(), arena: None, vote: None,
         });
         id
@@ -609,6 +624,7 @@ impl World {
             p.alive = false;
             if p.net.as_ref().is_some_and(|n| !n.in_world) {
                 p.joined = false;
+                self.turned_away = Some(tick);
             }
             return self.send(id, Bytes::from_static(&[1]));
         };
@@ -623,6 +639,7 @@ impl World {
         p.anchor = 0;
         p.spectate = 0;
         p.last_input = tick;
+        p.entered = tick;
         p.last_shot = tick - 1000;
         if let Some(n) = p.net.as_mut() {
             n.base = tick;
@@ -759,6 +776,10 @@ impl World {
             return None;
         }
         p.last_input = tick;
+        // The client repeats its input, and looks for somebody else to watch, by itself.
+        if !matches!(op, 2 | 12) {
+            p.last_active = tick;
+        }
         match op {
             2 => {
                 let flags = r.u8()?;
@@ -770,7 +791,12 @@ impl World {
                     // 0 means that the client has not measured it yet.
                     (n.ping, n.little_lag) = (ping, self.common.little_lag(ping, n.little_lag));
                 }
-                p.input = Input { shoot, moving: flags & 2 != 0, move_dir, aim, dist: d };
+                let input = Input { shoot, moving: flags & 2 != 0, move_dir, aim, dist: d };
+                // Entering the game resets the input of the client, which is no activity.
+                if input != p.input && tick - p.entered > TICK_RATE {
+                    p.last_active = tick;
+                }
+                p.input = input;
                 if p.ghost && p.input.moving {
                     p.spectate = 0; // The client lets go of the camera by itself.
                 }
@@ -1234,7 +1260,10 @@ impl World {
             let boost = if p.sp_active && p.sp == SP_SPEED { 1.5 } else { 1.0 };
             let f = speed_factor(p.skills[SPEED] as i32).max(0.1) * boost;
             let i = p.input;
-            Self::drive(&self.cfg.rules, &mut p.p, &mut p.v, i.moving, i.move_dir, f, true, &self.t, &mut near);
+            // Whoever loses the connection stops instead of crashing into a wall
+            // (changelog of 2019-01-31). The client repeats its input every 0.5 s.
+            let lost = p.net.is_some() && self.tick - p.last_input > CONNECTION_LOST;
+            Self::drive(&self.cfg.rules, &mut p.p, &mut p.v, i.moving && !lost, i.move_dir, f, true, &self.t, &mut near);
             if let Some(c) = p.clone.as_mut() {
                 // The clone has the speed of its owner, mirrored unless the owner shoots (live).
                 let turn = if i.shoot { 1.0 } else { -1.0 };
@@ -1641,6 +1670,9 @@ impl World {
                 continue;
             }
             self.blast_towers(t.p, BLAST_RADIUS, |o| o != t.owner, t.creator);
+            if !self.cfg.rules.deadly_grenades {
+                continue;
+            }
             let hit: Vec<(i32, bool)> = self.players.values()
                 .filter(|p| p.alive && self.owner_of(p) != t.owner)
                 .flat_map(|p| {
@@ -1842,13 +1874,19 @@ impl World {
     }
 
     fn drop_idle(&mut self, ids: &[i32]) {
-        let idle: Vec<i32> = if self.tick % TICK_RATE == 0 {
-            self.players.values().filter(|p| {
-                p.net.is_some() && self.patience(p).is_some_and(|m| (self.tick - p.last_input) as f64 > m * 60.0 * TICK_RATE as f64)
-            }).map(|p| p.id).collect()
-        } else {
-            Vec::new()
-        };
+        let mut idle = Vec::new();
+        if self.tick % TICK_RATE == 0 {
+            let people: Vec<(i32, Option<f64>)> =
+                self.players.values().filter(|p| p.net.is_some()).map(|p| (p.id, self.patience(p))).collect();
+            for (id, minutes) in people {
+                let p = self.players.get_mut(&id).unwrap();
+                match minutes {
+                    Some(m) if (self.tick - p.last_active) as f64 > m * 60.0 * TICK_RATE as f64 => idle.push(id),
+                    Some(_) => {}
+                    None => p.last_active += TICK_RATE, // Time spent waiting does not count.
+                }
+            }
+        }
         for &id in ids {
             let over = self.over;
             let Some(p) = self.players.get_mut(&id) else { continue };

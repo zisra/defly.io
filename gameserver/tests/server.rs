@@ -13,12 +13,16 @@ impl Drop for Server {
 }
 
 async fn start(port: u16) -> Server {
+    start_with(port, serde_json::json!({"BOTS": 0})).await
+}
+/// Starts a server with these settings for FFA.
+async fn start_with(port: u16, ffa: serde_json::Value) -> Server {
     let dir = std::env::temp_dir().join(format!("defly-test-{port}"));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     // No bots, unless a test wants them.
     let store = defly::maps::Store::open(dir.join("test.db").to_str().unwrap()).unwrap();
-    store.save_settings(0, serde_json::json!({"BOTS": 0}).as_object().unwrap()).unwrap();
+    store.save_settings(0, ffa.as_object().unwrap()).unwrap();
     drop(store);
     let c = Command::new(env!("CARGO_BIN_EXE_defly-server"))
         .current_dir(&dir)
@@ -41,6 +45,9 @@ async fn start(port: u16) -> Server {
 struct Bot {
     ws: WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>,
     seen: Vec<Vec<u8>>,
+    /// The last input and when it was sent. Like the client, `wait` and `rest` repeat it
+    /// every 0.5 s, because the server stops players it no longer hears from.
+    held: Option<(Vec<u8>, Instant)>,
 }
 fn i32_at(b: &[u8], i: usize) -> i32 {
     i32::from_be_bytes(b[i..i + 4].try_into().unwrap())
@@ -58,7 +65,7 @@ fn text(s: &str) -> Vec<u8> {
 impl Bot {
     async fn join(port: u16, path: &str, name: &str) -> Bot {
         let (ws, _) = connect_async(format!("ws://127.0.0.1:{port}/{path}")).await.unwrap();
-        let mut b = Bot { ws, seen: vec![] };
+        let mut b = Bot { ws, seen: vec![], held: None };
         let mut m = vec![1u8];
         m.extend(text(name));
         m.extend(text("local-session"));
@@ -77,12 +84,27 @@ impl Bot {
         m.extend(aim.to_be_bytes());
         m.extend(0i16.to_be_bytes());
         m.extend(dist.to_be_bytes());
+        self.held = Some((m.clone(), Instant::now()));
         self.send(m).await;
+    }
+    async fn repeat(&mut self) {
+        if let Some((m, at)) = self.held.clone().filter(|h| h.1.elapsed() >= Duration::from_millis(500)) {
+            self.held = Some((m.clone(), at + Duration::from_millis(500)));
+            self.send(m).await;
+        }
+    }
+    async fn rest(&mut self, ms: u64) {
+        let end = Instant::now() + Duration::from_millis(ms);
+        while Instant::now() < end {
+            self.repeat().await;
+            tokio::time::sleep((end - Instant::now()).min(Duration::from_millis(50))).await;
+        }
     }
     /// Waits for a packet with this opcode that satisfies `f`.
     async fn wait(&mut self, op: u8, f: impl Fn(&[u8]) -> bool) -> Vec<u8> {
         let end = Instant::now() + Duration::from_secs(20);
         loop {
+            self.repeat().await;
             let left = end.saturating_duration_since(Instant::now());
             let m = tokio::time::timeout(left, self.ws.next()).await
                 .unwrap_or_else(|_| panic!("no packet {op}; saw {:?}", self.ops())).unwrap().unwrap();
@@ -119,7 +141,7 @@ async fn ffa_join_build_and_capture() {
         a.send(vec![16]).await;
         a.wait(12, |b| i32_at(b, 1) != 0).await;
         a.input(2, dir, dir, 0.0).await;
-        tokio::time::sleep(Duration::from_millis(1300)).await;
+        a.rest(1300).await;
         a.input(0, dir, dir, 0.0).await;
         tokio::time::sleep(Duration::from_millis(300)).await;
     }
@@ -136,6 +158,22 @@ async fn ffa_join_build_and_capture() {
     assert!((f32_at(level, 2) - area / 4.0 / 22.0).abs() < 1e-3, "one XP for four square units");
 }
 
+/// Changelog of 2019-09-06. The client connects again when it gets packet 1.
+#[tokio::test]
+async fn a_new_map_opens_when_there_is_no_room_to_spawn() {
+    let s = start_with(18131, serde_json::json!({"BOTS": 0, "MAP_SIZE": 30, "MIN_SPAWN_DISTANCE_TO_PLAYER": 200})).await;
+    let mut a = Bot::join(s.1, "0", "anna").await;
+    a.get(2).await;
+    let mut b = Bot::join(s.1, "0", "ben").await;
+    b.get(1).await;
+    drop(b);
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    let mut b = Bot::join(s.1, "0", "ben").await;
+    b.get(2).await;
+    a.input(0, 0.0, 0.0, 0.0).await;
+    a.get(3).await; // The first room goes on.
+}
+
 /// Phones have no cursor, so the client sends NaN as its distance.
 #[tokio::test]
 async fn phone_without_cursor_can_play() {
@@ -147,13 +185,16 @@ async fn phone_without_cursor_can_play() {
         a.wait(12, |b| i32_at(b, 1) != 0).await;
         a.input(2, dir, dir, f32::NAN).await;
         a.get(3).await; // Every input is answered; the client measures its ping with it.
-        tokio::time::sleep(Duration::from_millis(1300)).await;
+        a.rest(1300).await;
         a.input(0, dir, dir, f32::NAN).await;
         a.get(3).await;
         tokio::time::sleep(Duration::from_millis(300)).await;
     }
     // Flying back over the first tower closed the area, without a click.
-    let z = a.seen.iter().find(|b| b[0] == 51).unwrap_or_else(|| panic!("no area in {:?}", a.ops()));
+    let z = match a.seen.iter().find(|b| b[0] == 51) {
+        Some(z) => z.clone(),
+        None => a.get(51).await,
+    };
     assert_eq!(z[1..5], [0, 0, 0, 1]);
 }
 

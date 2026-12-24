@@ -185,7 +185,8 @@ impl World {
             self.apply_gear(id);
             self.show_vehicle(id);
             self.show_round(id);
-            if matches!(self.round.phase, Phase::Ended | Phase::Planted) {
+            let planted = self.round.phase == Phase::Planted && self.cfg.s.defuse_late_spectate;
+            if planted || self.round.phase == Phase::Ended {
                 self.players.get_mut(&id).unwrap().alive = false;
                 self.spectate(id, 0, None);
             }

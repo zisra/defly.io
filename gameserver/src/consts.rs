@@ -3,6 +3,11 @@
 
 pub const TICK_RATE: i32 = 60;
 pub const DT: f64 = 1.0 / 60.0;
+/// Ticks without a packet after which a player stops flying. The client shows its
+/// warning about the connection after the same time.
+pub const CONNECTION_LOST: i32 = TICK_RATE;
+/// Ticks for which newcomers go to another room after one found no place to spawn.
+pub const TURNED_AWAY: i32 = 10 * TICK_RATE;
 /// Positions are sent every 4th tick (live), unless the settings say otherwise.
 pub const POSITION_INTERVAL: i32 = 4;
 /// Leaderboard is sent every 2 seconds (live).

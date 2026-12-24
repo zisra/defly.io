@@ -34,7 +34,7 @@ In `gameserver/`, `cargo run --release --example bench` measures one room under 
 | `src/pirates/` | The pirate show. Runs only with `PIRATES=1`, in FFA, never in tournaments. It uses its own field and the default settings, so the FFA settings of the dashboard have no effect then |
 | `admin/` | The dashboard: plain HTML, CSS and JavaScript, built into the server |
 
-Every room has its own thread and runs at 60 ticks per second. New players join the fullest room with space; when all are full, another one opens. Packets are listed nowhere else: read `room.rs` for them, and `tests/protocol.rs` for their layouts.
+Every room has its own thread and runs at 60 ticks per second. New players join the fullest room with space; when all are full, or somebody finds no place to spawn, another one opens. Packets are listed nowhere else: read `room.rs` for them, and `tests/protocol.rs` for their layouts.
 
 ## Modes
 
@@ -127,66 +127,4 @@ Railway builds every push to `main` with the `Dockerfile` and runs `pnpm start`.
 
 ## Compared with defly.io
 
-Measured in the live game on 2026-12-23:
-
-- **Collision:** a helicopter crashes when the middle of a wall is within its radius, 0.676. A bullet hits a tower within 0.9
-- **Building:** 1.2 from the middle of any player's wall, 2 from any tower
-- **Bounces:** the client's formula, but with 0.3 where the client has 0.6. Packet 13 corrects the client
-- **XP:** a quarter of the area, and 5 for a tower. The score for a tower is 10, for a kill 500
-- **Explosion of a dying player:** nothing at the starting level, 50 at level 32, in between in proportion
-- **XP kept after dying:** exactly half
-- **Flying:** speed at all nine levels, acceleration and braking
-- **Areas:** splitting, islands, bridges, bumps, merging, opening, enclosing an enemy's area and freeing it again. `tests/live_areas.rs` replays most of a live session
-- **Superpowers:** teleport, flashbang and EMP reach 35, with no shortest distance for EMPs. The recharge of 30 s starts with the use. Boost is 1.5 times as fast for 10 s. Dual fire starts 0.7 from the middle, 1/7 of a half turn to each side. A clone has its owner's speed, mirrored unless the owner shoots, aims at the owner's cursor and dies at enemy walls. A shield does not help against walls
-- **Skills:** reload and range at all levels, bullet speed at all, tower health and shield at level 4
-- **Defuse:** all six vehicles (reload, bullet speed, range, spread, five bullets of the shotgun), shooting and throwing EMPs during the countdown, 5 s to plant, 60 s until the explosion
-
-Also measured on 2026-12-23: every hit on a tower gives 5 XP, not only the last one. Tower shields
-are on for the first `percent * 300` ticks after the tower was built, repeated every 300 ticks, and
-only in closed areas. Bullet speed and lifetime match at all nine levels, and so do bullets shot from
-right next to a wall. Planting starts as soon as the move key is released inside the spot, even while
-still gliding; it takes 300 ticks, moving cancels it, shooting does not. Defusing starts
-the same way and takes 600 ticks.
-
-Kills give no XP in FFA: players died at level 0, so with less than 22 XP, seconds after shooting
-somebody. The official rules list it only for Team.
-
-A bullet kills within 0.976 of a helicopter's middle: one hovering player was hit at 0.97, others were
-missed at 1.02 and 1.08. The radius of a helicopter (0.6763) comes from the live server, and the
-client's skin editor calls it the collision circle. Others are seen by cells of 4 units, 10 to the
-side and 6 up or down. About 890 sightings fit, none was outside. Grenades (E-FFA) reach 35, have no
-shortest distance, recharge in 30 s from the throw and do not harm their owner or the owner's towers.
-Bots still look 68 units far, because the 1v1 bot was trained that way.
-
-Gray map towers keep the same distance as others: 1.98 was refused, 2.03 was fine. Next to a gray wall
-there is no limit: 0.02 was fine. Gray walls push helicopters back instead of destroying them.
-
-With a second player in Team:
-
-- **Kills:** 25 XP for each level of the victim: 650 for level 26, 500 for level 20
-- **Shield:** the recharge goes on when a bullet breaks it: 10.9% after 197 ticks
-- **Explosion:** 25 for somebody who dies at level 24, as calculated
-- **Clones:** destroying one gives no points and no XP. Everybody gets superpower code 2 for the original and 255 for the clone, and packet 10 with cause 0 when its time is over
-
-With a second player in Defuse:
-
-- **Crashes:** two helicopters were fine at 1.3603 and died one small nudge later, which fits their two radii (1.3526). The radius is the same for every skin: both had skin 3, which is drawn 2% larger. When the last two players crash, Red wins (three out of three)
-- **Shields:** a bullet at 0.98 missed a shielded player, one at 0.97 broke the shield and did not hurt them
-- **Points:** 500 for winning a round, on top of the 1000 for a kill, so the last kill gives 1500. Seen with one player per team; here everybody in the team gets them
-- **EMPs:** 3 seconds after the throw they destroy enemy towers within 5.8 (hit at 5.79, not at 6.21) and pay nothing. A direct hit did not hurt a helicopter, and a shield was still on at 5.85
-
-With a second player in 1v1 (four matches):
-
-- **Start:** the default arena is the live one. Players start 28 to the left and right of its center, the challenger on the left. They can move after 5 seconds and shoot right away; those shots reach 37.5 at most
-- **End:** the winner is taken out with packet 10, cause 4, then come packets 40, 60 and the result in the chat
-- **Draw:** when both crash, each gets a death and nobody a kill
-- **Leaving:** the match is cancelled. The one who left gets a death, the other one no kill
-
-The official changelog (2019-01-31) confirms that a merged area counts for whoever built its largest part, and that splitting an area takes no points away in Team.
-
-Still estimates:
-
-- How far grenades take effect (6, as the client draws it)
-- Defuse: 10 s for a map vote.
-
-From an experienced player, not measured: an EMP also destroys towers with more health or an active shield and breaks helicopter shields. Shots during the countdown do no harm. Whoever closes an area gets its points, also for what a teammate had built inside.
+[accuracy.md](accuracy.md) lists what was measured in the live game, what is not confirmed yet and what differs on purpose.

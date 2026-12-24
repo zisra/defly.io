@@ -42,5 +42,6 @@ Everything about the game itself, such as bots, maps and smoothing, is changed i
 | --- | --- |
 | [Server](docs/server.md) | Rules of the game, dashboard, code, deploying |
 | [Client](docs/client.md) | Page addresses, skins, and every difference to the client of defly.io |
+| [Accuracy](docs/accuracy.md) | How close the server is to defly.io: what is measured, what is not, what differs on purpose |
 | [Snappiness](docs/snappiness.md) | What causes delay, what hides it, and what to change |
 | [1v1 bot](docs/1v1-bot.md) | How the computer opponent works, with the paper about it |
