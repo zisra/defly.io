@@ -16,7 +16,7 @@ fn world(mode: Mode, change: impl Fn(&mut Config)) -> World {
 fn join(w: &mut World, name: &str, team: i32) -> (i32, Receiver<Bytes>) {
     let (tx, rx) = channel(20_000);
     let id = w.connect(Some(tx));
-    w.message(id, &defly::bots::hello(name, 1));
+    w.message(id, &defly::proto::hello(name, 1));
     if team > 0 {
         let mut m = vec![8];
         m.extend(team.to_be_bytes());
@@ -124,7 +124,7 @@ fn time_or_an_admin_ends_it_and_nothing_counts_afterwards() {
     assert_eq!(w.log.iter().map(|r| (r.kills, r.plays, r.ticks)).collect::<Vec<_>>(), before);
     let (tx, _zx) = channel(20_000);
     let z = w.connect(Some(tx));
-    w.message(z, &defly::bots::hello("late", 1));
+    w.message(z, &defly::proto::hello("late", 1));
     w.message(z, &[8, 0, 0, 0, 2]);
     assert!(!w.players[&z].joined, "nobody gets in any more");
     w.t.add_dot(3, b, (50.0, 50.0), 1, 0.0, 0);
@@ -140,7 +140,7 @@ fn time_or_an_admin_ends_it_and_nothing_counts_afterwards() {
     // Only with the code can somebody still look around.
     let (tx, mut rx) = channel(20_000);
     let o = w.connect(Some(tx));
-    w.message(o, &defly::bots::hello("admin", 1));
+    w.message(o, &defly::proto::hello("admin", 1));
     let command = |code: &str| [&[128, 1, code.len() as u8][..], &code.bytes().flat_map(|b| [0, b]).collect::<Vec<_>>()].concat();
     w.message(o, &command("CODE"));
     run(&mut w, 2);
@@ -151,7 +151,7 @@ fn time_or_an_admin_ends_it_and_nothing_counts_afterwards() {
     }
     let (tx, _rx) = channel(20_000);
     let o = w.connect(Some(tx));
-    w.message(o, &defly::bots::hello("curious", 1));
+    w.message(o, &defly::proto::hello("curious", 1));
     w.message(o, &command("WRONG"));
     assert!(!w.players.contains_key(&o));
 

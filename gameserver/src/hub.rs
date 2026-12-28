@@ -2,7 +2,8 @@
 //! puts players into the fullest room with space, opens another room when all
 //! are full, closes empty extras, and runs tournaments in private rooms.
 
-use crate::bots::Crew;
+use crate::duel_bot::Host;
+use crate::ffa_bots::Crew;
 use crate::consts::*;
 use crate::library::Info;
 use crate::maps::{Map, Store};
@@ -761,6 +762,7 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, mut cfg: Config, rx: Receiver<Cmd>) {
     println!("room {} open: {:?}{}", room.id, cfg.mode, if room.tournament.is_some() { " (tournament)" } else { "" });
     let mut world = World::new(cfg.clone());
     let mut crew = Crew::default();
+    let mut host = Host::default();
     let mut pirates = crate::pirates::Show::default();
     let step = Duration::from_nanos(1_000_000_000 / TICK_RATE as u64);
     let mut next = Instant::now();
@@ -772,7 +774,7 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, mut cfg: Config, rx: Receiver<Cmd>) {
         // An empty room sleeps until somebody arrives; tournaments keep running.
         if people(&world) == 0 && room.tournament.is_none() {
             if !world.players.is_empty() {
-                (world, crew) = (World::new(cfg.clone()), Crew::default());
+                (world, crew, host) = (World::new(cfg.clone()), Crew::default(), Host::default());
                 room.stats.players.store(0, Relaxed);
                 room.stats.bots.store(0, Relaxed);
                 room.stats.open.store(end.is_none(), Relaxed); // It starts over.
@@ -791,9 +793,9 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, mut cfg: Config, rx: Receiver<Cmd>) {
                     // Admin requests must not keep an empty room open.
                     let joins = matches!(c, Cmd::Join { .. });
                     if joins {
-                        (world, crew) = (World::new(cfg.clone()), Crew::default());
+                        (world, crew, host) = (World::new(cfg.clone()), Crew::default(), Host::default());
                     }
-                    if !apply(&mut world, &crew, c) {
+                    if !apply(&mut world, &crew, &host, c) {
                         break;
                     }
                     if !joins {
@@ -810,7 +812,7 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, mut cfg: Config, rx: Receiver<Cmd>) {
                     let mut rooms = lock(&hub.rooms);
                     if let Ok(c) = rx.try_recv() {
                         drop(rooms);
-                        if !apply(&mut world, &crew, c) {
+                        if !apply(&mut world, &crew, &host, c) {
                             break;
                         }
                     } else {
@@ -837,7 +839,7 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, mut cfg: Config, rx: Receiver<Cmd>) {
                         let text = format!("This room closes in {RETIRE_SECONDS} seconds for new settings. Join again to play on.");
                         world.alert(&text);
                     }
-                    c => if !apply(&mut world, &crew, c) {
+                    c => if !apply(&mut world, &crew, &host, c) {
                         return false;
                     },
                 }
@@ -849,7 +851,7 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, mut cfg: Config, rx: Receiver<Cmd>) {
                 let wanted = Crew::scaled(hub.bots.load(Relaxed), &world).saturating_sub(people(&world));
                 crew.tick(&mut world, wanted);
             } else if world.cfg.mode == Mode::Duel {
-                crew.host.tick(&mut world, cfg.s.duel_bot);
+                host.tick(&mut world, cfg.s.duel_bot);
             }
             world.step();
             true
@@ -864,6 +866,7 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, mut cfg: Config, rx: Receiver<Cmd>) {
                 let old = std::mem::replace(&mut world, World::new(cfg.clone()));
                 world.take_over(old);
                 crew = Crew::default();
+                host = Host::default();
             }
         }
         if let (true, None, Some(code)) = (world.over, published, &room.tournament) {
@@ -879,7 +882,7 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, mut cfg: Config, rx: Receiver<Cmd>) {
         }
         let people = people(&world);
         room.stats.players.store(people, Relaxed);
-        room.stats.bots.store(crew.len(), Relaxed);
+        room.stats.bots.store(crew.len() + host.id().is_some() as usize, Relaxed);
         room.stats.open.store(world.dominant == 0 && world.finished.is_none() && !world.crowded() && end.is_none(), Relaxed);
         room.stats.capacity.store(world.cfg.capacity(), Relaxed);
         room.stats.parked.store(world.parked, Relaxed);
@@ -910,7 +913,7 @@ fn people(w: &World) -> usize {
 }
 
 /// Returns false when the room has to stop.
-fn apply(w: &mut World, crew: &Crew, c: Cmd) -> bool {
+fn apply(w: &mut World, crew: &Crew, host: &Host, c: Cmd) -> bool {
     match c {
         Cmd::Join { tx, reply } => {
             let id = w.connect(Some(tx));
@@ -933,7 +936,7 @@ fn apply(w: &mut World, crew: &Crew, c: Cmd) -> bool {
                 kills: p.kills,
                 deaths: p.deaths,
                 alive: p.alive,
-                bot: crew.has(p.id),
+                bot: crew.has(p.id) || host.id() == Some(p.id),
                 ping: p.net.as_ref().map_or(0, |n| n.ping),
             }).collect();
             all.sort_by_key(|p| (p.bot, -p.score, p.id));

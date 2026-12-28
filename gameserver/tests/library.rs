@@ -62,7 +62,7 @@ fn play(i: &Info, mode: Mode) {
     let mut ids = vec![];
     for n in 0..count {
         let id = w.connect(None);
-        w.message(id, &defly::bots::hello("p", 1));
+        w.message(id, &defly::proto::hello("p", 1));
         if mode.teams() {
             w.message(id, &[8, 0, 0, 0, n as u8 + 2]);
         }

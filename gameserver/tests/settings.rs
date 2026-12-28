@@ -28,7 +28,7 @@ fn world(mode: Mode, v: Value) -> World {
 fn join(w: &mut World) -> (i32, Receiver<Bytes>) {
     let (tx, rx) = channel(100_000);
     let id = w.connect(Some(tx));
-    w.message(id, &defly::bots::hello("p", 1));
+    w.message(id, &defly::proto::hello("p", 1));
     (id, rx)
 }
 fn pick(w: &mut World, id: i32, team: i32) {
@@ -391,7 +391,7 @@ fn doing_nothing_in_defuse_adds_up_over_the_rounds() {
 fn new_settings_start_with_the_next_game() {
     let mut w = world(Mode::Ffa, json!({}));
     let bot = w.connect(None);
-    w.message(bot, &defly::bots::hello("p", 1));
+    w.message(bot, &defly::proto::hello("p", 1));
     w.next = Some(world(Mode::Ffa, json!({"MAP_SIZE": 200, "RESPAWN_XP": 912})).cfg);
     run(&mut w, 3.0);
     assert_eq!((w.t.bounds.w, w.players[&bot].level), (800.0, 0));
@@ -468,7 +468,7 @@ fn upgrades_can_go_beyond_eight() {
         cfg.s = s.clone();
         let mut w = World::new(cfg);
         let id = w.connect(None);
-        w.message(id, &defly::bots::hello("p", 1));
+        w.message(id, &defly::proto::hello("p", 1));
         w.step();
         for _ in 0..40 {
             w.message(id, &[5, skill]);

@@ -5,6 +5,17 @@ use bytes::Bytes;
 #[derive(Default)]
 pub struct W(Vec<u8>);
 
+pub fn hello(name: &str, skin: i32) -> Vec<u8> {
+    let u: Vec<u16> = name.encode_utf16().collect();
+    let mut m = vec![1u8, u.len() as u8];
+    u.iter().for_each(|c| m.extend(c.to_be_bytes()));
+    m.push(0);
+    m.extend(skin.to_be_bytes());
+    m.extend(0i32.to_be_bytes());
+    m.push(0);
+    m
+}
+
 impl W {
     pub fn op(op: u8) -> Self {
         let mut v = Vec::with_capacity(64);

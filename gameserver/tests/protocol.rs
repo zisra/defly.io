@@ -29,7 +29,7 @@ impl Client {
     fn join(w: &mut World, name: &str) -> Client {
         let (tx, rx) = channel(20_000);
         let id = w.connect(Some(tx));
-        w.message(id, &defly::bots::hello(name, 1));
+        w.message(id, &defly::proto::hello(name, 1));
         Client { id, rx }
     }
     /// Everything received since the last call.

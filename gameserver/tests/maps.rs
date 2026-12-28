@@ -26,7 +26,7 @@ fn defuse_players_start_in_their_area() {
     let mut w = World::new(Config::new(Mode::Defuse, vec![Map::parse("x", EDITOR).unwrap()]));
     for team in [2, 3] {
         let id = w.connect(None);
-        w.message(id, &defly::bots::hello("p", 1));
+        w.message(id, &defly::proto::hello("p", 1));
         w.message(id, &[8, 0, 0, 0, team]);
     }
     w.step();

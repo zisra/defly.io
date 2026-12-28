@@ -1,20 +1,21 @@
 //! The opponent in the 1v1 lobby: it must accept, fight well and keep its rules.
-use defly::bots::{hello, Crew};
+use defly::duel_bot::Host;
+use defly::proto::hello;
 use defly::consts::*;
 use defly::geom::*;
 use defly::library;
 use defly::room::{Config, Mode, World};
 
-fn lobby(seed: u64) -> (World, Crew, i32) {
+fn lobby(seed: u64) -> (World, Host, i32) {
     lobby_on("arena", seed)
 }
-fn lobby_on(map: &str, seed: u64) -> (World, Crew, i32) {
+fn lobby_on(map: &str, seed: u64) -> (World, Host, i32) {
     let mut w = World::new(Config::new(Mode::Duel, vec![library::get(map).unwrap()]));
     w.set_seed(seed);
     let id = w.connect(None);
     w.message(id, &hello("person", 1));
-    let mut crew = Crew::default();
-    crew.host.tick(&mut w, true);
+    let mut crew = Host::default();
+    crew.tick(&mut w, true);
     (w, crew, id)
 }
 fn ask(w: &mut World, id: i32, to: i32) {
@@ -30,9 +31,9 @@ fn shoot(w: &mut World, id: i32, way: Option<f64>, aim: f64) {
     m.extend(10f32.to_be_bytes());
     w.message(id, &m);
 }
-fn steps(w: &mut World, crew: &mut Crew, n: i32) {
+fn steps(w: &mut World, crew: &mut Host, n: i32) {
     for _ in 0..n {
-        crew.host.tick(w, true);
+        crew.tick(w, true);
         w.step();
     }
 }
@@ -40,8 +41,8 @@ fn steps(w: &mut World, crew: &mut Crew, n: i32) {
 #[test]
 fn accepts_everybody_while_not_playing() {
     let (mut w, mut crew, a) = lobby(1);
-    let bot = crew.host.id().unwrap();
-    assert_eq!((w.players[&bot].name.as_str(), crew.len(), crew.has(bot)), ("Bot", 1, true));
+    let bot = crew.id().unwrap();
+    assert_eq!((w.players[&bot].name.as_str(), crew.id() == Some(bot)), ("Bot", true));
     let b = w.connect(None);
     w.message(b, &hello("other", 1));
     for person in [a, b, a] {
@@ -57,8 +58,8 @@ fn accepts_everybody_while_not_playing() {
         steps(&mut w, &mut crew, 5);
         assert!(w.players[&bot].arena.is_none());
     }
-    crew.host.tick(&mut w, false);
-    assert!(!w.players.contains_key(&bot) && crew.is_empty());
+    crew.tick(&mut w, false);
+    assert!(!w.players.contains_key(&bot) && crew.id().is_none());
 }
 
 #[test]
@@ -73,7 +74,7 @@ fn fights(map: &str) {
     let (mut wins, mut losses) = (0, 0);
     for seed in 0..12 {
         let (mut w, mut crew, me) = lobby_on(map, seed + 10);
-        let bot = crew.host.id().unwrap();
+        let bot = crew.id().unwrap();
         ask(&mut w, me, bot);
         steps(&mut w, &mut crew, 60);
         for t in 0..60 * 60 {
@@ -107,7 +108,7 @@ fn shoots_towers_and_avoids_walls() {
     let (mut broken, mut deaths) = (0, 0);
     for seed in 0..10 {
         let (mut w, mut crew, me) = lobby(seed + 50);
-        let bot = crew.host.id().unwrap();
+        let bot = crew.id().unwrap();
         ask(&mut w, me, bot);
         steps(&mut w, &mut crew, 60);
         let at = w.players[&me].p;
@@ -138,7 +139,7 @@ fn shoots_towers_and_avoids_walls() {
 #[test]
 fn quick_rematches_start_clean() {
     let (mut w, mut crew, me) = lobby(3);
-    let bot = crew.host.id().unwrap();
+    let bot = crew.id().unwrap();
     for _ in 0..30 {
         ask(&mut w, me, bot);
         steps(&mut w, &mut crew, 40);
@@ -163,23 +164,23 @@ fn quick_rematches_start_clean() {
 #[test]
 fn leaves_when_switched_off() {
     let (mut w, mut crew, me) = lobby(4);
-    let bot = crew.host.id().unwrap();
+    let bot = crew.id().unwrap();
     ask(&mut w, me, bot);
     steps(&mut w, &mut crew, 40);
     assert!(w.players[&me].arena.is_some());
     for _ in 0..60 * 60 {
         shoot(&mut w, me, None, 0.0);
-        crew.host.tick(&mut w, false);
+        crew.tick(&mut w, false);
         w.step();
         if w.players[&me].arena.is_none() {
             break;
         }
         assert!(w.players.contains_key(&bot), "left in the middle of a duel");
     }
-    crew.host.tick(&mut w, false);
-    assert!(crew.is_empty() && !w.players.contains_key(&bot));
-    crew.host.tick(&mut w, true);
-    assert_eq!(crew.len(), 1);
+    crew.tick(&mut w, false);
+    assert!(crew.id().is_none() && !w.players.contains_key(&bot));
+    crew.tick(&mut w, true);
+    assert!(crew.id().is_some());
 }
 
 /// Somebody who only flies around is never killed, but shot past on both sides.
@@ -187,7 +188,7 @@ fn leaves_when_switched_off() {
 fn spares_those_who_do_not_shoot() {
     for seed in 0..60 {
         let (mut w, mut crew, me) = lobby(seed + 100);
-        let bot = crew.host.id().unwrap();
+        let bot = crew.id().unwrap();
         ask(&mut w, me, bot);
         steps(&mut w, &mut crew, 60);
         let (mut left, mut right, mut way) = (0, 0, 0.0f64);

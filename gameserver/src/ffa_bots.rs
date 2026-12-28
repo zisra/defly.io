@@ -1,10 +1,11 @@
-//! Computer players. A small neural network looks at what a person would see on
+//! FFA computer players. A small neural network looks at what a person would see on
 //! the screen and minimap and answers with the same packets a client sends, so bots follow
 //! exactly the rules that people do. `examples/train.rs` trains the network.
 
 use crate::consts::*;
 use crate::geom::*;
-use crate::room::{World, BOT_VIEW};
+pub use crate::proto::hello;
+use crate::room::{Player, World, BOT_VIEW};
 use rustc_hash::FxHashMap;
 
 /// Speeds reach the network divided by this, as in training.
@@ -27,6 +28,9 @@ const VISIT_TICKS: i32 = 6 * TICK_RATE;
 /// The most bots a room gets, however large the map is.
 pub const MAX_BOTS: usize = 300;
 const RESPAWN_TICKS: i32 = 120;
+const AVOID_TICKS: i32 = TICK_RATE / 2;
+const TELEPORT_ESCAPE_TICKS: i32 = TICK_RATE;
+const TELEPORT_AVOID_DISTANCE: f64 = 14.0;
 
 pub type Obs = [f32; INPUTS];
 pub type Act = [f32; OUTPUTS];
@@ -69,6 +73,7 @@ pub struct Brain {
     chain: i32,
     died: Option<i32>,
     enemy: Option<(P, P)>,
+    teleport_threat: Option<(P, i32)>,
     tower: Option<P>,
     /// The way to a person it should show up at.
     visit: Option<P>,
@@ -80,9 +85,65 @@ fn sub(a: P, b: P) -> P {
     (a.0 - b.0, a.1 - b.1)
 }
 
+#[derive(Clone, Copy)]
+struct RouteRisk {
+    hostile_wall: f64,
+    map_wall: f64,
+    map_edge: f64,
+    teleport: f64,
+}
+
+fn route_risk(w: &World, p: &Player, direction: Option<f64>, factor: f64, walls: &[(i32, P, P)], teleport: Option<P>) -> RouteRisk {
+    let rules = &w.cfg.rules;
+    let max_speed = rules.player_speed * factor;
+    let (mut at, mut v) = (p.p, p.v);
+    let mut risk = RouteRisk { hostile_wall: f64::MAX, map_wall: f64::MAX, map_edge: f64::MAX, teleport: f64::MAX };
+    for _ in 0..AVOID_TICKS {
+        if let Some(dir) = direction {
+            v.0 += dir.cos() * rules.player_acceleration * factor * DT;
+            v.1 += dir.sin() * rules.player_acceleration * factor * DT;
+        } else {
+            let speed = v.0.hypot(v.1);
+            let k = if speed > 1e-9 { (speed - rules.player_friction * factor * DT).max(0.0) / speed } else { 0.0 };
+            v = (v.0 * k, v.1 * k);
+        }
+        let speed = v.0.hypot(v.1);
+        if speed > max_speed {
+            v = (v.0 / speed * max_speed, v.1 / speed * max_speed);
+        }
+        at = w.t.bounds.clamp((at.0 + v.0 * DT, at.1 + v.1 * DT));
+        for &(owner, a, b) in walls {
+            let distance = dist_to_segment(at, a, b);
+            if owner == MAP_OWNER { risk.map_wall = risk.map_wall.min(distance); }
+            else { risk.hostile_wall = risk.hostile_wall.min(distance); }
+        }
+        risk.map_edge = risk.map_edge.min(w.t.bounds.margin(at));
+        if let Some(to) = teleport { risk.teleport = risk.teleport.min(dist(at, to)); }
+    }
+    risk
+}
+
+fn course_score(go: bool, direction: f64, risk: RouteRisk, desired: Option<P>, away_from_teleport: Option<P>) -> f64 {
+    let course = (direction.cos(), direction.sin());
+    let alignment = desired.map_or(0.0, |d| course.0 * d.0 + course.1 * d.1);
+    let escape = if go { away_from_teleport.map_or(0.0, |away| (course.0 * away.0 + course.1 * away.1) * 0.6) } else { 0.0 };
+    let hostile = (PLAYER_RADIUS + 0.5 - risk.hostile_wall).max(0.0) * 4.0;
+    let map_wall = (PLAYER_WALL_RADIUS + 0.5 - risk.map_wall).max(0.0) * 2.0;
+    let edge = (1.5 - risk.map_edge).max(0.0) * 2.0;
+    let teleport = (TELEPORT_AVOID_DISTANCE - risk.teleport).max(0.0) * 0.12;
+    alignment + escape - hostile - map_wall - edge - teleport
+}
+
+fn choose_course(courses: Vec<((bool, f64), bool, f64)>, fallback: (bool, f64)) -> (bool, f64) {
+    let has_safe = courses.iter().any(|(_, safe, _)| *safe);
+    courses.into_iter().filter(|(_, safe, _)| !has_safe || *safe)
+        .max_by(|a, b| a.2.total_cmp(&b.2))
+        .map_or(fallback, |((moving, heading), _, _)| (moving, heading))
+}
+
 impl Brain {
     pub fn new(id: i32) -> Self {
-        Brain { id, start: 0, anchor: 0, chain: 0, died: None, enemy: None, tower: None, visit: None, danger: false }
+        Brain { id, start: 0, anchor: 0, chain: 0, died: None, enemy: None, teleport_threat: None, tower: None, visit: None, danger: false }
     }
 
     /// Everything the network knows, relative to the bot and scaled to about -1..1.
@@ -94,23 +155,27 @@ impl Brain {
         (o[0], o[1]) = (p.v.0 / SPEED_SCALE, p.v.1 / SPEED_SCALE);
 
         // The two closest enemy helicopters.
-        let mut near: [Option<(f64, P, P)>; 2] = [None; 2];
+        let mut near: [Option<(f64, P, P, Option<(P, i32)>)>; 2] = [None; 2];
         for e in w.players.values().filter(|e| e.alive && w.owner_of(e) != owner && dist(e.p, p.p) < BOT_VIEW) {
             let d = dist(e.p, p.p);
             if near[0].is_none_or(|n| d < n.0) {
-                near = [Some((d, e.p, e.v)), near[0]];
+                near = [Some((d, e.p, e.v, e.teleport)), near[0]];
             } else if near[1].is_none_or(|n| d < n.0) {
-                near[1] = Some((d, e.p, e.v));
+                near[1] = Some((d, e.p, e.v, e.teleport));
             }
         }
         self.enemy = near[0].map(|n| (sub(n.1, p.p), n.2));
-        if let Some((d, at, v)) = near[0] {
+        self.teleport_threat = self.teleport_threat.filter(|(_, until)| w.tick < *until);
+        if let Some((_, _, _, Some((to, at)))) = near[0] {
+            self.teleport_threat = Some((to, at + TELEPORT_ESCAPE_TICKS));
+        }
+        if let Some((d, at, v, _)) = near[0] {
             let r = sub(at, p.p);
             (o[2], o[3], o[4]) = (r.0 / 20.0, r.1 / 20.0, (-d / 10.0).exp());
             (o[5], o[6]) = (v.0 / SPEED_SCALE, v.1 / SPEED_SCALE);
             (o[7], o[8]) = (r.0 / d.max(0.1), r.1 / d.max(0.1));
         }
-        if let Some((_, at, _)) = near[1] {
+        if let Some((_, at, _, _)) = near[1] {
             let r = sub(at, p.p);
             (o[9], o[10]) = (r.0 / 20.0, r.1 / 20.0);
         }
@@ -211,6 +276,7 @@ impl Brain {
             Some(v) => (true, v.1.atan2(v.0)),
             None => ((a[0] as f64).hypot(a[1] as f64) > 0.15, (a[1] as f64).atan2(a[0] as f64)),
         };
+        let (go, dir) = self.safer_course(w, p, go, dir);
         // It shoots at a helicopter or a tower and learns how far to lead.
         let target = match (self.enemy, self.tower) {
             (Some((r, v)), t) if a[7] > 0.0 || t.is_none() => {
@@ -243,6 +309,48 @@ impl Brain {
             m.extend(10f32.to_be_bytes());
             w.message(id, &m);
         }
+    }
+
+    fn safer_course(&self, w: &World, p: &Player, go: bool, dir: f64) -> (bool, f64) {
+        let owner = w.owner_of(p);
+        let boost = if p.sp_active && p.sp == SP_SPEED { 1.5 } else { 1.0 };
+        let factor = speed_factor(p.skills[SPEED] as i32).max(0.1) * boost;
+        let reach = w.cfg.rules.player_speed * factor * AVOID_TICKS as f64 * DT + 2.0;
+        let mut ids = Vec::new();
+        w.t.lines_in(&Rect::around(p.p, reach, reach), &mut ids);
+        let walls: Vec<_> = ids.iter().map(|id| &w.t.lines[id])
+            .filter(|line| line.owner != owner || line.owner == MAP_OWNER)
+            .map(|line| (line.owner, line.pa, line.pb))
+            .collect();
+        let teleport = self.teleport_threat
+            .filter(|(_, until)| w.tick < *until)
+            .map(|(to, _)| to)
+            .filter(|to| dist(*to, p.p) < TELEPORT_AVOID_DISTANCE + reach);
+        let intended = route_risk(w, p, go.then_some(dir), factor, &walls, teleport);
+        let should_evade = intended.hostile_wall < PLAYER_RADIUS + 1.5
+            || intended.map_wall < PLAYER_WALL_RADIUS + 1.0
+            || intended.map_edge < 1.5
+            || teleport.is_some_and(|_| intended.teleport < TELEPORT_AVOID_DISTANCE);
+        if !should_evade { return (go, dir); }
+
+        let desired = go.then_some((dir.cos(), dir.sin()));
+        let away = teleport.map(|to| {
+            let r = sub(p.p, to);
+            let d = r.0.hypot(r.1).max(1e-9);
+            (r.0 / d, r.1 / d)
+        });
+        let mut courses = vec![(go, dir)];
+        courses.extend((0..16).map(|i| (true, i as f64 / 16.0 * std::f64::consts::TAU)));
+        courses.push((false, dir));
+        let scored: Vec<_> = courses.into_iter().map(|(moving, heading)| {
+            let risk = route_risk(w, p, moving.then_some(heading), factor, &walls, teleport);
+            let safe = risk.hostile_wall > PLAYER_RADIUS + 0.15
+                && risk.map_wall > PLAYER_WALL_RADIUS + 0.15
+                && risk.map_edge > 0.5
+                && teleport.is_none_or(|_| risk.teleport > 4.0);
+            ((moving, heading), safe, course_score(moving, heading, risk, desired, away))
+        }).collect();
+        choose_course(scored, (go, dir))
     }
 
     fn upgrade(&self, w: &mut World, likes: &[f32]) {
@@ -281,17 +389,6 @@ impl Brain {
     }
 }
 
-pub fn hello(name: &str, skin: i32) -> Vec<u8> {
-    let u: Vec<u16> = name.encode_utf16().collect();
-    let mut m = vec![1u8, u.len() as u8];
-    u.iter().for_each(|c| m.extend(c.to_be_bytes()));
-    m.push(0);
-    m.extend(skin.to_be_bytes());
-    m.extend(0i32.to_be_bytes());
-    m.push(0);
-    m
-}
-
 const NAMES: [&str; 16] = [
     "Rotor", "Mosquito", "Blade", "Hover", "Turbo", "Falcon", "Drone", "Pixel",
     "Comet", "Wasp", "Zephyr", "Bolt", "Kestrel", "Orbit", "Nimbus", "Echo",
@@ -306,25 +403,23 @@ pub struct Crew {
     seen: FxHashMap<i32, i32>,
     /// Person, bot on its way to them, and when it gives up.
     visits: Vec<(i32, i32, i32)>,
-    /// The opponent in the lobby of the 1v1 mode.
-    pub host: crate::duelist::Host,
 }
 
 impl Default for Crew {
     fn default() -> Self {
-        Crew { policy: Policy::trained(), brains: Vec::new(), joined: 0, seen: FxHashMap::default(), visits: Vec::new(), host: Default::default() }
+        Crew { policy: Policy::trained(), brains: Vec::new(), joined: 0, seen: FxHashMap::default(), visits: Vec::new() }
     }
 }
 
 impl Crew {
     pub fn len(&self) -> usize {
-        self.brains.len() + self.host.id().is_some() as usize
+        self.brains.len()
     }
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
     pub fn has(&self, id: i32) -> bool {
-        self.brains.iter().any(|b| b.id == id) || self.host.id() == Some(id)
+        self.brains.iter().any(|b| b.id == id)
     }
 
     /// How many players a map should have when `players` fit an open field of 800x800.
@@ -419,5 +514,27 @@ impl Crew {
                 .filter(|d| d.0.abs() > VIEW_WIDTH / 4.0 || d.1.abs() > VIEW_HEIGHT / 4.0);
             b.play(w, self.policy.likes(), |o| self.policy.run(o));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn safer_course_rejects_the_policy_direction_when_it_hits_a_wall() {
+        let courses = vec![
+            ((true, 0.0), false, 1.0),
+            ((true, std::f64::consts::PI / 2.0), true, 0.2),
+        ];
+        assert_eq!(choose_course(courses, (true, 0.0)), (true, std::f64::consts::PI / 2.0));
+    }
+
+    #[test]
+    fn teleport_escape_score_prefers_moving_away_from_the_landing() {
+        let clear = RouteRisk { hostile_wall: f64::MAX, map_wall: f64::MAX, map_edge: f64::MAX, teleport: f64::MAX };
+        let away = course_score(true, 0.0, clear, None, Some((1.0, 0.0)));
+        let toward = course_score(true, std::f64::consts::PI, clear, None, Some((1.0, 0.0)));
+        assert!(away > toward);
     }
 }

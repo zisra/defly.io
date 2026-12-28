@@ -1,7 +1,7 @@
 //! Flies the whole show without a client.
 
 use super::{formations::*, plan::*, *};
-use crate::bots::hello;
+use crate::proto::hello;
 
 #[test]
 fn the_plan_keeps_everybody_apart() {

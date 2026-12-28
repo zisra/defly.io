@@ -29,8 +29,8 @@ In `gameserver/`, `cargo run --release --example bench` measures one room under 
 | `src/settings.rs` | Every setting: default, limits, description |
 | `src/consts.rs` | Fixed values; `live` marks those seen on defly.io |
 | `src/maps.rs`, `src/library.rs` | Map files, and the maps in `maps/library/` and `maps/generated/` |
-| `src/bots.rs` | Computer players of FFA; their network is `bots/policy.bin` |
-| `src/duelist.rs` | Computer player of 1v1; its network is `bots/duelist.bin` |
+| `src/ffa_bots.rs` | Computer players of FFA; their network is `bots/policy.bin` |
+| `src/duel_bot.rs` | Computer player of 1v1; its network is `bots/duelist.bin` |
 | `src/pirates/` | The pirate show. Runs only with `PIRATES=1`, in FFA, never in tournaments. It uses its own field and the default settings, so the FFA settings of the dashboard have no effect then |
 | `admin/` | The dashboard: plain HTML, CSS and JavaScript, built into the server |
 

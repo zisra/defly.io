@@ -9,7 +9,7 @@ fn after_a_win_people_reload_and_bots_stay() {
     let person = w.connect(Some(tx));
     let bot = w.connect(None);
     for id in [person, bot] {
-        w.message(id, &defly::bots::hello("p", 1));
+        w.message(id, &defly::proto::hello("p", 1));
     }
     w.step();
     assert!(w.players[&person].alive && w.players[&bot].alive);

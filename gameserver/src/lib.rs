@@ -3,9 +3,11 @@
 //! `territory` and `room` hold the simulation and know nothing about sockets;
 //! `modes` adds the per-mode rules, `hub` runs rooms and tournaments.
 
-pub mod bots;
+pub mod ffa_bots;
+pub use ffa_bots as bots;
 pub mod consts;
-pub mod duelist;
+pub mod duel_bot;
+pub use duel_bot as duelist;
 pub mod geom;
 pub mod hub;
 pub mod library;

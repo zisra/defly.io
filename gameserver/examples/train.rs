@@ -4,7 +4,7 @@
 //! In each game four bots with a change play four bots with the opposite
 //! change, and the network moves towards the changes that won. Now and then it
 //! plays a hand-written bot; the best network is kept in `bots/policy.bin`.
-use defly::bots::*;
+use defly::ffa_bots::*;
 use defly::maps::Map;
 use defly::room::{Config, Mode, World};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};

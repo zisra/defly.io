@@ -1,7 +1,7 @@
 //! Flying, shooting, building and talking, tick by tick.
 
 use super::{colors::color, formations::*, plan::PLAN, *};
-use crate::bots::hello;
+use crate::proto::hello;
 
 struct Pirate {
     id: i32,

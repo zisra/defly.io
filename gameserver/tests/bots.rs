@@ -1,5 +1,5 @@
 //! The network that ships with the server must be able to play.
-use defly::bots::Crew;
+use defly::ffa_bots::Crew;
 use defly::maps::Map;
 use defly::room::{Config, Mode, World};
 
@@ -34,7 +34,7 @@ fn people_soon_meet_a_bot() {
     for round in 0..15 {
         // The first one enters a room without any bots, as after a quiet night.
         let id = w.connect(None);
-        w.message(id, &defly::bots::hello("p", 1));
+        w.message(id, &defly::proto::hello("p", 1));
         let mut wait = 60 * 20;
         for t in 0..60 * 20 {
             let n = Crew::scaled(60, &w) - 1;

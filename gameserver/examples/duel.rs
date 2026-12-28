@@ -8,11 +8,12 @@
 //! expected. Opponents are itself, earlier versions, scripted players, the bots of
 //! FFA (which build walls), and exploiters: every few minutes, a copy is trained
 //! only to beat the current network, and stays as an opponent to learn from.
-use defly::bots::{hello, Brain, Policy as OldPolicy};
+use defly::ffa_bots::{Brain, Policy as OldPolicy};
 use defly::consts::*;
-use defly::duelist::*;
+use defly::duel_bot::*;
 use defly::geom::*;
 use defly::library;
+use defly::proto::hello;
 use defly::room::{Config, Mode, World};
 use std::collections::VecDeque;
 use std::sync::Arc;

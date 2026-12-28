@@ -10,7 +10,7 @@ fn flying(speed: u8, range: u8) -> (World, i32, Receiver<Bytes>) {
     let mut w = World::new(Config::new(Mode::Ffa, vec![Map::empty("Field", 200.0, 200.0)]));
     let (tx, rx) = channel(50_000);
     let id = w.connect(Some(tx));
-    w.message(id, &defly::bots::hello("anna", 1));
+    w.message(id, &defly::proto::hello("anna", 1));
     let p = w.players.get_mut(&id).unwrap();
     p.skills[defly::consts::SPEED] = speed as _;
     p.skills[defly::consts::BUILD] = range as _;

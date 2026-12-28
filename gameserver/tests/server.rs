@@ -467,7 +467,7 @@ async fn banned_players_stay_out() {
             r.headers_mut().insert("x-real-ip", ip.parse().unwrap());
         }
         let mut ws = connect_async(r).await.unwrap().0;
-        ws.send(Message::Binary(defly::bots::hello("p", 1).into())).await.unwrap();
+        ws.send(Message::Binary(defly::proto::hello("p", 1).into())).await.unwrap();
         loop {
             match tokio::time::timeout(Duration::from_secs(5), ws.next()).await {
                 Ok(Some(Ok(Message::Binary(b)))) if b[0] == 2 => {

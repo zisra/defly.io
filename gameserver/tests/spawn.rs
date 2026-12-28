@@ -12,7 +12,7 @@ fn world(mode: Mode, map: Map) -> World {
 }
 fn add(w: &mut World, team: u8) -> i32 {
     let id = w.connect(None);
-    w.message(id, &defly::bots::hello("p", 1));
+    w.message(id, &defly::proto::hello("p", 1));
     if team > 0 { w.message(id, &[8, 0, 0, 0, team]); }
     id
 }

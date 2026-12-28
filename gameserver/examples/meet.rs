@@ -1,7 +1,8 @@
 //! How long a new FFA player waits until a bot is on the screen:
 //! `cargo run --release --example meet <bots> [map]`.
-use defly::bots::{hello, Crew};
+use defly::ffa_bots::Crew;
 use defly::maps::Map;
+use defly::proto::hello;
 use defly::room::{Config, Mode, World};
 use std::time::Instant;
 

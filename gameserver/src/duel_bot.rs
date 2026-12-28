@@ -786,7 +786,7 @@ impl Host {
         let Some(brain) = self.brain.as_mut() else {
             if wanted {
                 let id = w.connect(None);
-                w.message(id, &crate::bots::hello(NAME, 1));
+                w.message(id, &crate::proto::hello(NAME, 1));
                 (self.brain, self.playing, self.asked) = (Some(Duelist::new(id)), false, None);
             }
             return;

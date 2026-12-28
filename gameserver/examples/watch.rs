@@ -1,5 +1,5 @@
 //! Shows how the trained bots do in a full-size room: `cargo run --release --example watch`.
-use defly::bots::Crew;
+use defly::ffa_bots::Crew;
 use defly::maps::Map;
 use defly::room::{Config, Mode, World};
 
