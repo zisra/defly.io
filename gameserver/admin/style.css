@@ -150,8 +150,6 @@ label.setting { color: var(--text); font-size: 15px; cursor: pointer; }
 /* Tournament results */
 #results { max-width: 1060px; margin: 0 auto; }
 #results h1 { overflow-wrap: anywhere; }
-.winner { display: grid; margin-bottom: 32px; }
-.winner strong { font-size: 28px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .stats { border-collapse: separate; border-spacing: 0; }
 .stats tbody tr:hover, .stats tbody tr:hover td { background: var(--raised); }
 .stats tr > :first-child { position: sticky; left: 0; max-width: 40vw; padding-right: 12px; overflow: hidden; background: var(--bg); box-shadow: -8px 0 var(--bg); text-overflow: ellipsis; }

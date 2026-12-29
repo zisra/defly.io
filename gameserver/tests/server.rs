@@ -332,7 +332,7 @@ async fn admin_session_moderation_and_bots() {
     let id = i32_at(&a.get(2).await, 1);
     assert!(call(p, "POST", "/api/admin/announce", &cookie, r#"{"text":"hello all"}"#).await.starts_with("HTTP/1.1 200"));
     let line = a.wait(41, |l| i32_at(l, 1) == -1).await;
-    assert_eq!(line[5], 9);
+    assert_eq!(line[5], 16, "Admin: hello all");
 
     // Bots fill the room, and people can tell who is one.
     // Settings for all games reach running ones.
@@ -522,7 +522,7 @@ async fn tournaments_start_and_end_by_hand_and_publish_results() {
     let table = public(format!("/results/{code}.csv")).await;
     assert!(table.starts_with("HTTP/1.1 200") && table.contains("text/csv") && table.contains("\nanna,0,0,"), "{table}");
     let info = public(format!("/results/{code}.json")).await;
-    assert!(info.contains("\"winner\":\"anna\"") && info.contains("\"organizer_code\":\"\"") && info.contains("\"status\":\"finished\""), "{info}");
+    assert!(!info.contains("winner") && info.contains("\"organizer_code\":\"\"") && info.contains("\"status\":\"finished\""), "{info}");
     assert!(public(format!("/results/{code}")).await.contains("/admin/results.js"));
     let list = public("/servers/0.json".into()).await;
     assert!(list.contains(&format!("\"results\":\"/results/{code}\"")) && list.contains("\"TR\""), "{list}");

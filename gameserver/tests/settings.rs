@@ -163,7 +163,7 @@ fn values_of_older_versions_move_to_all_games() {
     assert!(open().settings().iter().any(|s| s.0 == EVERYWHERE));
     drop(hub);
 
-    let t = json!({"code": "ABCD", "name": "Cup", "mode": 1, "minutes": 5, "reset_on_win": true, "starts_at": 1, "settings": {"DISABLE_CHAT": true, "MAX_DEATH_BLAST_RADIUS": 25, "BULLET_SPEED": 12, "TEAM_COUNT": 3}});
+    let t = json!({"code": "ABCD", "name": "Cup", "mode": 1, "minutes": 5, "reset_on_win": true, "starts_at": 1, "win": "hill", "winner": "Blue", "settings": {"KOTH_MODE": true, "DISABLE_CHAT": true, "MAX_DEATH_BLAST_RADIUS": 25, "BULLET_SPEED": 12, "TEAM_COUNT": 3}});
     let mut store = open();
     store.save_tournaments(&[serde_json::from_value(t.clone()).unwrap()]).unwrap();
     store.save_preset(&serde_json::from_value(t).unwrap()).unwrap();
@@ -215,7 +215,7 @@ fn wrong_values_are_refused() {
 fn field_skills_and_superpowers_reach_the_client() {
     let mut w = world(Mode::Ffa, json!({
         "MAP_SIZE": 300, "MAP_SHAPE": 2, "RESPAWN_XP": 2806, "MAX_SKILL_UPGRADE": [1, 0, 0, 0, 0, 0, 0],
-        "SUPERPOWER_LEVEL": 16, "SUPERPOWER_LIST": [6, 1], "KOTH_MODE": true,
+        "SUPERPOWER_LEVEL": 16, "SUPERPOWER_LIST": [6, 1],
     }));
     assert_eq!(w.map.bounds.shape, Shape::Circle);
     let (id, mut rx) = join(&mut w);

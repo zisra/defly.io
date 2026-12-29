@@ -1,4 +1,4 @@
-import { el, fill, length, MODES, paint, ranking, when, WINS } from "./lib.js";
+import { el, fill, length, MODES, paint, ranking, when } from "./lib.js";
 
 paint();
 const page = document.getElementById("results");
@@ -65,13 +65,12 @@ async function load() {
   }
   const [t, rows] = [await info.json(), parse(await table.text())];
   const running = t.status !== "finished";
-  const { heads, cells } = ranking(t);
+  const { heads, cells } = ranking;
   const day = new Date(t.starts_at * 1000).toISOString().slice(0, 10);
   document.title = `${t.name}: results`;
   fill(page,
-    el("div", { className: "head" }, el("div", {}, el("h1", {}, t.name), el("p", { className: "soft" }, `${MODES[t.mode]}, ${when(t.starts_at)}, ${length(t.minutes)}. Decided by: ${WINS[t.win]}`)),
+    el("div", { className: "head" }, el("div", {}, el("h1", {}, t.name), el("p", { className: "soft" }, `${MODES[t.mode]}, ${when(t.starts_at)}, ${length(t.minutes)}`)),
       rows.length > 0 && el("a", { className: "button", href: `${url}.csv`, download: `stats-${day}.csv` }, "Download CSV")),
-    t.winner && el("p", { className: "winner" }, el("span", { className: "soft" }, running ? "In the lead" : "Winner"), el("strong", {}, t.winner)),
     t.results.length > 0 && el("section", {}, el("h2", {}, "Ranking"), el("div", { className: "scroll" }, el("table", {},
       el("thead", {}, el("tr", {}, ["Name", ...heads].map((h, i) => el("th", { className: i ? "num" : "" }, h)))),
       el("tbody", {}, t.results.slice(0, 12).map((r) => el("tr", {}, [r.name, ...cells(r)].map((c, i) => el("td", { className: i ? "num" : "" }, c)))))))),

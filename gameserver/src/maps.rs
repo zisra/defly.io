@@ -168,15 +168,9 @@ pub struct Store(Connection);
 /// Reads a stored tournament or preset, also from older versions.
 fn event<T: serde::de::DeserializeOwned>(data: &str) -> Option<T> {
     let mut v: serde_json::Value = serde_json::from_str(data).ok()?;
-    let settings = v.get_mut("settings").and_then(|s| s.as_object_mut());
-    let hill = settings.is_some_and(|s| {
+    if let Some(s) = v.get_mut("settings").and_then(|s| s.as_object_mut()) {
         modernize(s);
         Common::split(s);
-        s.get("KOTH_MODE").is_some_and(|k| k == true)
-    });
-    // King of the hill used to decide the winner without being asked.
-    if hill && v.get("win").is_none() {
-        v["win"] = serde_json::json!("hill");
     }
     serde_json::from_value(v).ok()
 }

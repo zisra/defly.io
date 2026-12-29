@@ -7,7 +7,6 @@ What is confirmed, what is not, and what differs on purpose. "Measured" means se
 | What | This server | Where the value comes from | How to check it |
 | --- | --- | --- | --- |
 | EMPs on towers with more health or an active shield | Destroyed | An experienced player | Defuse, 2 players |
-| EMPs on helicopter shields | Broken within 5.8 | An experienced player. A shield at 5.85 stayed on | Defuse, 2 players |
 | Exact reach of EMPs | 5.8 | Between two measurements: a tower at 5.79 was hit, one at 6.21 was not | Defuse, 2 players |
 | Shots during the countdown of Defuse | Harmless | An experienced player | Defuse, 2 players |
 | Points for a kill in Defuse | 1000 | The "+1000" that the client shows | Defuse, 2 players |
@@ -36,6 +35,8 @@ Grenades matter least: no mode offers them unless you switch them on.
 - **Spawning:** in your own area if you have one, otherwise at a safe place near other players, never in enemy or gray areas. The official rules only say "at a reasonable distance". How the live game chooses was not measured.
 - **Bots:** 60 in FFA on the default field, and one in the 1v1 lobby. The 1v1 bot was trained before some rules were corrected and looks 68 units far, more than a player.
 - **Gray areas:** no spawning or teleporting into them, and a gray area inside a player's area takes that player's color.
+- **Organizers** (`?streamTourney`) fly 3 times as fast as a player without upgrades, since 2026-12-29. Their speed in the live game is not known.
+- **Aim of a followed player:** the client can draw dots and brighten the helicopter (packet 58). It is not sent, because streams of live tournaments do not show it, as an experienced player reports.
 - **Extras:** dashboard, tournaments, settings and the pirate show.
 
 Differences of the client are in [client.md](client.md).
@@ -99,7 +100,7 @@ With a second player in Defuse:
 - **Crashes:** two helicopters were fine at 1.3603 and died one small nudge later, which fits their two radii (1.3526). The radius is the same for every skin: both had skin 3, which is drawn 2% larger. When the last two players crash, Red wins (three out of three)
 - **Shields:** a bullet at 0.98 missed a shielded player, one at 0.97 broke the shield and did not hurt them
 - **Points:** 500 for winning a round, on top of the 1000 for a kill, so the last kill gives 1500. Seen with one player per team; here everybody in the team gets them
-- **EMPs:** 3 seconds after the throw they destroy enemy towers within 5.8 (hit at 5.79, not at 6.21) and pay nothing. A direct hit did not hurt a helicopter, and a shield was still on at 5.85
+- **EMPs:** 3 seconds after the throw they destroy enemy towers within 5.8 (hit at 5.79, not at 6.21) and pay nothing. A direct hit did not hurt a helicopter. Helicopter shields stay on: seen at 5.85, and confirmed by a player for closer hits
 
 With a second player in 1v1 (four matches):
 

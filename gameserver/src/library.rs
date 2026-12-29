@@ -130,7 +130,7 @@ pub fn live(w: &World) -> String {
     let map = Map {
         name: String::new(),
         bounds: t.bounds,
-        koth: w.hill(),
+        koth: w.map.koth,
         dots: t.dots.values().map(|d| MapDot { id: d.id, x: d.p.0, y: d.p.1, owner: paint(w, d.owner) }).collect(),
         lines: t.lines.values().map(|l| MapLine { from: l.a, to: l.b, owner: paint(w, l.owner) }).collect(),
         zones: t.zones.values().map(|z| z.dots.clone()).collect(),

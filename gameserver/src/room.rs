@@ -8,7 +8,7 @@ use crate::spawn::Reach;
 use crate::modes::{Duel, Round};
 use crate::proto::*;
 use crate::settings::{Common, Rules, Settings};
-use crate::stats::{Standing, Win};
+use crate::stats::Standing;
 use crate::territory::*;
 use bytes::Bytes;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -57,8 +57,6 @@ pub struct Config {
     pub rules: Rules,
     /// Counts what everybody does.
     pub tournament: bool,
-    /// What decides the tournament.
-    pub win: Win,
     /// Ends the tournament after this many ticks, or never.
     pub duration: Option<i32>,
     /// Whether a win (80% of the map and nobody else alive) starts a tournament
@@ -69,7 +67,7 @@ pub struct Config {
 
 impl Config {
     pub fn new(mode: Mode, maps: Vec<Map>) -> Self {
-        Config { mode, maps, s: Settings::defaults(mode), rules: Rules::default(), tournament: false, win: Win::default(), duration: None, reset_on_win: true, organizer_code: None }
+        Config { mode, maps, s: Settings::defaults(mode), rules: Rules::default(), tournament: false, duration: None, reset_on_win: true, organizer_code: None }
     }
     pub fn capacity(&self) -> usize {
         if self.mode.teams() { self.s.team_count * self.s.players_per_team } else { self.s.player_count }
@@ -84,7 +82,7 @@ pub struct Net {
     little_lag: bool,
     /// World tick that the client calls 0.
     pub base: i32,
-    dots: FxHashSet<i32>,
+    pub dots: FxHashSet<i32>,
     lines: FxHashSet<i32>,
     zones: FxHashSet<i32>,
     bullets: FxHashSet<i32>,
@@ -198,7 +196,6 @@ pub struct Player {
     entered: i32,
     last_chat: i32,
     pub spectate: i32,
-    aim_sent: (i32, bool),
     pub gear: crate::modes::Gear,
     pub challengers: Vec<i32>,
     /// Arena number while in a duel.
@@ -268,6 +265,9 @@ const LOAD: (f64, f64) = (VIEW_WIDTH / 2.0 + 15.0, VIEW_HEIGHT / 2.0 + 15.0);
 const KEEP: (f64, f64) = (LOAD.0 + 10.0, LOAD.1 + 10.0);
 const CULL: (f64, f64) = (KEEP.0 + 15.0, KEEP.1 + 15.0);
 const STREAM_STEP: f64 = 5.0;
+/// Organizers fly this many times as fast as a player without upgrades. Our choice:
+/// the speed on defly.io is not known.
+const ORGANIZER_SPEED: f64 = 3.0;
 /// How far bots look around.
 pub const BOT_VIEW: f64 = 68.0;
 
@@ -309,8 +309,6 @@ pub struct World {
     /// After a tournament, the players are gone and everything stays where it was,
     /// for organizers to look at.
     pub parked: bool,
-    /// Seconds that each team held the hill.
-    pub hold: FxHashMap<i32, i32>,
     /// Everybody who played in this tournament.
     pub log: Vec<crate::stats::Record>,
     /// Spawning in the land of enemies is fine right now.
@@ -360,7 +358,6 @@ impl World {
             finished: None,
             settled: None,
             parked: false,
-            hold: FxHashMap::default(),
             log: Vec::new(),
             invade: false,
             over: false,
@@ -486,7 +483,7 @@ impl World {
         Self::chat_line(0, &escape(text))
     }
     pub fn admin_line(text: &str) -> Bytes {
-        Self::chat_line(-1, &escape(text))
+        Self::chat_line(-1, &format!("Admin: {}", escape(text)))
     }
     pub fn banner(text: &str) -> Bytes {
         Self::chat_line(-2, &escape(text))
@@ -509,7 +506,7 @@ impl World {
             max_score: 0, max_area: 0.0, kills: 0, deaths: 0, died: None, sp: -1, sp_active: false,
             sp_charge: 0.0, sp_left: 0, teleport: None, clone: None, anchor: 0,
             last_shot: -1000, last_build: -1000, last_input: self.tick, last_active: self.tick, entered: -1000, last_chat: -1000,
-            spectate: 0, aim_sent: (0, false), gear: Default::default(), challengers: Vec::new(), arena: None, vote: None,
+            spectate: 0, gear: Default::default(), challengers: Vec::new(), arena: None, vote: None,
         });
         id
     }
@@ -672,7 +669,7 @@ impl World {
     }
 
     pub fn send_init(&mut self, id: i32) {
-        if let Some(k) = self.hill() {
+        if let Some(k) = self.map.koth {
             self.send(id, W::op(56).f32(k.x0).f32(k.y0).f32(k.x1).f32(k.y1).done());
         }
         let (s, r) = (self.cfg.s.clone(), self.cfg.rules.clone());
@@ -687,10 +684,12 @@ impl World {
         let b = self.map.bounds;
         let (bw, bh) = if self.cfg.mode == Mode::Duel { (self.t.bounds.w, self.t.bounds.h) } else { (b.w, b.h) };
         let base = p.net.as_ref().map_or(0, |n| n.base);
+        // The client uses these three only for its own flight.
+        let f = if p.ghost { ORGANIZER_SPEED } else { 1.0 };
         let mut w = W::op(2)
             .i32(id).i32(self.tick - base).f32(bw).f32(bh)
             .f32(PLAYER_SIZE).f32(DOT_RADIUS).f32(BULLET_RADIUS).f32(PLAYER_RADIUS).f32(WALL_WIDTH)
-            .f32(r.player_speed).f32(r.player_acceleration).f32(r.player_friction).f32(r.min_tower_distance).f32(r.max_wall_length)
+            .f32(r.player_speed * f).f32(r.player_acceleration * f).f32(r.player_friction * f).f32(r.min_tower_distance).f32(r.max_wall_length)
             .f32(VIEW_WIDTH).f32(VIEW_HEIGHT).f32(p.p.0).f32(p.p.1)
             .i32(if p.ghost || self.cfg.mode.teams() { p.team } else { 0 })
             .i32(b.shape as i32)
@@ -702,11 +701,6 @@ impl World {
             w = w.f32(*d).f32(c);
         }
         self.send(id, w.done());
-    }
-
-    /// The area to hold, if the map has one and it counts.
-    pub fn hill(&self) -> Option<Rect> {
-        self.map.koth.filter(|_| self.cfg.s.koth_mode)
     }
 
     /// A player of this level may pick a superpower.
@@ -767,12 +761,21 @@ impl World {
             return self.handshake(id, &mut r);
         }
         if op == 99 {
+            if self.over && self.players.get(&id).is_some_and(|p| !p.ghost) {
+                self.send(id, Self::banner("This tournament is over. Only its organizer can inspect the final map."));
+                self.leave(id);
+                return Some(());
+            }
             self.send(id, Bytes::from_static(&[99]));
             return Some(());
         }
         let tick = self.tick;
         let p = self.players.get_mut(&id)?;
         if p.name.is_empty() || (self.over && !p.joined && op != 128) {
+            if self.over && !p.joined {
+                self.send(id, Self::banner("This tournament is over. Only its organizer can inspect the final map."));
+                self.leave(id);
+            }
             return None;
         }
         p.last_input = tick;
@@ -864,7 +867,7 @@ impl World {
                 if !muted && !text.is_empty() && tick - p.last_chat >= TICK_RATE && (p.joined || p.ghost) {
                     p.last_chat = tick;
                     let (team, ghost) = (p.team, p.ghost);
-                    let b = Self::chat_line(id, &text);
+                    let b = if ghost { Self::admin_line(&text) } else { Self::chat_line(id, &text) };
                     if self.cfg.mode.teams() && !ghost {
                         self.send_team(team, b.clone());
                         self.send_ghosts(b);
@@ -932,8 +935,19 @@ impl World {
             self.show_world(id);
             let state = if self.over { "The tournament is over. Everything stays as it was." } else { "You are an invisible organizer." };
             self.send(id, Self::info(state));
-            let restart = if self.over { "" } else { ", N restarts the game for everybody" };
-            self.send(id, Self::info(&format!("O follows the next player, moving lets go. H lists the players, J shows the teams' land{restart}.")));
+            // The chat shows 10 lines at most, so related keys share one.
+            let teams = self.cfg.mode.teams();
+            let mut keys = vec!["O: next player, move to let go. R: best player", "R also happens every minute. T: stop that"];
+            if teams {
+                keys.push("H: list the teams, also every minute. Y: stop that");
+            }
+            keys.push(if teams { "M or F: larger minimap. J: territory of the teams. I: FPS" } else { "M or F: larger minimap. I: FPS" });
+            if !self.over {
+                keys.push("N: RESTART the game for everybody");
+            }
+            for k in keys {
+                self.send(id, Self::info(k));
+            }
         }
         if self.players.get(&id).is_none_or(|p| !p.ghost) {
             return;
@@ -955,7 +969,6 @@ impl World {
             6 => {
                 // Everything starts over, after a warm-up for example.
                 self.started = self.tick;
-                self.hold.clear();
                 self.log.clear();
                 self.new_game();
             }
@@ -1030,7 +1043,6 @@ impl World {
         let owner = self.owner_of(p);
         let (hp, shield) = (dot_health(p.skills[HEALTH] as i32), self.cfg.s.shield(p.skills[SHIELD] as i32));
         let anchor = if self.t.dots.contains_key(&p.anchor) { p.anchor } else { 0 };
-        self.send_aim(id, None, Some(at));
 
         if let Some(dot) = self.own_dot_near(owner, at, DOT_SELECT_RADIUS) {
             let rested = self.t.dots[&dot].repaired.is_none_or(|t| tick - t >= self.cfg.rules.repair_cooldown);
@@ -1250,7 +1262,7 @@ impl World {
                 match at.get(&p.spectate) {
                     // Stays with the followed player, to take over from there.
                     Some(at) => (p.p, p.v) = (*at, (0.0, 0.0)),
-                    None => Self::drive(&self.cfg.rules, &mut p.p, &mut p.v, i.moving, i.move_dir, 1.0, false, &self.t, &mut near),
+                    None => Self::drive(&self.cfg.rules, &mut p.p, &mut p.v, i.moving, i.move_dir, ORGANIZER_SPEED, false, &self.t, &mut near),
                 }
                 continue;
             }
@@ -1691,8 +1703,8 @@ impl World {
         }
     }
 
-    /// Destroys the towers of the others, however strong or shielded, and breaks the shields
-    /// of their helicopters. It does not hurt helicopters (live).
+    /// Destroys the towers of the others, however strong or shielded. It does nothing to
+    /// helicopters (live), and their shields stay on.
     fn emp(&mut self, t: &Throw) {
         let mut ids = Vec::new();
         self.t.dots_in(&Rect::around(t.p, EMP_RADIUS, EMP_RADIUS), &mut ids);
@@ -1704,12 +1716,6 @@ impl World {
                     r.dots += 1;
                 }
             }
-        }
-        let hit: Vec<i32> = self.players.values()
-            .filter(|p| p.alive && self.owner_of(p) != t.owner && dist(p.p, t.p) <= EMP_RADIUS)
-            .map(|p| p.id).collect();
-        for id in hit {
-            self.break_gear_shield(id);
         }
     }
 
@@ -1736,7 +1742,6 @@ impl World {
         };
         self.players.get_mut(&id).unwrap().spectate = next;
         self.send(id, W::op(28).i32(next).done());
-        self.send_aim(next, Some(id), None);
     }
 
     /// Tells everybody who follows `target` that there is nothing left to follow.
@@ -1745,24 +1750,6 @@ impl World {
             p.spectate = 0;
             if let Some(n) = p.net.as_mut() {
                 n.send(W::op(28).i32(0).done());
-            }
-        }
-    }
-
-    /// Shows organizers where the player they follow is aiming, or building. The client
-    /// draws dots for it and brightens the player, so others do not get it.
-    fn send_aim(&mut self, target: i32, only: Option<i32>, at: Option<P>) {
-        if !self.players.values().any(|p| p.ghost && p.spectate == target) {
-            return;
-        }
-        let Some(t) = self.players.get(&target) else { return };
-        let at = at.unwrap_or((f64::NAN, f64::NAN));
-        let b = W::op(58).i32(target).f32(t.input.aim).f32(t.input.dist).u8(t.input.shoot as u8).f32(at.0).f32(at.1).done();
-        for p in self.players.values_mut() {
-            if p.ghost && p.spectate == target && only.is_none_or(|o| o == p.id) {
-                if let Some(n) = p.net.as_mut() {
-                    n.send(b.clone());
-                }
             }
         }
     }
@@ -1814,9 +1801,6 @@ impl World {
         }
         for &id in &ids {
             self.stream(id);
-            if self.tick % 5 == 0 {
-                self.follow_aim(id);
-            }
         }
         if self.tick % POSITION_INTERVAL == 0 {
             self.fresh.clear();
@@ -1845,16 +1829,6 @@ impl World {
             format!("{name} {:.1}%", areas.get(&(t as i32 + 2)).copied().unwrap_or(0.0) / total * 100.0)
         }).collect();
         println!("tournament at {} s: {}", (self.tick - self.started) / TICK_RATE, shares.join(", "));
-    }
-
-    fn follow_aim(&mut self, id: i32) {
-        let p = &self.players[&id];
-        if !p.alive || (p.aim_sent.1 == p.input.shoot && self.tick - p.aim_sent.0 < 10) {
-            return;
-        }
-        let s = (self.tick, p.input.shoot);
-        self.players.get_mut(&id).unwrap().aim_sent = s;
-        self.send_aim(id, None, None);
     }
 
     /// Minutes without input until this player is removed.
@@ -2237,17 +2211,6 @@ impl World {
         }
         let limit = self.map.bounds.area() * WIN_PERCENT / 100.0;
         let areas = self.areas();
-        if let Some(k) = self.hill() {
-            let c = ((k.x0 + k.x1) / 2.0, (k.y0 + k.y1) / 2.0);
-            if let Some(z) = self.t.zone_at(c, |z| z.owner != MAP_OWNER) {
-                let (owner, seconds) = (z.owner, LEADERBOARD_INTERVAL / TICK_RATE);
-                if self.cfg.mode.teams() {
-                    *self.hold.entry(owner).or_insert(0) += seconds;
-                } else if let Some(r) = self.record(owner) {
-                    r.held += seconds;
-                }
-            }
-        }
         self.record_all();
         if let Some(left) = self.cfg.duration.map(|d| self.started + d - self.tick) {
             if left <= 0 {
@@ -2288,8 +2251,8 @@ impl World {
         }
     }
 
-    /// Closes the books and says who won. People can read it for a moment, and are
-    /// sent back to the homepage then.
+    /// Closes the books, sends the players home and stops the world, so
+    /// that organizers can look at it exactly as it was.
     pub fn end_tournament(&mut self) {
         if self.over || !self.cfg.tournament {
             return;
@@ -2298,10 +2261,9 @@ impl World {
         self.settled = Some(self.ranking());
         self.over = true;
         // Not packet 40: it congratulates everybody who is alive.
-        self.finished = Some(self.tick + END_SECONDS * TICK_RATE);
-        let text = self.winner().map_or("The tournament is over".into(), |w| format!("{w} won the tournament!"));
-        self.alert(&text);
+        self.alert("The tournament is over");
         self.broadcast(Self::info("The stats of all players are on the homepage."));
+        self.park();
     }
 
     /// Sends the players home after a tournament and stops the world.

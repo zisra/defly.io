@@ -46,7 +46,7 @@ Good to know:
 | What | Details |
 | --- | --- |
 | Badges | Chosen on the home page. The join packet has one more byte at its end for the badge; without a badge it is a random number above 61. |
-| Colors | The interface is purple and gold instead of blue and orange: logo, buttons, bars and lists. Your own line in the leaderboard is light gold. In the Defuse shop, the vehicles and gear are purple and the bars gold. Everything in the game keeps its colors, also the pictures of the superpowers. The icon of the page is the original helicopter in purple and gold. |
+| Colors | The interface is purple and gold instead of blue and orange: logo, buttons, bars and lists. Your own line in the leaderboard is light gold. In the Defuse shop, the vehicles and gear are purple and the bars gold. The pictures for choosing a superpower (`public/img/sp0.png` to `sp6.png`) are purple like the shop. Everything on the map keeps its colors. The icon of the page is the original helicopter in purple and gold. |
 | Dark mode | Popups, the skin list, the Defuse shop and the settings are dark, too, and the page has no white edge behind them. Lines in the chat change their color right away when the theme is switched; live keeps the color they were written in. |
 | Escape | Closes the popup on top: skins, badges, tournament, settings, messages and questions, and the question about previous upgrades. While you assign a key, Escape still clears it. |
 | Ping | The number changes every 2 seconds instead of constantly, and is `-` until the first answer. It is measured as often as before. |
@@ -58,12 +58,15 @@ Good to know:
 | Phones | The skin list and the question about previous upgrades are laid out for narrow screens. |
 | Minimap dots | Also shows players within 68 units, and everybody if you are the leader past 80%, but no clones. Live only shows teammates. |
 | Minimap flash | Only flashes when you or your team lose area. For this, the server sends the victim's id as a negative number in packet 31. Live does not know that. |
+| Second grid | The game starts with it (`Gc` in `src/scripts.js`), and key P switches between the two. Live starts with the first one. On a map smaller than the screen, it stops at the edge of the map, like the first grid. In live, it is as large as the screen and draws the left and top edge too far out (checked on 2026-12-29). Only the drawing differs; the code is in `kc()` in `src/scripts.js`. |
+| Minimap shape | Follows the map. In live, it stays a hexagon or circle when the next map is a rectangle, which can happen in Defuse. |
+| End screen after losing the connection | Keeps "Back to homepage" and only hides the other buttons. Spectators go to the homepage after "OK". Live hides all buttons, so the page has to be reloaded. |
 | Keys | The game ignores keys pressed together with Cmd. |
 | Cursor | A crosshair while playing, the normal arrow while spectating. |
 | Skins | 49 more, with the ids 1000 to 1048: Harp, Science, Titan, Jurassic, Pirates, Toxic and Cosmic. |
 | Loading skins | Pictures load when they are needed. Until then, a plain helicopter is shown. |
 | Skin picker | The chosen skin and color are highlighted. |
-| Tournaments | The home page also shows the winner and a link to the player stats. For organizers (`?streamTourney`), Play joins the tournament, or says that none is open. They are asked for their "Organizer code", in capital or small letters; live shows only "?". When the tournament is over, the button is called "Look around". |
+| Tournaments | The home page also links to the player stats when a tournament is over. For organizers (`?streamTourney`), Play joins the tournament, or says that none is open. They are asked for their "Organizer code", in capital or small letters; live shows only "?". When the tournament is over, the button is called "Look around". |
 | Map editor | Map files keep the shape of the map (`MAP_SHAPE`), and loading checks more. |
 | Server address | If the server list names `localhost` but the page comes from elsewhere, the client connects to the address of the page. |
 | Messages | The welcome message appears once per team, and the 1v1 lobby has its own greeting. |
@@ -98,6 +101,7 @@ The original copy of the script differed from live here:
 | Interpolation | Only O switches it. Before, almost any unused key did. |
 | Spectating | In FFA and Team, a click no longer jumps to the next player. It only does when the watched player is gone. |
 | Alerts | The bar at the top for messages such as "One minute left" had lost its style. |
+| Chat on phones | The "Tap to chat" button in Team and Defuse was missing. |
 | Lost connection | Your helicopter explodes, then the message appears. After that, 1v1 reloads the page. |
 
 ## Changed inside, without a visible difference

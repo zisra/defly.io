@@ -9,7 +9,7 @@ use crate::library::Info;
 use crate::maps::{Map, Store};
 use crate::room::{Config, Mode, World};
 use crate::settings::{Common, Settings, Values, EVERYWHERE};
-use crate::stats::{Record, Standing, Win};
+use crate::stats::{Record, Standing};
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -47,13 +47,12 @@ pub enum Cmd {
 
 #[derive(Clone, Debug, Default)]
 pub struct Results {
-    pub winner: Option<String>,
     pub ranking: Vec<Standing>,
     pub players: Vec<Record>,
 }
 impl Results {
     fn of(w: &World) -> Self {
-        Results { winner: w.winner(), ranking: w.ranking(), players: w.log.clone() }
+        Results { ranking: w.ranking(), players: w.log.clone() }
     }
 }
 
@@ -136,8 +135,6 @@ pub struct Tournament {
     /// Whether a win starts a new game on a fresh map. The stats go on.
     #[serde(default = "yes")]
     pub reset_on_win: bool,
-    #[serde(default)]
-    pub win: Win,
     /// What differs from the defaults of the mode.
     #[serde(default)]
     pub settings: Values,
@@ -147,8 +144,6 @@ pub struct Tournament {
     pub status: Status,
     #[serde(default)]
     pub ended_at: i64,
-    #[serde(default)]
-    pub winner: Option<String>,
     #[serde(default)]
     pub results: Vec<Standing>,
     #[serde(default)]
@@ -171,8 +166,6 @@ pub struct Preset {
     pub minutes: i32,
     #[serde(default = "yes")]
     pub reset_on_win: bool,
-    #[serde(default)]
-    pub win: Win,
     #[serde(default)]
     pub settings: Values,
 }
@@ -219,22 +212,14 @@ impl Tournament {
         if self.settings.contains_key("BOTS") {
             return Err("tournaments have no bots".into());
         }
-        need_hill(self.win, &mut self.settings);
         self.settings = Settings::changes(self.mode(), &self.settings)?;
         self.code = random_code();
         self.organizer_code = random_code() + &random_code();
         self.status = Status::Scheduled;
-        (self.ended_at, self.winner) = (0, None);
+        self.ended_at = 0;
         self.results.clear();
         self.players.clear();
         Ok(self)
-    }
-}
-
-/// Winning by the hill needs the hill to count.
-fn need_hill(win: Win, settings: &mut Values) {
-    if win == Win::Hill {
-        settings.insert("KOTH_MODE".into(), json!(true));
     }
 }
 
@@ -458,15 +443,6 @@ impl Hub {
         Ok(())
     }
 
-    /// A hill can only be held where every map has one.
-    fn check_win(&self, win: Win, v: &Values) -> Result<(), String> {
-        let ids: Vec<&str> = v.get("MAP_FILE").and_then(|m| m.as_array()).into_iter().flatten().filter_map(|x| x.as_str()).collect();
-        if win != Win::Hill || (!ids.is_empty() && ids.iter().all(|id| self.map(id).is_some_and(|m| m.koth.is_some()))) {
-            return Ok(());
-        }
-        Err("Winning by the hill needs maps that have a hill".into())
-    }
-
     /// The map editor names a mode with a tag like `[ffa]`: takes the tag off and
     /// adds the map to that mode. Maps saved by older versions still have tags.
     pub fn apply_tag(&self, id: i64) -> Result<(), String> {
@@ -496,10 +472,8 @@ impl Hub {
         }
         p.description = description(&p.description);
         let mode = if p.mode == 1 { Mode::Team } else { Mode::Ffa };
-        need_hill(p.win, &mut p.settings);
         p.settings = Settings::changes(mode, &p.settings)?;
         self.check_maps(mode, &p.settings)?;
-        self.check_win(p.win, &p.settings)?;
         lock(&self.store).save_preset(&p).map_err(|e| e.to_string())
     }
 
@@ -633,7 +607,6 @@ impl Hub {
     pub fn add_tournament(&self, t: Tournament) -> Result<Tournament, String> {
         let t = t.check()?;
         self.check_maps(t.mode(), &t.settings)?;
-        self.check_win(t.win, &t.settings)?;
         lock(&self.tournaments).push(t.clone());
         self.save();
         Ok(t)
@@ -671,7 +644,6 @@ impl Hub {
             let mut cfg = Config::new(t.mode(), self.maps(t.mode(), &s));
             (cfg.s, cfg.rules) = (s, self.common().rules.clone());
             cfg.tournament = true;
-            cfg.win = t.win;
             cfg.duration = (t.minutes > 0).then_some(t.minutes * 60 * TICK_RATE);
             cfg.reset_on_win = t.reset_on_win;
             cfg.organizer_code = Some(t.organizer_code.clone());
@@ -683,7 +655,7 @@ impl Hub {
     fn finish(&self, code: &str, r: Results) {
         if let Some(t) = lock(&self.tournaments).iter_mut().find(|t| t.code == code) {
             (t.status, t.ended_at) = (Status::Finished, now());
-            (t.winner, t.results, t.players) = (r.winner, r.ranking, r.players);
+            (t.results, t.players) = (r.ranking, r.players);
         }
         self.save();
     }
@@ -719,7 +691,7 @@ impl Hub {
             let (reply, answer) = oneshot::channel();
             self.tournament_room(code)?.tx.send(Cmd::Results { reply }).ok()?;
             let r = answer.await.ok()?;
-            (t.winner, t.results, t.players) = (r.winner, r.ranking, r.players);
+            (t.results, t.players) = (r.ranking, r.players);
         }
         Some(t)
     }
@@ -737,8 +709,7 @@ impl Hub {
             return Some(json!({
                 "title": t.name,
                 "ts": t.starts_at * 1000,
-                "details": t.winner.as_ref().map_or("This tournament is over.".into(), |w| format!("{w} won.")),
-                "winner": t.winner,
+                "details": "This tournament is over.",
                 "results": format!("/results/{}", t.code),
                 "mode": t.mode,
                 // Organizers can still have a look around.

@@ -1,8 +1,8 @@
-//! Wins, resets, ends and player stats of tournaments.
+//! Resets, ends and player stats of tournaments.
 use bytes::Bytes;
 use defly::maps::Map;
 use defly::room::{Config, Mode, World, CAUSE_BULLET};
-use defly::stats::{csv, Record, Win};
+use defly::stats::{csv, Record};
 use tokio::sync::mpsc::{channel, Receiver};
 
 fn world(mode: Mode, change: impl Fn(&mut Config)) -> World {
@@ -114,9 +114,11 @@ fn time_or_an_admin_ends_it_and_nothing_counts_afterwards() {
     let ((a, mut ax), (b, _bx)) = (join(&mut w, "anna", 2), join(&mut w, "ben", 3));
     w.kill(a, CAUSE_BULLET, b, b);
     run(&mut w, 12);
-    assert!(w.over && !w.parked);
-    assert_eq!(w.winner().as_deref(), Some("Red"));
-    assert_eq!(got(&mut ax, 40), 0, "it would congratulate everybody");
+    assert!(w.over && w.parked, "finished tournament parks immediately");
+    assert_eq!(w.ranking()[0].name, "Red");
+    let packets: Vec<Bytes> = std::iter::from_fn(|| ax.try_recv().ok()).collect();
+    assert!(!packets.iter().any(|p| p[0] == 40), "it would congratulate everybody");
+    assert!(packets.iter().any(|p| p[0] == 98), "sent home immediately");
     let before = w.log.iter().map(|r| (r.kills, r.plays, r.ticks)).collect::<Vec<_>>();
     w.message(a, &[4]);
     w.kill(b, CAUSE_BULLET, a, a);
@@ -126,16 +128,14 @@ fn time_or_an_admin_ends_it_and_nothing_counts_afterwards() {
     let z = w.connect(Some(tx));
     w.message(z, &defly::proto::hello("late", 1));
     w.message(z, &[8, 0, 0, 0, 2]);
-    assert!(!w.players[&z].joined, "nobody gets in any more");
+    assert!(!w.players.contains_key(&z), "nobody gets in any more");
     w.t.add_dot(3, b, (50.0, 50.0), 1, 0.0, 0);
-    run(&mut w, 12);
     assert!(w.parked && w.log.len() == 2);
-    assert_eq!(got(&mut ax, 98), 1, "sent home");
     assert!(w.players[&a].net.is_none() && w.players[&b].net.is_none() && !w.players.contains_key(&z));
     assert_eq!(w.t.dots.len(), 1, "everything stays");
     let (tick, at) = (w.tick, w.players[&a].p);
     run(&mut w, 60);
-    assert!(w.tick > tick && w.players[&a].p == at && w.winner().as_deref() == Some("Red"));
+    assert!(w.tick > tick && w.players[&a].p == at && w.ranking()[0].name == "Red");
 
     // Only with the code can somebody still look around.
     let (tx, mut rx) = channel(20_000);
@@ -160,47 +160,64 @@ fn time_or_an_admin_ends_it_and_nothing_counts_afterwards() {
     run(&mut w, 100);
     assert!(!w.over, "no fixed end");
     w.end_tournament();
-    assert!(w.over && w.winner().as_deref() == Some("anna"));
+    assert!(w.over);
 }
 
+/// King of the hill: nobody is announced, and organizers find the final map.
 #[test]
-fn the_hill_is_counted_per_player_and_per_team() {
-    for (mode, team, name) in [(Mode::Ffa, 0, "ben"), (Mode::Team, 3, "Red")] {
-        let mut w = world(mode, |c| {
-            (c.s.koth_mode, c.reset_on_win, c.win) = (true, false, Win::Hill);
-            c.maps[0].koth = Some(defly::geom::Rect::around((50.0, 50.0), 10.0, 10.0));
-        });
-        let ((a, _ax), (b, _bx)) = (join(&mut w, "anna", team.min(2)), join(&mut w, "ben", team));
-        assert_eq!(w.winner(), None, "nobody held it");
-        let owner = w.owner_of(&w.players[&b]);
-        conquer(&mut w, owner, b);
-        run(&mut w, 10);
-        for _ in 0..3 {
-            w.kill(b, CAUSE_BULLET, a, a);
-        }
-        let first = &w.ranking()[0];
-        assert_eq!((first.name.as_str(), w.winner().as_deref()), (name, Some(name)));
-        assert_eq!(first.held, 10);
+fn organizers_see_who_holds_the_hill_after_the_end() {
+    let mut w = world(Mode::Team, |c| {
+        c.organizer_code = Some("CODE".into());
+        c.maps[0].koth = Some(defly::geom::Rect::around((50.0, 50.0), 10.0, 10.0));
+    });
+    let ((a, mut ax), (b, _bx)) = (join(&mut w, "anna", 2), join(&mut w, "ben", 3));
+    let d: Vec<i32> = [(35.0, 35.0), (62.0, 35.0), (62.0, 62.0), (35.0, 62.0)].iter().map(|p| w.t.add_dot(3, b, *p, 1, 0.0, 0)).collect();
+    for i in 0..4 {
+        w.t.add_line(3, b, d[i], d[(i + 1) % 4]);
     }
+    run(&mut w, 1);
+    w.end_tournament();
+    let sent: Vec<Bytes> = std::iter::from_fn(|| ax.try_recv().ok()).collect();
+    assert!(sent.iter().any(|p| p[0] == 56), "players see the hill of the map without a setting");
+    let text = |p: &Bytes| p[6..].chunks(2).map(|c| c[1] as char).collect::<String>();
+    let banners: Vec<String> = sent.iter().filter(|p| p[0] == 41 && p[1..5] == (-2i32).to_be_bytes()).map(text).collect();
+    assert_eq!(banners.last().map(|b| b.as_str()), Some("The tournament is over"), "nobody is declared the winner");
+    assert_eq!((sent.iter().filter(|p| p[0] == 98).count(), w.players[&a].net.is_none()), (1, true), "sent home at once");
+
+    let (tx, mut rx) = tokio::sync::mpsc::channel(20_000);
+    let o = w.connect(Some(tx));
+    w.message(o, &defly::proto::hello("org", 1));
+    let mut m = vec![128, 1, 4];
+    "CODE".encode_utf16().for_each(|c| m.extend(c.to_be_bytes()));
+    w.message(o, &m);
+    run(&mut w, 1);
+    let ops: Vec<u8> = std::iter::from_fn(|| rx.try_recv().ok()).map(|p| p[0]).collect();
+    assert!(ops.contains(&56) && ops.contains(&2) && !ops.contains(&98), "sees the hill and stays: {ops:?}");
+    let zone = w.t.zone_at((50.0, 50.0), |_| true).expect("the area is still there");
+    assert_eq!(zone.owner, 3);
 }
 
 #[test]
-fn every_way_to_win() {
-    // Anna: 3 kills, 3 deaths. Ben: 2 kills, 1 death. Cleo: 81% of the map. Dora: the best score.
-    let win = |win| {
-        let mut w = world(Mode::Ffa, |c| (c.win, c.reset_on_win) = (win, false));
-        let ids = ["anna", "ben", "cleo", "dora"].map(|n| join(&mut w, n, 0));
-        conquer(&mut w, ids[2].0, ids[2].0);
-        w.record_all();
-        for (r, (kills, deaths, score)) in w.log.iter_mut().zip([(3, 3, 5), (2, 1, 5), (0, 0, 5), (0, 0, 900)]) {
-            (r.kills, r.deaths, r.max_score) = (kills, deaths, score);
-        }
-        w.winner().unwrap()
-    };
-    assert_eq!(win(Win::Difference), "ben");
-    assert_eq!(win(Win::Kills), "anna");
-    assert_eq!(win(Win::Land), "cleo");
-    assert_eq!(win(Win::Score), "dora");
+fn the_ranking_goes_by_kills_minus_deaths() {
+    let mut w = world(Mode::Ffa, |c| c.reset_on_win = false);
+    let ids = ["anna", "ben", "cleo", "dora"].map(|n| join(&mut w, n, 0));
+    conquer(&mut w, ids[2].0, ids[2].0);
+    w.record_all();
+    for (r, (kills, deaths, score)) in w.log.iter_mut().zip([(3, 3, 5), (2, 1, 5), (0, 0, 5), (0, 0, 900)]) {
+        (r.kills, r.deaths, r.max_score) = (kills, deaths, score);
+    }
+    let names: Vec<String> = w.ranking().into_iter().map(|s| s.name).collect();
+    assert_eq!(names, ["ben", "anna", "dora", "cleo"], "ties go by kills, then score");
+}
+
+#[test]
+fn old_results_keep_their_territory() {
+    let old_standing: defly::stats::Standing =
+        serde_json::from_str(r#"{"name":"Team","players":[],"kills":0,"deaths":0,"score":0,"held":0,"land":42.5}"#).unwrap();
+    assert_eq!(old_standing.territory, 42.5);
+    let new_standing = serde_json::to_value(old_standing).unwrap();
+    assert_eq!(new_standing["territory"], 42.5);
+    assert!(new_standing.get("land").is_none());
 }
 
 #[test]

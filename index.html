@@ -275,6 +275,13 @@
             <div id="minimap-position" class="minimap-position"></div>
         </div>
         <div id="chat-block">
+            <div
+                id="chat-button"
+                class="button"
+                onclick="defly.toggleChatInput();"
+            >
+                Tap to chat
+            </div>
             <div id="chat-history"></div>
             <div class="chat-input-block">
                 <div id="chat-history-full"></div>
@@ -1182,7 +1189,16 @@
                 <div class="subtitle">(Click to change, Escape to unbind)</div>
                 <div id="settings-bindings"></div>
             </div>
-            <div class="footer">Display settings in-game by pressing I</div>
+            <div class="footer">
+                <button
+                    type="button"
+                    class="button reset"
+                    onclick="defly.resetSettings();"
+                >
+                    Reset to defaults
+                </button>
+                <span>Display settings in-game by pressing I</span>
+            </div>
         </div>
 
         <div id="skin-editor">

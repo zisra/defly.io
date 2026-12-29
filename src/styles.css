@@ -171,7 +171,7 @@ body.dark-theme {
     position: absolute;
     bottom: 16px;
     left: 16px;
-    z-index: 100;
+    z-index: 1002;
     font-size: 12px;
 }
 #homepage .background {
@@ -979,6 +979,10 @@ body.dark-theme #minimap {
 }
 #respawn #respawn-button div {
     font-size: 0.75em;
+}
+body.connection-lost #respawn-buttons > :not(.homepage),
+body.connection-lost #respawn-buttons-gm2 > :not(.homepage) {
+    display: none !important;
 }
 #respawn .spawn-warning {
     display: none;
@@ -1885,7 +1889,8 @@ body.dark-theme #homepage .content .middle-box #homepage-loaded {
     background-color: rgba(0, 0, 0, 0.8);
     border-radius: 8px;
     color: var(--white);
-    z-index: 100;
+    z-index: 1001;
+    pointer-events: auto;
     max-height: 85%;
     overflow-y: auto;
     animation-duration: 0.2s;
@@ -1942,9 +1947,26 @@ body.dark-theme #homepage .content .middle-box #homepage-loaded {
     width: 4em;
 }
 .settings-popup .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
     text-align: center;
     margin-top: 32px;
     font-family: monospace;
+}
+.settings-popup .reset {
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 4px 8px;
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    background: transparent;
+    box-shadow: none;
+    font: 12px Arial, sans-serif;
+}
+.settings-popup .reset:hover {
+    background: rgba(255, 255, 255, 0.12);
+    box-shadow: none;
 }
 .settings-popup .keys .subtitle {
     font-size: 12px;

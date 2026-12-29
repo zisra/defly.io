@@ -472,7 +472,7 @@ var keyboardCommands = {
   MOVEWMOUSE: "Move with mouse",
 };
 
-var customKeyboardCommands = {
+var defaultKeyboardCommands = {
   MUP: [
     {
       code: "KeyW",
@@ -553,6 +553,9 @@ var customKeyboardCommands = {
   ],
 };
 
+var customKeyboardCommands = JSON.parse(
+  JSON.stringify(defaultKeyboardCommands),
+);
 
 function ml(z) {
   return z;
@@ -902,11 +905,7 @@ function bl() {
                   '<span class="name">' +
                   escapeText(L.title) +
                   '</span><span class="date">' +
-                  (L.results
-                    ? L.winner
-                      ? escapeText(L.winner) + " won"
-                      : "Finished"
-                    : L.date) +
+                  (L.results ? "Finished" : L.date) +
                   "</span>" +
                   (L.results
                     ? '<a href="' +
@@ -1083,7 +1082,8 @@ function pingServer() {
           },
         );
       } else {
-        if (XV[HV] && !n) {
+        const died = XV[HV] && !n;
+        if (died) {
           const retry = new DataView(new ArrayBuffer(10));
           retry.setUint8(0, 10);
           retry.setInt32(1, HV);
@@ -1098,12 +1098,18 @@ function pingServer() {
           "",
           () => {
             document.getElementById("internet-issue").style.display = "none";
-            document.getElementById("respawn-buttons").style.display = "none";
-            document.getElementById("respawn-buttons-gm2").style.display =
-              "none";
+            // Leaves "Back to homepage", which the live client hides, too.
+            document.body.classList.add("connection-lost");
             MainLoop.stop();
             if (gameMode === 4) {
               document.location.reload();
+            } else if (
+              !died &&
+              ["respawn", "respawn-gm2"].every(
+                (id) => !document.getElementById(id).getClientRects().length,
+              )
+            ) {
+              backToHomepage(); // Spectators have no end screen with that button.
             }
           },
         );
@@ -1454,12 +1460,13 @@ function Ol(z) {
           }
           G.innerHTML = "";
         }
-        if (iV == 1) {
-          document.getElementById("minimap").style.clipPath =
-            "polygon(0 50%, 25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%)";
-        } else if (iV == 2) {
-          document.getElementById("minimap").style.borderRadius = "50%";
-        }
+        // Also cleared, as the map before may have had another shape.
+        document.getElementById("minimap").style.clipPath =
+          iV == 1
+            ? "polygon(0 50%, 25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%)"
+            : "";
+        document.getElementById("minimap").style.borderRadius =
+          iV == 2 ? "50%" : "";
         nv();
         if (gameMode != 4) {
           document.getElementById("minimap").style.display = "block";
@@ -7485,7 +7492,7 @@ function showChatInput() {
   }
 }
 function wc(z) {}
-var Gc = 0;
+var Gc = 1; // The second grid. The live client starts with 0.
 function kc() {
   h.resize(window.innerWidth, window.innerHeight);
   lV = Nz;
@@ -7576,6 +7583,29 @@ function kc() {
             B.lineStyle(1 / v, PV ? 8947848 : 4473924);
           }
           B.moveTo(0, q * L).lineTo(W * L, q * L);
+        }
+        // Not in the live client: on a map smaller than the screen, its second grid sticks
+        // out past the left and top edge. This draws it again, cut at the edge of the map.
+        var right = Math.min(Oz, W * L);
+        var bottom = Math.min(ez, g * L);
+        if (right < W * L || bottom < g * L) {
+          var line = (edge, x1, y1, x2, y2) => {
+            if (edge && iV == 0) {
+              B.lineStyle(1 / v, PV ? 8947848 : 4473924);
+            } else {
+              B.lineStyle(1 / v / 2 / 2, PV ? 4473924 : 8947848);
+            }
+            B.moveTo(x1, y1).lineTo(x2, y2);
+          };
+          B.clear();
+          for (q = 0; q * L < right; q++) {
+            line(q == 0, q * L, 0, q * L, bottom);
+          }
+          for (q = 0; q * L < bottom; q++) {
+            line(q == 0, 0, q * L, right, q * L);
+          }
+          line(true, right, 0, right, bottom);
+          line(true, 0, bottom, right, bottom);
         }
         t.addChild(B);
       }
@@ -10824,6 +10854,54 @@ window.defly = (() => {
         localStorage.setItem("chatSize", gV);
       } catch (z) {
         console.log(z);
+      }
+    },
+    resetSettings: () => {
+      setQuality(1);
+
+      document.getElementById("controls-colorblind").checked = false;
+      document.getElementById("controls-mwm").checked = false;
+      document.getElementById("controls-nfs-min").value = 0;
+      document.getElementById("controls-nfs-max").value = 2;
+      defly.changeControls();
+
+      document.getElementById("theme-radio1").checked = true;
+      document.getElementById("theme-radio2").checked = false;
+      defly.changeTheme();
+
+      document.getElementById("settings-disablechat").checked = false;
+      document.getElementById("settings-disableinfolog").checked = false;
+      document.getElementById("settings-chat-size2").checked = true;
+      defly.changeChatSettings();
+
+      customKeyboardCommands = JSON.parse(
+        JSON.stringify(defaultKeyboardCommands),
+      );
+      localStorage.setItem(
+        "keyBindings",
+        JSON.stringify(customKeyboardCommands),
+      );
+      const bindings = document.querySelectorAll(
+        "#settings-bindings .binding",
+      );
+      Object.keys(keyboardCommands).forEach((command, index) => {
+        const values = bindings[index].querySelectorAll(".value > div");
+        customKeyboardCommands[command].forEach((binding, slot) => {
+          values[slot].innerHTML =
+            binding && Object.keys(binding).length > 0
+              ? oL(binding)
+              : "&nbsp;";
+        });
+        for (
+          let slot = customKeyboardCommands[command].length;
+          slot < values.length;
+          slot++
+        ) {
+          values[slot].innerHTML = "&nbsp;";
+        }
+      });
+      if (e > 0) {
+        xL();
       }
     },
     joinTourney: () => {

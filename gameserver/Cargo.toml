@@ -34,3 +34,11 @@ opt-level = 3
 lto = "fat"
 codegen-units = 1
 panic = "unwind"
+
+# For working on it (`pnpm dev`, `serve` and `test`): a change is built in a second or
+# two instead of about 40. The server is then up to 40% slower, which one room never notices.
+[profile.fast]
+inherits = "release"
+lto = "off"
+codegen-units = 256
+incremental = true

@@ -88,7 +88,7 @@ After a death, the place of the death keeps being sent until the camera has move
 
 | | Used for |
 | --- | --- |
-| Large banner | What nobody may miss: the start, the last minutes and the winner of a tournament, and messages you send as "Banner". It disappears after a few seconds, so the text also stays in the chat. |
+| Large banner | What nobody may miss: the start, the last minutes and the end of a tournament, and messages you send as "Banner". It disappears after a few seconds, so the text also stays in the chat. |
 | Red line in the chat | Messages you send as "Chat" |
 | Gray line in the chat | What the game says by itself: greeting, joins, kills, tips for organizers |
 
@@ -99,12 +99,28 @@ After a death, the place of the death keeps being sent until the camera has move
 FFA or Team, with settings of their own. Team starts with six teams: Blue, Red, Dark Green, Orange, Purple and Sky Blue. "Save as config" keeps a setup for the next time.
 
 - **Before:** the home page announces the tournament with your description. It opens at its start time or with "Start now".
-- **Win by:** kills minus deaths (the default), kills, time on the hill, land at the end, or score. The hill can only be chosen if every chosen map has one.
+- **Winner:** nobody is declared the winner. The ranking goes by kills minus deaths, and you announce the result yourself, for example on Discord.
+- **King of the hill:** if a map marks a hill, towers and walls on it are gold, in every mode and without a setting. Look at who surrounds it after the end.
 - **Start over after a win:** whoever takes 80% of the map while everybody else is dead ends the game, and a fresh one begins on the next map. Time and stats go on. When it is off, large areas have no effect, and killed players can come back even if one side owns the whole map.
-- **The end:** after the given minutes, or with "End now". The game freezes, a banner names the winner, and after 12 seconds the players are back on the home page. The room stays as it was, so organizers can look around in it with "Look around". "Close room" removes it; otherwise that happens after a day.
+- **The end:** after the given minutes, or with "End now". A banner says that it is over, all players are sent home immediately, and nobody else gets in. The room stays as it was, so organizers can look around in it with "Look around". "Close room" removes it; otherwise that happens after a day.
 - **Results:** `/results/<code>` shows the ranking and a sortable table of all players, with a CSV to download. It is public when the tournament is over, and admins can watch it live. The home page links to it for a day. Somebody who comes back with the same name continues their line, so names are not proof of who played.
 
-**Organizers** are invisible, fly through everything and see all players. Click "Watch" at the tournament, press Join and enter the organizer code. O follows the next player and moving lets go, H lists the players of each team, J shows the teams' land, and N restarts the game for everybody, stats included. Badges are not shown for organizers, as nobody can see them.
+**Organizers** are invisible, fly through everything and see all players. They fly 3 times as fast as a player without upgrades (`ORGANIZER_SPEED` in `src/room.rs`). That is our own choice since 2026-12-29, as their speed on defly.io is unknown. Click "Watch" at the tournament, press Join and enter the organizer code. What they write in the chat goes to everybody, in red, as "Admin: ...". Badges are not shown for organizers, as nobody can see them.
+
+| Key | What it does for organizers |
+| --- | --- |
+| O | Follows the next player. Moving lets go |
+| R | Follows the player with the highest score, or the next best if you already follow them. Also happens by itself every minute |
+| T | Stops that automatic change |
+| H | Lists the players of each team (Team only). Also opens by itself every minute |
+| Y | Stops that automatic list |
+| J | Shows the territory of the teams |
+| M | Switches the minimap between small and full size |
+| F | Makes the minimap fill the screen |
+| I | Shows the frames per second |
+| N | **Restarts the game for everybody at once, stats included. There is no question first** |
+
+The keys are the client's own and the same as on defly.io. What the live server answers to O, R and N is not known.
 
 ## Files
 
@@ -116,8 +132,6 @@ FFA or Team, with settings of their own. Team starts with six teams: Blue, Red, 
 ## Loading and updates
 
 Browsers keep everything under `/assets/` forever: scripts, styles, skins and images. Each of these addresses contains a hash of the contents, so a changed file has a new address. The page itself is checked on every visit, so everybody gets a new version with their next visit or reload.
-
-`public/sw.js` removes the old offline app from browsers that still have it.
 
 ## Deploying
 

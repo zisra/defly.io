@@ -25,7 +25,6 @@ pub struct Settings {
     pub map_height: f64,
     pub map_shape: u8,
     pub send_walls_minimap: bool,
-    pub koth_mode: bool,
     pub team_count: usize,
     pub players_per_team: usize,
     pub max_team_player_difference: usize,
@@ -240,7 +239,6 @@ pub const FIELDS: &[Field] = &[
     field("Map", "MAP_SHAPE", "Shape of the open field", "", Kind::Choice { options: &["Rectangle", "Hexagon", "Circle"] }, OPEN),
     advanced(field("Map", "SEND_WALLS_MINIMAP", "Show map walls on the minimap", "", Kind::Bool, WORLD)),
     advanced(field("Map", "DISABLE_TEAMMATES_POSITIONS", "Show teammates on the minimap", "Turning this off saves bandwidth in large teams.", Kind::Off, WORLD)),
-    field("Map", "KOTH_MODE", "King of the hill", "Shows the hill that is drawn on the map. A tournament can be won by holding it.", Kind::Bool, OPEN),
 
     field("Skills", "MAX_SKILL_UPGRADE", "Highest upgrades", "Normally 8, and 6 for the shield. Players get 32 points in total, so up to 32 is possible.", Kind::Skills, LEVELS),
     advanced(field("Skills", "SUPERPOWER_LEVEL", "Superpower from level", "", int(1, 32, ""), LEVELS)),
@@ -467,6 +465,7 @@ impl Common {
 /// rejected as unknown.
 pub fn modernize(v: &mut Values) {
     v.remove("CREEPER_SKINS");
+    v.remove("KOTH_MODE"); // A hill on the map is always shown.
     if let Some(units) = v.remove("MAX_DEATH_BLAST_RADIUS").and_then(|r| r.as_f64()) {
         v.insert("DEATH_BLAST".into(), json!(units * 2.0)); // 50 units were 100 percent.
     }
@@ -488,7 +487,6 @@ impl Settings {
             map_height: 0.0,
             map_shape: 0,
             send_walls_minimap: true,
-            koth_mode: false,
             team_count: if defuse { 2 } else { 8 },
             players_per_team: if defuse { 8 } else { 6 },
             max_team_player_difference: 2,

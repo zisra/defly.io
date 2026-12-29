@@ -124,6 +124,3 @@ pub fn level_for_xp(xp: f64) -> (u8, f32) {
 /// it has surely reached the player it follows then (120 ticks, plus some lag).
 pub const CAMERA_STAYS: i32 = 90;
 pub const CAMERA_ARRIVES: i32 = 150;
-
-/// How long people can read who won a tournament before they are sent home.
-pub const END_SECONDS: i32 = 12;

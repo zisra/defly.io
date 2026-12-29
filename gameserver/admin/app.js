@@ -1,4 +1,4 @@
-import { el, fill, length, MODES, paint, ranking, when, WINS } from "./lib.js";
+import { el, fill, length, MODES, paint, ranking, when } from "./lib.js";
 
 const $ = (id) => document.getElementById(id);
 const page = $("page");
@@ -181,7 +181,6 @@ function settingsForm(mode, defaults, draft, changed, skip = []) {
     if (key === "MAP_SHAPE") rows.MAP_SIZE?.draw();
     if (key === "MAP_FILE") {
       rows.TEAM_COUNT?.draw();
-      rows.KOTH_MODE?.draw();
       form.refresh();
     }
     changed();
@@ -251,14 +250,6 @@ function number(f, value, set, props) {
   input.onchange = () => (input.reportValidity() ? set(+input.value) : null);
   return input;
 }
-/** Which of the chosen maps have a hill to hold. */
-function hillOf(ids) {
-  const maps = (ids ?? []).map(findMap).filter(Boolean);
-  const n = maps.filter((m) => m.koth).length;
-  const text = maps.length === 0 ? "The open field has no hill." : n === 0 ? (n === maps.length - 1 ? "The chosen map has no hill." : "None of the chosen maps has a hill.")
-    : maps.length === 1 ? "The chosen map has a hill." : n === maps.length ? "All chosen maps have a hill." : `${n} of ${maps.length} chosen maps have a hill.`;
-  return { any: n > 0, all: n > 0 && n === maps.length, text };
-}
 /** Width and height of the open field, shown as one setting. */
 const SIZE_KEYS = ["MAP_SIZE", "MAP_HEIGHT"];
 const cell = (name, input) => el("label", {}, name, input);
@@ -290,7 +281,6 @@ const CONTROLS = {
       const teams = mode === 1 ? Math.max(0, ...chosen.map((m) => m.teams)) : 0;
       const hints = [
         teams > get("TEAM_COUNT") && ["Some bases stay empty: a chosen map has them for " + teams + " teams.", `Use ${teams} teams`, () => setOther("TEAM_COUNT", teams)],
-        get("KOTH_MODE") === false && chosen.some((m) => m.koth) && ["A chosen map marks a hill, but King of the hill is off.", "Turn it on", () => { setOther("KOTH_MODE", true); box.replaceChildren(...content(list)); }],
       ].filter(Boolean);
       return [
         chosen.length > 0
@@ -321,9 +311,9 @@ const CONTROLS = {
     const width = number({ label: "Width" }, v, (n) => { set(n); height.placeholder = n; }, { min, max, step });
     return flat ? [cell("Width", width), cell("Height", height)] : [cell("Width", width)];
   },
-  off: (f, v, set, get) => CONTROLS.bool(f, !v, (on) => set(!on), get),
+  off: (f, v, set) => CONTROLS.bool(f, !v, (on) => set(!on)),
   rate: (f, v, set) => el("select", { ariaLabel: f.label, onchange: (e) => set(+e.target.value) }, f.kind.ticks.map((t) => el("option", { value: t, selected: t === v }, `${60 / t} per second`))),
-  bool: (f, v, set, get) => [f.key === "KOTH_MODE" && soft(hillOf(get("MAP_FILE")).text), el("input", { type: "checkbox", className: "switch", checked: v, disabled: f.key === "KOTH_MODE" && !v && !hillOf(get("MAP_FILE")).any, ariaLabel: f.label, onchange: (e) => set(e.target.checked) })].filter(Boolean),
+  bool: (f, v, set) => el("input", { type: "checkbox", className: "switch", checked: v, ariaLabel: f.label, onchange: (e) => set(e.target.checked) }),
   choice: (f, v, set) => el("select", { ariaLabel: f.label, onchange: (e) => set(+e.target.value) }, f.kind.options.map((o, i) => el("option", { value: i, selected: i === v }, o))),
   xp: (f, v, set) => {
     const level = (xp) => schema.xp.findLastIndex((need) => xp >= need);
@@ -467,13 +457,12 @@ async function tournaments() {
 function tournament(t, load, again) {
   const over = t.status === "finished";
   const running = t.status === "running";
-  const { heads, cells } = ranking(t);
+  const { heads, cells } = ranking;
   const run = (what) => act(() => api(`/api/tournaments/${t.code}/${what}`, "POST"), async () => { await new Promise((r) => setTimeout(r, 300)); await load(); });
   return el("div", { className: "item" },
     el("div", { className: "actions" },
-      el("div", {}, el("h2", {}, t.name), soft(`${MODES[t.mode]}, ${when(t.starts_at)}, ${length(t.minutes)}, ${t.status}`), soft(`Win by: ${WINS[t.win]}`),
+      el("div", {}, el("h2", {}, t.name), soft(`${MODES[t.mode]}, ${when(t.starts_at)}, ${length(t.minutes)}, ${t.status}`),
         t.description && el("p", { className: "description" }, t.description),
-        over && t.winner && el("p", {}, "Winner: ", el("strong", {}, t.winner)),
         (!over || t.room) && el("p", { className: "organizer" }, el("span", { className: "soft" }, "Organizer code"), el("code", {}, t.organizer_code),
           t.room && el("a", { href: `/?streamTourney&t=${t.code}`, target: "_blank" }, over ? "Look around" : "Watch"))),
       t.status === "scheduled" && button("Start now", "small", () => run("start")),
@@ -498,14 +487,6 @@ async function newTournament(box, load, from) {
     description: el("textarea", { rows: 3, maxLength: 500, value: from?.description ?? "", placeholder: "Shown on the homepage" }),
     endless: el("input", { type: "checkbox", className: "switch", onchange: () => { f.minutes.disabled = f.endless.checked; } }),
     reset: el("input", { type: "checkbox", className: "switch", checked: true }),
-    win: el("select", { ariaLabel: "Win condition" }, Object.entries(WINS).map(([value, name]) => el("option", { value }, name))),
-  };
-  const hill = f.win.querySelector("[value=hill]");
-  const drawWin = () => {
-    const can = hillOf(draft.MAP_FILE ?? modeInfo(id).defaults.MAP_FILE);
-    hill.disabled = !can.all;
-    hill.textContent = can.all ? WINS.hill : `${WINS.hill}: ${can.any ? "every chosen map needs a hill" : "needs a map with a hill"}`;
-    if (hill.disabled && f.win.value === "hill") f.win.value = "difference";
   };
   /** 0 stands for no end. */
   const setMinutes = (n) => {
@@ -520,16 +501,13 @@ async function newTournament(box, load, from) {
     id = m;
     draft = { ...values };
     modes.replaceChildren(tabs({ 0: "FFA", 1: "Team" }, m, (n) => n !== id && pick(n)));
-    more.replaceChildren(more.firstChild, settingsForm(m, modeInfo(m).defaults, draft, drawWin, ["BOTS", "KOTH_MODE"]));
-    drawWin();
+    more.replaceChildren(more.firstChild, settingsForm(m, modeInfo(m).defaults, draft, () => {}, ["BOTS"]));
   };
   const use = (p) => {
     setMinutes(p.minutes);
     f.reset.checked = p.reset_on_win;
     if (p.description) f.description.value = p.description;
-    const { KOTH_MODE, ...settings } = p.settings; // Follows from the win condition.
-    f.win.value = p.win ?? "difference";
-    pick(p.mode, settings);
+    pick(p.mode, p.settings);
   };
   const saved = el("div", { className: "actions presets" });
   const drawSaved = (current = "") => {
@@ -547,7 +525,7 @@ async function newTournament(box, load, from) {
     const usual = modeInfo(id).defaults;
     return { ...(id === 1 && { TEAM_COUNT: usual.TEAM_COUNT, PLAYERS_PER_TEAM: usual.PLAYERS_PER_TEAM, TOURNAMENT_MODE: usual.TOURNAMENT_MODE }), ...draft };
   };
-  const plan = () => ({ mode: id, description: f.description.value, minutes: f.endless.checked ? 0 : +f.minutes.value, reset_on_win: f.reset.checked, win: f.win.value, settings: values() });
+  const plan = () => ({ mode: id, description: f.description.value, minutes: f.endless.checked ? 0 : +f.minutes.value, reset_on_win: f.reset.checked, settings: values() });
   const save = () => {
     if (!f.minutes.reportValidity()) return;
     const name = prompt("Name of the config", saved.querySelector("select")?.value || f.name.value)?.trim();
@@ -568,7 +546,7 @@ async function newTournament(box, load, from) {
       box.hidden = true;
       return { message: now ? "The tournament has started" : "Tournament scheduled" };
     }, load);
-  } }, saved, el("div", { className: "fields" }, cell("Name", f.name), cell("Starts", f.starts), cell("Minutes", f.minutes), cell("Win by", f.win), el("label", { className: "full" }, "Description", f.description)),
+  } }, saved, el("div", { className: "fields" }, cell("Name", f.name), cell("Starts", f.starts), cell("Minutes", f.minutes), el("label", { className: "full" }, "Description", f.description)),
     option("No fixed end", "It goes on until you end it.", f.endless),
     option("Start over after a win", "Whoever takes 80% of the map with everybody else dead wins it, and a fresh game begins. The stats go on. When off, large areas have no effect.", f.reset),
     el("div", { className: "actions modes" }, modes), more,

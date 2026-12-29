@@ -53,6 +53,35 @@ fn pick(w: &mut World, id: i32, team: i32) {
 fn steps(w: &mut World, n: i32) {
     (0..n).for_each(|_| w.step());
 }
+
+#[test]
+fn admin_chat_line_is_red_and_prefixed() {
+    let packet = World::admin_line("<hello>");
+    assert_eq!(packet[0], 41);
+    assert_eq!(i32_at(&packet, 1), -1);
+    assert_eq!(text_at(&packet, 5), "Admin: &lt;hello&gt;");
+}
+
+#[test]
+fn organizer_chat_is_red_and_prefixed() {
+    let mut cfg = Config::new(Mode::Ffa, vec![field("f", 400.0, 200.0)]);
+    cfg.organizer_code = Some("CODE".into());
+    cfg.tournament = true;
+    let mut w = World::new(cfg);
+    let mut player = Client::join(&mut w, "Player");
+    let mut organizer_client = Client::join(&mut w, "Owner");
+    organizer(&mut w, organizer_client.id, 1, "CODE");
+    player.read();
+    organizer_client.read();
+
+    let chat = defly::proto::W::op(10).str("<hello>").into_vec();
+    w.message(organizer_client.id, &chat);
+
+    let packet = player.only(41).pop().expect("organizer chat reaches players");
+    assert_eq!(i32_at(&packet, 1), -1);
+    assert_eq!(text_at(&packet, 5), "Admin: &lt;hello&gt;");
+}
+
 /// Closes a triangle of towers and walls for `owner`.
 fn triangle(w: &mut World, owner: i32, by: i32, at: (f64, f64), size: f64) -> Vec<i32> {
     let t = w.tick;
@@ -200,6 +229,12 @@ fn organizer_watches_and_restarts() {
     assert_eq!(i32_at(init, 73), MAP_OWNER, "flies through walls on the client");
     assert_eq!(got.iter().rfind(|p| p[0] == 37).unwrap().len(), 1);
 
+    let lines: Vec<String> = got.iter().filter(|p| p[0] == 41).map(|p| text_at(p, 5)).collect();
+    for key in ["O: ", "R: ", "T: ", "M or F: ", "I: ", "N: "] {
+        assert!(lines.iter().any(|l| l.contains(key)), "{key} is explained");
+    }
+    assert!(!lines.iter().any(|l| l.contains("H: ")), "there are no teams to list");
+
     // Own position comes first, and everybody is visible from anywhere.
     steps(&mut w, 8);
     let pos = o.only(4).pop().unwrap();
@@ -217,11 +252,10 @@ fn organizer_watches_and_restarts() {
     assert_eq!(i32_at(&o.only(28)[0], 1), a.id);
     organizer(&mut w, id, 5, "");
     assert_eq!(i32_at(&o.only(28)[0], 1), b.id, "moves on to somebody else");
-    // Building shows up with the exact spot.
+    // No packet 58: the client would draw dots, which streams of the live game do not show.
     w.message(b.id, &[16]);
-    let aim = o.only(58);
-    let at = w.players[&b.id].p;
-    assert!(aim.iter().any(|p| f32_at(p, 14) == at.0 as f32 && f32_at(p, 18) == at.1 as f32));
+    steps(&mut w, 20);
+    assert!(o.only(58).is_empty());
     w.kill(b.id, 3, a.id, 0);
     let got = o.read();
     let gone = got.iter().position(|p| p[0] == 28 && i32_at(p, 1) == 0).expect("told that the player is gone");
@@ -231,6 +265,49 @@ fn organizer_watches_and_restarts() {
     organizer(&mut w, id, 6, "");
     assert!(w.t.zones.is_empty() && w.players[&b.id].alive && w.players[&id].ghost);
     assert_eq!(o.read().iter().filter(|p| p[0] == 2).count(), 1);
+}
+
+#[test]
+fn organizers_fly_three_times_as_fast_and_see_the_map_in_time() {
+    let mut cfg = Config::new(Mode::Ffa, vec![field("f", 400.0, 200.0)]);
+    cfg.organizer_code = Some("CODE".into());
+    cfg.tournament = true;
+    let mut w = World::new(cfg);
+    let mut a = Client::join(&mut w, "a");
+    let speed = |c: &mut Client| {
+        let init = c.only(2).pop().unwrap();
+        [37, 41, 45].map(|i| f32_at(&init, i))
+    };
+    let normal = speed(&mut a);
+    let mut o = Client::join(&mut w, "org");
+    organizer(&mut w, o.id, 1, "CODE");
+    assert_eq!(speed(&mut o), normal.map(|v| v * 3.0), "the client predicts the same flight");
+
+    // Towers all along the way.
+    for x in 0..12 {
+        triangle(&mut w, a.id, a.id, (20.0 + x as f64 * 30.0, 100.0), 6.0);
+    }
+    w.flush_events(0);
+    w.players.get_mut(&o.id).unwrap().p = (10.0, 100.0);
+    steps(&mut w, 2);
+    let from = w.players[&o.id].p.0;
+    let mut right = vec![2, 2];
+    right.extend([0; 18]);
+    for _ in 0..15 {
+        w.message(o.id, &right);
+        for _ in 0..TICK_RATE {
+            w.step();
+            let p = w.players[&o.id].p;
+            let known = &w.players[&o.id].net.as_ref().unwrap().dots;
+            for d in w.t.dots.values() {
+                let on_screen = (d.p.0 - p.0).abs() < VIEW_WIDTH / 2.0 + 5.0;
+                assert!(!on_screen || known.contains(&d.id), "tower {} is missing at {p:?}", d.id);
+            }
+        }
+    }
+    let flown = w.players[&o.id].p.0 - from;
+    let expected = normal[0] as f64 * 3.0 * 15.0;
+    assert!((flown - expected).abs() < 5.0, "flew {flown}, not {expected}");
 }
 
 #[test]
@@ -514,21 +591,6 @@ fn nobody_hears_of_their_own_arrival() {
     assert!(news(&mut b).is_empty() && news(&mut c).is_empty());
 }
 
-/// The aim overlay is a tool for organizers: players who watch somebody do not get it.
-#[test]
-fn only_organizers_see_where_somebody_aims() {
-    let mut w = World::new(Config::new(Mode::Ffa, vec![field("t", 300.0, 300.0)]));
-    let mut a = Client::join(&mut w, "a");
-    let b = Client::join(&mut w, "b");
-    w.kill(a.id, 1, b.id, 0);
-    assert_eq!(w.players[&a.id].spectate, b.id);
-    w.message(b.id, &[16]);
-    steps(&mut w, 20);
-    let got = a.read();
-    assert!(got.iter().any(|p| p[0] == 28 && i32_at(p, 1) == b.id));
-    assert!(got.iter().all(|p| p[0] != 58));
-}
-
 #[test]
 fn a_crash_leaves_the_walls_on_the_screen() {
     let mut w = World::new(Config::new(Mode::Ffa, vec![field("One", 400.0, 400.0)]));
@@ -579,7 +641,7 @@ fn an_emp_destroys_towers_but_not_helicopters() {
     steps(&mut w, 20);
     assert!(!w.t.dots.contains_key(&strong), "health and shields do not help");
     assert!(!w.t.dots.contains_key(&near) && w.t.dots.contains_key(&far) && w.t.dots.contains_key(&own));
-    assert!(w.players[&blue.id].alive && w.players[&blue.id].gear.shield == 0, "only the shield breaks");
+    assert!(w.players[&blue.id].alive && w.players[&blue.id].gear.shield == 1, "helicopters keep their shield");
     assert_eq!(w.players[&red.id].gear.money, money, "no money for towers");
 }
 

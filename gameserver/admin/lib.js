@@ -9,18 +9,10 @@ export function el(tag, props = {}, ...children) {
 }
 /** Replaces the contents of an element. Like in `el`, false and null stand for nothing. */
 export const fill = (e, ...children) => e.replaceChildren(...children.flat().filter((c) => c != null && c !== false));
-/** What decides a tournament. */
-export const WINS = { difference: "Kills minus deaths", kills: "Kills", hill: "Time on the hill (KOTH)", land: "Land at the end", score: "Score" };
-export const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-/** Heads and cells of a ranking: what decides comes first. */
-export function ranking(t) {
-  const all = {
-    difference: ["Kills−deaths", (r) => r.kills - r.deaths], hill: ["Time on the hill", (r) => clock(r.held)], land: ["Land", (r) => `${(r.land ?? 0).toFixed(1)}%`],
-    kills: ["Kills", (r) => r.kills], deaths: ["Deaths", (r) => r.deaths], score: ["Score", (r) => r.score],
-  };
-  const columns = [...new Set([t.win ?? "difference", "kills", "deaths", "score"])].map((k) => all[k]);
-  return { heads: columns.map((c) => c[0]), cells: (r) => columns.map((c) => c[1](r)) };
-}
+/** Heads and cells of a ranking. */
+const COLUMNS = [["Kills−deaths", (r) => r.kills - r.deaths], ["Kills", (r) => r.kills], ["Deaths", (r) => r.deaths], ["Score", (r) => r.score],
+  ["Territory", (r) => `${(r.territory ?? 0).toFixed(1)}%`]];
+export const ranking = { heads: COLUMNS.map((c) => c[0]), cells: (r) => COLUMNS.map((c) => c[1](r)) };
 export const when = (seconds) => new Date(seconds * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 export const length = (minutes) => (minutes ? `${minutes} minutes` : "no fixed end");
 

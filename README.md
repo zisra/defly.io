@@ -13,10 +13,13 @@ pnpm install
 | Command | |
 | --- | --- |
 | `pnpm dev` | Starts everything at http://localhost:5173. The client reloads as you edit it. |
-| `pnpm serve` | Builds everything and starts it like the live site, at http://localhost:8000. |
-| `pnpm start` | Starts what is already built. Railway uses this. |
+| `pnpm serve` | Builds the client, then builds and starts the server, at http://localhost:8000. |
+| `pnpm build` | Builds everything as on the live site. The server takes about 40 seconds. |
+| `pnpm start` | Starts what `pnpm build` has built. Railway uses this. |
 | `pnpm test` | Runs the server's tests. |
 | `pnpm maps` | Builds the maps in `maps/src`. See [maps/README.md](maps/README.md). |
+
+`dev`, `serve` and `test` build the server with the `fast` profile in `gameserver/Cargo.toml`: a change takes a second or two, but the server runs up to 40% slower than the one from `pnpm build`.
 
 The dashboard is at http://localhost:8000/admin.
 

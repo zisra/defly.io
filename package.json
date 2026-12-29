@@ -1,18 +1,18 @@
 {
-  "name": "defly-client",
+  "name": "defly.io",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "pnpm run \"/^dev:/\"",
     "dev:client": "tsx ./scripts/buildSkins.ts && vite",
-    "dev:server": "cargo run --release --locked --manifest-path gameserver/Cargo.toml",
-    "serve": "pnpm build && pnpm start",
+    "dev:server": "cargo run --profile fast --locked --manifest-path gameserver/Cargo.toml",
+    "serve": "pnpm build:client && pnpm dev:server",
     "build": "pnpm build:client && pnpm build:server",
     "build:client": "tsx ./scripts/buildSkins.ts && vite build",
     "build:server": "cargo build --release --locked --manifest-path gameserver/Cargo.toml",
     "maps": "node maps/build.js",
     "start": "./gameserver/target/release/defly-server",
-    "test": "cargo test --release --locked --manifest-path gameserver/Cargo.toml"
+    "test": "cargo test --profile fast --locked --manifest-path gameserver/Cargo.toml"
   },
   "engines": {
     "node": ">=22.5.0"
