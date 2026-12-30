@@ -19,6 +19,8 @@ pnpm install
 | `pnpm test` | Runs the server's tests. |
 | `pnpm maps` | Builds the maps in `maps/src`. See [maps/README.md](maps/README.md). |
 
+To play on the same Wi-Fi, run `pnpm serve` on one computer and open the **Network** URL it prints on the other devices. If several addresses appear, use the one for the Wi-Fi interface.
+
 `dev`, `serve` and `test` build the server with the `fast` profile in `gameserver/Cargo.toml`: a change takes a second or two, but the server runs up to 40% slower than the one from `pnpm build`.
 
 The dashboard is at http://localhost:8000/admin.

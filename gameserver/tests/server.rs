@@ -381,6 +381,26 @@ async fn ask(port: u16, line: &str, body: &str) -> String {
 }
 
 #[tokio::test]
+async fn movement_and_position_rates_change_in_a_running_room() {
+    let s = start(18116).await;
+    let mut a = Bot::join(s.1, "0", "anna").await;
+    let init = a.get(2).await;
+    let dir = if f32_at(&init, 65) < 400.0 { 0.0 } else { std::f32::consts::PI };
+    let set = ask(s.1, "PUT /api/admin/settings/-1",
+        r#"{"changes":{"MOVEMENT_HZ":240,"POSITION_INTERVAL":1}}"#).await;
+    assert!(set.starts_with("HTTP/1.1 200"), "{set}");
+    a.input(2, dir, dir, 0.0).await;
+    let first = a.wait(4, |b| f32_at(b, 19) != 0.0).await;
+    let next = a.get(4).await;
+    assert_eq!(i32_at(&next, 1), i32_at(&first, 1) + 1);
+    // Four increments of 96/240 units/s between successive 60 Hz packets.
+    let v = f32_at(&first, 19).abs();
+    let dx = (f32_at(&next, 11) - f32_at(&first, 11)).abs();
+    let expected: f32 = (1..=4).map(|i| (v + i as f32 * 0.4) / 240.0).sum();
+    assert!((dx - expected).abs() < 0.0001, "{dx} vs {expected}");
+}
+
+#[tokio::test]
 async fn maps_are_listed_chosen_and_forgotten() {
     let s = start(18111).await;
     let p = s.1;

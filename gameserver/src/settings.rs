@@ -48,6 +48,8 @@ pub struct Settings {
     pub afk_timeout_team_winning: f64,
     pub defuse_disable_team_balancing: bool,
     pub defuse_disable_map_vote: bool,
+    /// Zero includes every other map in the rotation.
+    pub defuse_map_vote_choices: usize,
     pub defuse_late_spectate: bool,
     pub defuse_timer_starting: i32,
     pub defuse_timer_playing: i32,
@@ -121,6 +123,8 @@ impl Default for Rules {
 pub struct Common {
     #[serde(flatten)]
     pub rules: Rules,
+    /// Movement integrates separately from the fixed 60 Hz protocol clock.
+    pub movement_hz: i32,
     /// Ticks between two position packets.
     pub position_interval: i32,
     /// The same for players with little lag; never slower than the others.
@@ -144,6 +148,7 @@ pub enum Kind {
     Off,
     /// Ticks of 1/60 s, shown in seconds.
     Frames { min: i64, max: i64 },
+    Hertz { rates: &'static [i64] },
     /// Ticks between two updates, shown as updates per second.
     Rate { ticks: &'static [i64] },
     /// A share from 0 to 1, shown in percent.
@@ -253,9 +258,11 @@ pub const FIELDS: &[Field] = &[
     field("Rounds", "DEFUSE_TIMER_CAPTURED", "Bomb timer", "", int(5, 600, "seconds"), DEFUSE),
     advanced(field("Rounds", "DEFUSE_TIMER_ENDING", "After a round", "At least 10 seconds when there is a map vote.", int(1, 120, "seconds"), DEFUSE)),
     field("Rounds", "DEFUSE_SWITCH_TEAMS_EVERY", "Switch sides every", "", int(1, 1000, "rounds"), DEFUSE),
-    field("Rounds", "DEFUSE_SWITCH_MAP_EVERY", "Switch map every", "", int(1, 1000, "rounds"), DEFUSE),
+    field("Rounds", "DEFUSE_SWITCH_MAP_EVERY", "Switch map every", "Applies when both teams are playing. In practice, voting opens after every round.", int(1, 1000, "rounds"), DEFUSE),
     field("Rounds", "DEFUSE_LATE_SPECTATE", "Latecomers watch", "Whoever joins after the bomb was planted watches until the next round. When off, they play at once.", Kind::Bool, DEFUSE),
     field("Rounds", "DEFUSE_DISABLE_MAP_VOTE", "Map votes", "Players vote for the next map. When off, the maps take turns.", Kind::Off, DEFUSE),
+    field("Rounds", "DEFUSE_MAP_VOTE_CHOICES", "Maps per vote", "Pick this many other maps at random. Any amount includes every other map in the rotation.",
+        Kind::Choice { options: &["Any amount", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"] }, DEFUSE),
 
     field("Bomb and money", "DEFUSE_PLANT_TIME", "Time to plant", "", int(1, 60, "seconds"), DEFUSE),
     field("Bomb and money", "DEFUSE_DEFUSE_TIME", "Time to defuse", "", int(1, 60, "seconds"), DEFUSE),
@@ -294,6 +301,7 @@ pub const COMMON: &[Field] = &[
     advanced(field("Superpowers", "SUPERPOWER_COOLDOWN", "Time to recharge", "In seconds.", Kind::Times { min: 1.0, max: 600.0 }, &[EVERYWHERE])),
     field("Superpowers", "DEADLY_GRENADES", "Deadly grenades", "When off, grenades only destroy towers and leave helicopters alone. This does not change the EMPs of Defuse.", Kind::Bool, &[EVERYWHERE]),
 
+    field("Smoothing", "MOVEMENT_HZ", "Movement simulation", "How often the server moves helicopters and clones. Higher rates use more CPU. Shooting and game timers stay at 60 Hz.", Kind::Hertz { rates: &[30, 60, 120, 240] }, &[EVERYWHERE]),
     field("Smoothing", "POSITION_INTERVAL", "Position updates", "How often players are told where the others are; the game smooths what is in between. The original sends 15 per second. More is snappier, but takes more traffic and can jitter on bad connections.", RATES, &[EVERYWHERE]),
     field("Smoothing", "LOW_LAG_INTERVAL", "Position updates with little lag", "For players with a low ping, for example on the same computer or network. They never get fewer than the others.", RATES, &[EVERYWHERE]),
     field("Smoothing", "LOW_LAG_PING", "Highest ping for little lag", "The Rooms page shows the ping of every player.", int(1, 500, "ms"), &[EVERYWHERE]),
@@ -323,7 +331,7 @@ impl Field {
                 let what = format!("{:.2} to {:.2} seconds", min as f64 / 60.0, max as f64 / 60.0);
                 json!(v.as_i64().filter(|n| (min..=max).contains(n)).ok_or_else(|| bad(&what))?)
             }
-            Kind::Rate { ticks } => json!(v.as_i64().filter(|n| ticks.contains(n)).ok_or_else(|| bad("not one of the choices"))?),
+            Kind::Rate { ticks } | Kind::Hertz { rates: ticks } => json!(v.as_i64().filter(|n| ticks.contains(n)).ok_or_else(|| bad("not one of the choices"))?),
             Kind::Share => json!(v.as_f64().filter(|n| (0.0..=1.0).contains(n)).ok_or_else(|| bad("0 to 100 percent"))?),
             Kind::Int { min, max, .. } => {
                 json!(v.as_i64().filter(|n| (min..=max).contains(n)).ok_or_else(|| bad(&format!("a whole number from {min} to {max}")))?)
@@ -407,6 +415,7 @@ impl Default for Common {
     fn default() -> Self {
         Common {
             rules: Rules::default(),
+            movement_hz: TICK_RATE,
             position_interval: POSITION_INTERVAL,
             low_lag_interval: POSITION_INTERVAL,
             low_lag_ping: 40,
@@ -454,6 +463,10 @@ impl Common {
     /// a ping around the limit does not switch back and forth.
     pub fn little_lag(&self, ping: i32, before: bool) -> bool {
         ping > 0 && ping <= if before { self.low_lag_ping * 5 / 4 } else { self.low_lag_ping }
+    }
+    /// Time slices per protocol tick. At 30 Hz movement skips alternate ticks.
+    pub fn movement_steps(&self) -> i32 {
+        (self.movement_hz / TICK_RATE).max(1)
     }
     /// Ticks between two position packets for a player.
     pub fn interval(&self, little_lag: bool) -> i32 {
@@ -514,13 +527,14 @@ impl Settings {
             afk_timeout_team_winning: 1.0,
             defuse_disable_team_balancing: false,
             defuse_disable_map_vote: false,
+            defuse_map_vote_choices: 5,
             defuse_late_spectate: true,
             defuse_timer_starting: 10,
             defuse_timer_playing: 180,
             defuse_timer_captured: 60,
             defuse_timer_ending: 5,
             defuse_switch_teams_every: 5,
-            defuse_switch_map_every: 10,
+            defuse_switch_map_every: 5,
             restart_delay: 30,
             xp_multiplier: 1.0,
             xp_kept_percent: 50.0,

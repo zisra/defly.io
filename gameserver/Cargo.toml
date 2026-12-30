@@ -25,6 +25,7 @@ bytes = "1"
 base64 = "0.22"
 rustc-hash = "2"
 getrandom = "0.3"
+if-addrs = "0.16.0"
 
 [dev-dependencies]
 tokio-tungstenite = "0.28"

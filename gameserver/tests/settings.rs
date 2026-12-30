@@ -61,13 +61,52 @@ fn common(v: Value) -> Arc<Common> {
 }
 
 #[test]
+fn defuse_map_vote_sizes() {
+    let maps = (0..15).map(|i| Map::empty(&format!("Map {i}"), 200.0, 200.0)).collect();
+    let mut w = World::new(Config::new(Mode::Defuse, maps));
+    w.set_seed(42);
+    w.map_index = 7;
+    assert_eq!(w.cfg.s.defuse_map_vote_choices, 5);
+    let mut samples = std::collections::HashSet::new();
+    for _ in 0..10 {
+        assert!(w.open_vote());
+        assert_eq!(w.ballot.len(), 5);
+        samples.insert(w.ballot.clone());
+    }
+    assert!(samples.len() > 1, "the alternatives vary between votes");
+    let size = |n| values(json!({"DEFUSE_MAP_VOTE_CHOICES": n}));
+    for n in 0..=10 {
+        w.cfg.s = Settings::with(Mode::Defuse, &size(n)).unwrap();
+        assert!(w.open_vote());
+        let unique: std::collections::HashSet<_> = w.ballot.iter().copied().collect();
+        assert_eq!(unique.len(), w.ballot.len());
+        assert!(!unique.contains(&7));
+        assert_eq!(unique.len(), if n == 0 { 14 } else { n });
+    }
+    assert!(Settings::with(Mode::Defuse, &size(11)).is_err());
+    assert!(Settings::with(Mode::Team, &size(5)).is_err());
+    w.next_map();
+    assert_eq!(w.map_index, 8, "no votes follows rotation even with a random ballot");
+    w.cfg.maps.truncate(3);
+    w.map_index = 0;
+    assert!(w.open_vote());
+    assert_eq!(w.ballot, [1, 2]);
+    w.next_map();
+    w.cfg.maps.truncate(1);
+    w.map_index = 0;
+    assert!(!w.open_vote());
+}
+
+#[test]
 fn settings_for_all_games_are_not_part_of_a_mode() {
     let usual = Common::default();
     assert_eq!(usual.values().len(), COMMON.len());
     assert_eq!(Common::with(&usual.values()).unwrap(), usual);
     assert!(usual.changes().is_empty(), "defaults are not stored");
+    assert_eq!(usual.movement_hz, 60);
     assert_eq!((usual.position_interval, usual.interval(true)), (4, 4), "the rate of the original for everybody");
     for (v, why) in [
+        (json!({"MOVEMENT_HZ": 90}), "not one of the choices"),
         (json!({"POSITION_INTERVAL": 5}), "not one of the choices"),
         (json!({"LOW_LAG_PING": 0}), "from 1 to 500"),
         (json!({"BOTS": 1}), "not a setting for all games"),
@@ -614,6 +653,90 @@ fn bullets(r: &mut Receiver<Bytes>) -> Vec<[f32; 4]> {
 fn hold(w: &mut defly::room::World, id: i32, flags: u8, dist: f32) {
     let m = [&[2, flags][..], &0f32.to_be_bytes(), &0f32.to_be_bytes(), &[0, 1], &dist.to_be_bytes()].concat();
     w.message(id, &m);
+}
+
+#[test]
+fn movement_rate_is_independent_of_the_protocol_clock() {
+    for hz in [30, 60, 120, 240] {
+        let mut w = world(Mode::Ffa, json!({"MAP_SIZE": 300, "RESPAWN_XP": 10500}));
+        let (id, mut rx) = join(&mut w);
+        w.players.get_mut(&id).unwrap().p = (150.0, 150.0);
+        w.message(id, &[6, 2]);
+        w.message(id, &[&[7u8][..], &0f32.to_be_bytes(), &5f32.to_be_bytes()].concat());
+        w.common = common(json!({"MOVEMENT_HZ": hz, "POSITION_INTERVAL": 3}));
+        read(&mut rx);
+        hold(&mut w, id, 2, 20.0);
+        // After two protocol ticks the helicopter is still accelerating.
+        w.step();
+        if hz == 30 {
+            assert_eq!(w.players[&id].p.0, 150.0);
+        }
+        w.step();
+        let distance: f64 = (1..=hz / 30).map(|i| 96.0 * i as f64 / (hz * hz) as f64).sum();
+        let p = &w.players[&id];
+        assert!((p.p.0 - 150.0 - distance).abs() < 1e-8, "{hz} Hz");
+        assert!((p.clone.as_ref().unwrap().p.0 - 150.0 + distance).abs() < 1e-8);
+        for _ in 2..60 { w.step(); }
+        let p = &w.players[&id];
+        assert_eq!(p.sp_left, 540);
+        assert_eq!(p.v.0, 7.0);
+        let x = p.p.0;
+        let cx = p.clone.as_ref().unwrap().p.0;
+        hold(&mut w, id, 3, 20.0);
+        run(&mut w, 1.0);
+        let p = &w.players[&id];
+        assert!((p.p.0 - x - 7.0).abs() < 1e-8);
+        assert!((p.clone.as_ref().unwrap().p.0 - cx - 7.0).abs() < 1e-8);
+        assert_eq!(p.sp_left, 480);
+        let packets = read(&mut rx);
+        assert_eq!(packets.iter().filter(|b| b[0] == 4).count(), 40);
+        let ticks: Vec<_> = packets.iter().filter(|b| b[0] == 13)
+            .map(|b| i32::from_be_bytes(b[1..5].try_into().unwrap())).collect();
+        assert_eq!(ticks.len(), 4);
+        assert_eq!(ticks[2] - ticks[0], 45);
+    }
+}
+
+#[test]
+fn clone_shots_show_the_clone_but_credit_the_player_after_expiry() {
+    for mode in [Mode::Ffa, Mode::Team] {
+        let mut w = world(mode, json!({"MAP_SIZE": 300, "RESPAWN_XP": 4100}));
+        let (a, mut rx) = join(&mut w);
+        let (b, _other) = join(&mut w);
+        if mode == Mode::Team {
+            pick(&mut w, a, 2);
+            pick(&mut w, b, 3);
+        }
+        w.players.get_mut(&a).unwrap().p = (150.0, 150.0);
+        // Only the clone's diagonal shot can hit this target.
+        w.players.get_mut(&b).unwrap().p = (156.0, 157.0);
+        run(&mut w, 1.0);
+        w.message(a, &[6, 2]);
+        w.players.get_mut(&a).unwrap().sp_charge = 100.0;
+        w.message(a, &[&[7u8][..], &0f32.to_be_bytes(), &5f32.to_be_bytes()].concat());
+        let p = w.players.get_mut(&a).unwrap();
+        p.sp_left = 2;
+        let xp = p.xp;
+        let clone = p.clone.as_mut().unwrap();
+        clone.p = (150.0, 160.0);
+        let cid = clone.id;
+        read(&mut rx);
+        hold(&mut w, a, 1, 20.0);
+        w.step();
+        hold(&mut w, a, 0, 20.0);
+        run(&mut w, 0.7);
+        let packets = read(&mut rx);
+        let field = |m: &Bytes, i: usize| i32::from_be_bytes(m[i..i+4].try_into().unwrap());
+        let shots: Vec<_> = packets.iter().filter(|m| m[0] == 13).map(|m| (field(m, 9), field(m, 13))).collect();
+        let owner = if mode == Mode::Team { 2 } else { a };
+        assert_eq!(shots, [(owner, a), (owner, cid)]);
+        let death = packets.iter().find(|m| m[0] == 10 && field(m, 1) == b).unwrap();
+        assert_eq!(field(death, 6), a);
+        let p = &w.players[&a];
+        assert!(p.clone.is_none());
+        assert_eq!((p.kills, p.score, w.players[&b].deaths), (1, 500, 1));
+        assert_eq!(p.xp - xp, if mode == Mode::Team { 500.0 } else { 0.0 });
+    }
 }
 
 /// Measured in the live game on 2026-12-23.

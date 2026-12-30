@@ -312,9 +312,14 @@ const CONTROLS = {
     return flat ? [cell("Width", width), cell("Height", height)] : [cell("Width", width)];
   },
   off: (f, v, set) => CONTROLS.bool(f, !v, (on) => set(!on)),
-  rate: (f, v, set) => el("select", { ariaLabel: f.label, onchange: (e) => set(+e.target.value) }, f.kind.ticks.map((t) => el("option", { value: t, selected: t === v }, `${60 / t} per second`))),
+  hertz: (f, v, set) => el("select", { ariaLabel: f.label, onchange: (e) => set(+e.target.value) }, f.kind.rates.map((hz) => el("option", { value: hz, selected: hz === v }, `${hz} Hz`))),
+  rate: (f, v, set) => el("select", { ariaLabel: f.label, onchange: (e) => set(+e.target.value) }, f.kind.ticks.map((t) => el("option", { value: t, selected: t === v }, `${60 / t} Hz`))),
   bool: (f, v, set) => el("input", { type: "checkbox", className: "switch", checked: v, ariaLabel: f.label, onchange: (e) => set(e.target.checked) }),
-  choice: (f, v, set) => el("select", { ariaLabel: f.label, onchange: (e) => set(+e.target.value) }, f.kind.options.map((o, i) => el("option", { value: i, selected: i === v }, o))),
+  choice: (f, v, set) => {
+    const options = f.kind.options.map((o, i) => el("option", { value: i, selected: i === v }, o));
+    if (f.key === "DEFUSE_MAP_VOTE_CHOICES") options.push(options.shift()); // Any amount comes last.
+    return el("select", { ariaLabel: f.label, onchange: (e) => set(+e.target.value) }, options);
+  },
   xp: (f, v, set) => {
     const level = (xp) => schema.xp.findLastIndex((need) => xp >= need);
     const xp = number(f, v, (n) => { lv.value = level(n); set(n); }, { min: 0, max: schema.xp.at(-1), step: 1 });

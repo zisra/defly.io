@@ -69,6 +69,7 @@ fn organizer_chat_is_red_and_prefixed() {
     cfg.tournament = true;
     let mut w = World::new(cfg);
     let mut player = Client::join(&mut w, "Player");
+    steps(&mut w, 2);
     let mut organizer_client = Client::join(&mut w, "Owner");
     organizer(&mut w, organizer_client.id, 1, "CODE");
     player.read();
@@ -91,6 +92,60 @@ fn triangle(w: &mut World, owner: i32, by: i32, at: (f64, f64), size: f64) -> Ve
         w.t.add_line(owner, by, d[i], d[(i + 1) % 3]);
     }
     d
+}
+
+/// Capture the left side of a 60 by 30 field.
+fn capture_strip(w: &mut World, id: i32, width: f64) {
+    let owner = w.owner_id(id);
+    let d = [(0.0, 0.0), (width, 0.0), (width, 30.0), (0.0, 30.0)]
+        .map(|p| w.t.add_dot(owner, id, p, 1, 0.0, w.tick));
+    for i in 0..4 {
+        w.t.add_line(owner, id, d[i], d[(i + 1) % 4]);
+    }
+}
+
+#[test]
+fn solo_capture_wins_without_a_kill_prompt() {
+    for mode in [Mode::Ffa, Mode::Team] {
+        for width in [47.0, 48.0, 60.0] {
+            let mut cfg = Config::new(mode, vec![Map::open_field(60.0, 30.0, 0)]);
+            cfg.s.bots = 0;
+            cfg.s.respawn_xp = 10500;
+            let mut w = World::new(cfg);
+            let mut a = Client::join(&mut w, "solo");
+            if mode == Mode::Team {
+                pick(&mut w, a.id, 2);
+            }
+            assert!(w.players[&a.id].alive);
+            a.read();
+            capture_strip(&mut w, a.id, width);
+            steps(&mut w, LEADERBOARD_INTERVAL);
+            let packets = a.read();
+            let win = packets.iter().position(|p| p[0] == 40);
+            assert_eq!(win.is_some(), width >= 48.0, "{mode:?}, width {width}");
+            if let Some(win) = win {
+                let score = packets[..win].iter().find(|p| p[0] == 11).expect("final stats before victory");
+                assert_eq!(f32_at(score, 9), (width * 30.0) as f32);
+                assert!(!packets.iter().any(|p| p[0] == 54));
+            }
+        }
+    }
+}
+
+#[test]
+fn capture_waits_for_a_live_rival_but_not_one_who_left() {
+    let mut w = World::new(Config::new(Mode::Ffa, vec![field("f", 60.0, 30.0)]));
+    let mut a = Client::join(&mut w, "leader");
+    let b = Client::join(&mut w, "rival");
+    w.players.get_mut(&a.id).unwrap().p = (10.0, 15.0);
+    w.players.get_mut(&b.id).unwrap().p = (55.0, 15.0);
+    capture_strip(&mut w, a.id, 48.0);
+    steps(&mut w, LEADERBOARD_INTERVAL);
+    assert!(w.finished.is_none() && w.players[&b.id].alive);
+    assert_eq!(a.only(54).len(), 1);
+    w.leave(b.id);
+    steps(&mut w, LEADERBOARD_INTERVAL);
+    assert_eq!(a.only(40).len(), 1);
 }
 
 #[test]
@@ -160,29 +215,73 @@ fn a_destroyed_tower_tells_where_it_was() {
 #[test]
 fn maps_are_voted_for() {
     let maps = ["One", "Two", "<Three>"].map(|n| field(n, 200.0, 200.0)).to_vec();
-    let mut w = World::new(Config::new(Mode::Ffa, maps));
+    let mut w = World::new(Config::new(Mode::Defuse, maps));
     let mut a = Client::join(&mut w, "a");
     let mut b = Client::join(&mut w, "b");
+    pick(&mut w, a.id, 2);
+    pick(&mut w, b.id, 3);
     w.message(a.id, &[13, 2]); // Too early, must not count.
     w.open_vote();
     let p = &a.only(48)[0];
-    assert_eq!(p[1], 3);
+    assert_eq!(p[1], 2);
     let mut at = 2;
     let mut list = vec![];
-    for _ in 0..3 {
+    for _ in 0..p[1] {
         list.push((p[at], text_at(p, at + 1)));
         at += 2 + p[at + 1] as usize * 2;
     }
     assert_eq!(at, p.len());
-    assert_eq!(list, [(1, "Two".into()), (2, "Three".into()), (0, "One".into())]);
+    assert_eq!(list, [(1, "Two".into()), (2, "Three".into())]);
     assert_eq!(b.only(48).len(), 1);
     w.message(a.id, &[13, 2]);
     w.message(b.id, &[13, 99]); // Not on the ballot.
     w.next_map();
     assert_eq!(w.map.name, "Three");
     w.open_vote();
+    assert_eq!(w.ballot, [0, 1]);
+    w.message(a.id, &[13, 2]); // Cannot vote to replay the current map.
     w.next_map();
     assert_eq!(w.map.name, "One", "without votes the rotation goes on");
+}
+
+#[test]
+fn defuse_votes_after_each_practice_round_and_every_fifth_competitive_round() {
+    let maps = ["One", "Two", "Three"].map(|n| field(n, 200.0, 200.0)).to_vec();
+    let mut cfg = Config::new(Mode::Defuse, maps);
+    cfg.s.defuse_timer_starting = 1;
+    cfg.s.defuse_timer_playing = 1;
+    cfg.s.defuse_timer_ending = 1;
+    let mut w = World::new(cfg);
+    let mut a = Client::join(&mut w, "a");
+    pick(&mut w, a.id, 2);
+    steps(&mut w, 2 * TICK_RATE);
+    assert!(a.only(48).is_empty(), "no vote on joining or during practice");
+    steps(&mut w, 1);
+    assert_eq!(a.only(48).len(), 1);
+    assert_eq!(w.ballot, [1, 2]);
+    w.message(a.id, &[13, 2]);
+    steps(&mut w, 10 * TICK_RATE);
+    assert_eq!(w.map.name, "Three", "the solo player chose the next practice map");
+    assert!(w.ballot.is_empty());
+    steps(&mut w, 2 * TICK_RATE);
+    assert_eq!(a.only(48).len(), 1);
+    assert_eq!(w.ballot, [0, 1]);
+    w.message(a.id, &[13, 0]);
+    // The other team joins during the vote. Start round one on the selected map.
+    let b = Client::join(&mut w, "b");
+    pick(&mut w, b.id, 3);
+    steps(&mut w, 1);
+    assert!(w.ballot.is_empty());
+    assert_eq!((w.round.number, w.map.name.as_str()), (1, "One"));
+    steps(&mut w, 14 * TICK_RATE - 1);
+    assert!(a.only(48).is_empty(), "no vote before the end of round five");
+    steps(&mut w, 1);
+    assert_eq!(a.only(48).len(), 1);
+    assert_eq!(w.ballot, [1, 2]);
+    w.message(a.id, &[13, 2]);
+    steps(&mut w, 10 * TICK_RATE);
+    assert_eq!(w.map.name, "Three");
+    assert!(w.ballot.is_empty());
 }
 
 #[test]
@@ -209,6 +308,26 @@ fn team_choice_knows_names_and_event_looks() {
 }
 
 #[test]
+fn organizer_camera_has_no_name_or_badge() {
+    for mode in [Mode::Ffa, Mode::Team] {
+        let mut cfg = Config::new(mode, vec![field("f", 400.0, 200.0)]);
+        cfg.tournament = true;
+        cfg.organizer_code = Some("CODE".into());
+        let mut w = World::new(cfg);
+        let mut o = Client::join(&mut w, "Player");
+        w.step();
+        organizer(&mut w, o.id, 1, "CODE");
+        steps(&mut w, 3);
+        let got = o.read();
+        assert_eq!(got.iter().filter(|p| p[0] == 2).count(), 1, "no ordinary spawn first");
+        let camera = got.iter().find(|p| p[0] == 29 && i32_at(p, 1) == o.id).unwrap();
+        assert_eq!(text_at(camera, 5), "");
+        assert_eq!(camera.last(), Some(&0));
+        assert!(w.players[&o.id].ghost && !w.players[&o.id].alive && w.log.is_empty());
+    }
+}
+
+#[test]
 fn organizer_watches_and_restarts() {
     let mut cfg = Config::new(Mode::Ffa, vec![field("f", 400.0, 200.0)]);
     cfg.organizer_code = Some("CODE".into());
@@ -218,6 +337,7 @@ fn organizer_watches_and_restarts() {
     let b = Client::join(&mut w, "b");
     let mut o = Client::join(&mut w, "org");
     let id = o.id;
+    steps(&mut w, 2); // Also support switching to organizer after a normal spawn.
     let guess = Client::join(&mut w, "guess");
     organizer(&mut w, guess.id, 1, "WRONG");
     assert!(!w.players.contains_key(&guess.id), "the client could not play any more");
@@ -274,6 +394,7 @@ fn organizers_fly_three_times_as_fast_and_see_the_map_in_time() {
     cfg.tournament = true;
     let mut w = World::new(cfg);
     let mut a = Client::join(&mut w, "a");
+    steps(&mut w, 2);
     let speed = |c: &mut Client| {
         let init = c.only(2).pop().unwrap();
         [37, 41, 45].map(|i| f32_at(&init, i))

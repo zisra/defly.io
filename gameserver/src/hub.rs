@@ -797,22 +797,37 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, mut cfg: Config, rx: Receiver<Cmd>) {
             }
         }
         let start = Instant::now();
+        let mut sleeping = Duration::ZERO;
         let ok = catch_unwind(AssertUnwindSafe(|| {
             world.common = hub.common();
-            while let Ok(c) = rx.try_recv() {
-                match c {
-                    Cmd::Configure(c) => {
-                        cfg = *c;
-                        world.next = Some(cfg.clone());
+            // Sample fresh inputs at each movement step. Only the final step
+            // advances the 60 Hz clock used by bullets, bots, timers and clients.
+            let steps = world.common.movement_steps() as u32;
+            for part in 1..=steps {
+                while let Ok(c) = rx.try_recv() {
+                    match c {
+                        Cmd::Configure(c) => {
+                            cfg = *c;
+                            world.next = Some(cfg.clone());
+                        }
+                        Cmd::Retire => {
+                            end = Some(Instant::now() + Duration::from_secs(RETIRE_SECONDS));
+                            let text = format!("This room closes in {RETIRE_SECONDS} seconds for new settings. Join again to play on.");
+                            world.alert(&text);
+                        }
+                        c => if !apply(&mut world, &crew, &host, c) {
+                            return false;
+                        },
                     }
-                    Cmd::Retire => {
-                        end = Some(Instant::now() + Duration::from_secs(RETIRE_SECONDS));
-                        let text = format!("This room closes in {RETIRE_SECONDS} seconds for new settings. Join again to play on.");
-                        world.alert(&text);
+                }
+                if part < steps {
+                    world.move_players();
+                    let now = Instant::now();
+                    let deadline = next + step * part / steps;
+                    if deadline > now {
+                        std::thread::sleep(deadline - now);
+                        sleeping += now.elapsed();
                     }
-                    c => if !apply(&mut world, &crew, &host, c) {
-                        return false;
-                    },
                 }
             }
             if crate::pirates::plays(&world.cfg) {
@@ -824,7 +839,7 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, mut cfg: Config, rx: Receiver<Cmd>) {
             } else if world.cfg.mode == Mode::Duel {
                 host.tick(&mut world, cfg.s.duel_bot);
             }
-            world.step();
+            world.finish_tick();
             true
         }));
         match ok {
@@ -844,7 +859,7 @@ fn run(hub: Arc<Hub>, room: Arc<Room>, mut cfg: Config, rx: Receiver<Cmd>) {
             hub.finish(code, Results::of(&world));
             published = Some(Instant::now());
         }
-        let us = start.elapsed().as_micros() as u64;
+        let us = (start.elapsed() - sleeping).as_micros() as u64;
         (sum, peak, n) = (sum + us, peak.max(us), n + 1);
         if n == TICK_RATE as u64 {
             room.stats.mean_us.store((sum / n) as u32, Relaxed);

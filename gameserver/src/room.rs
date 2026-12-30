@@ -12,6 +12,7 @@ use crate::stats::Standing;
 use crate::territory::*;
 use bytes::Bytes;
 use rustc_hash::{FxHashMap, FxHashSet};
+use std::collections::VecDeque;
 use std::sync::Arc;
 use tokio::sync::mpsc::Sender;
 
@@ -216,7 +217,10 @@ impl Player {
 pub struct Bullet {
     pub id: i32,
     pub owner: i32,
+    /// Player responsible for damage, scoring and bullet cleanup.
     creator: i32,
+    /// Helicopter shown firing in packet 13, even if its clone has since expired.
+    shooter: i32,
     pub p: P,
     last: P,
     pub v: P,
@@ -229,7 +233,7 @@ pub struct Bullet {
 impl Bullet {
     /// One that only exists to find out where it would fly.
     pub(crate) fn trial(p: P, v: P) -> Bullet {
-        Bullet { id: 0, owner: 0, creator: 0, p, last: p, v, life: 0, since: 0, harmless: false }
+        Bullet { id: 0, owner: 0, creator: 0, shooter: 0, p, last: p, v, life: 0, since: 0, harmless: false }
     }
 
     /// Flies for one tick between these walls; true if it bounces.
@@ -290,6 +294,8 @@ pub struct World {
     pub map_index: usize,
     pub t: Territory,
     pub players: FxHashMap<i32, Player>,
+    /// Tournament FFA joins awaiting the optional organizer command (tick, id).
+    pending_ffa: VecDeque<(i32, i32)>,
     pub bullets: Vec<Bullet>,
     pub throws: Vec<Throw>,
     /// Flashbangs of the last seconds: owner, where they were thrown from, tick.
@@ -346,6 +352,7 @@ impl World {
             reach: Reach::default(),
             map_index: 0,
             players: FxHashMap::default(),
+            pending_ffa: VecDeque::new(),
             bullets: Vec::new(),
             throws: Vec::new(),
             flashes: Vec::new(),
@@ -528,16 +535,25 @@ impl World {
         }
         self.send_extras(id);
         match self.cfg.mode {
-            Mode::Ffa => {
-                self.players.get_mut(&id)?.joined = true;
-                self.reset_progress(id, 0.0);
-                self.announce(id);
-                self.enter(id);
-            }
+            // The browser sends the organizer code immediately after the normal hello.
+            // Give it one full tick to arrive before spawning and recording a player.
+            Mode::Ffa if self.cfg.organizer_code.is_some() => self.pending_ffa.push_back((self.tick + 2, id)),
+            Mode::Ffa => self.join_ffa(id),
             Mode::Team | Mode::Defuse => self.send_teams(id),
             Mode::Duel => self.enter_lobby(id),
         }
         Some(())
+    }
+
+    fn join_ffa(&mut self, id: i32) {
+        let Some(p) = self.players.get_mut(&id) else { return };
+        if p.joined {
+            return; // Already joined as an organizer.
+        }
+        p.joined = true;
+        self.reset_progress(id, 0.0);
+        self.announce(id);
+        self.enter(id);
     }
 
     /// Event skins and team looks. The client only takes team names and colors
@@ -586,7 +602,9 @@ impl World {
     }
 
     pub fn meta(&self, p: &Player) -> Bytes {
-        W::op(29).i32(p.id).str(&p.name).i32(self.skin(p)).i32(self.owner_team(p)).u8(p.badge).done()
+        // The camera's helicopter is invisible, but its name is drawn separately.
+        let name = if p.ghost { "" } else { &p.name };
+        W::op(29).i32(p.id).str(name).i32(self.skin(p)).i32(self.owner_team(p)).u8(p.badge).done()
     }
     /// Tells whose clone it is, and that it looks like its owner.
     fn clone_metas(&self, p: &Player) -> Option<[Bytes; 2]> {
@@ -1208,15 +1226,15 @@ impl World {
     // ---- movement ----
 
     #[allow(clippy::too_many_arguments)]
-    fn drive(s: &Rules, p: &mut P, v: &mut P, moving: bool, dir: f64, f: f64, solid: bool, t: &Territory, near: &mut Vec<i32>) {
+    fn drive(s: &Rules, p: &mut P, v: &mut P, moving: bool, dir: f64, f: f64, dt: f64, solid: bool, t: &Territory, near: &mut Vec<i32>) {
         let (top, acceleration, friction) = (s.player_speed, s.player_acceleration, s.player_friction);
         let last = *p;
         if moving {
-            v.0 += dir.cos() * acceleration * f * DT;
-            v.1 += dir.sin() * acceleration * f * DT;
+            v.0 += dir.cos() * acceleration * f * dt;
+            v.1 += dir.sin() * acceleration * f * dt;
         } else {
             let s = v.0.hypot(v.1);
-            let k = if s > 1e-9 { (s - friction * f * DT).max(0.0) / s } else { 0.0 };
+            let k = if s > 1e-9 { (s - friction * f * dt).max(0.0) / s } else { 0.0 };
             *v = (v.0 * k, v.1 * k);
         }
         let s = v.0.hypot(v.1);
@@ -1224,7 +1242,7 @@ impl World {
         if s > max {
             *v = (v.0 / s * max, v.1 / s * max);
         }
-        *p = t.bounds.clamp((p.0 + v.0 * DT, p.1 + v.1 * DT));
+        *p = t.bounds.clamp((p.0 + v.0 * dt, p.1 + v.1 * dt));
         if solid && (v.0 != 0.0 || v.1 != 0.0) {
             Self::slide(p, last, t, near);
         }
@@ -1248,7 +1266,12 @@ impl World {
         }
     }
 
-    fn move_players(&mut self) {
+    pub(crate) fn move_players(&mut self) {
+        let hz = self.common.movement_hz;
+        if hz < TICK_RATE && self.tick % (TICK_RATE / hz) != 0 {
+            return;
+        }
+        let dt = 1.0 / hz as f64;
         let mut near = Vec::new();
         let frozen: FxHashSet<i32> = self.players.values().filter(|p| self.frozen(p)).map(|p| p.id).collect();
         let at: FxHashMap<i32, P> = if self.players.values().any(|p| p.ghost) {
@@ -1262,7 +1285,7 @@ impl World {
                 match at.get(&p.spectate) {
                     // Stays with the followed player, to take over from there.
                     Some(at) => (p.p, p.v) = (*at, (0.0, 0.0)),
-                    None => Self::drive(&self.cfg.rules, &mut p.p, &mut p.v, i.moving, i.move_dir, ORGANIZER_SPEED, false, &self.t, &mut near),
+                    None => Self::drive(&self.cfg.rules, &mut p.p, &mut p.v, i.moving, i.move_dir, ORGANIZER_SPEED, dt, false, &self.t, &mut near),
                 }
                 continue;
             }
@@ -1275,13 +1298,13 @@ impl World {
             // Whoever loses the connection stops instead of crashing into a wall
             // (changelog of 2019-01-31). The client repeats its input every 0.5 s.
             let lost = p.net.is_some() && self.tick - p.last_input > CONNECTION_LOST;
-            Self::drive(&self.cfg.rules, &mut p.p, &mut p.v, i.moving && !lost, i.move_dir, f, true, &self.t, &mut near);
+            Self::drive(&self.cfg.rules, &mut p.p, &mut p.v, i.moving && !lost, i.move_dir, f, dt, true, &self.t, &mut near);
             if let Some(c) = p.clone.as_mut() {
                 // The clone has the speed of its owner, mirrored unless the owner shoots (live).
                 let turn = if i.shoot { 1.0 } else { -1.0 };
                 let last = c.p;
                 c.v = (p.v.0 * turn, p.v.1 * turn);
-                c.p = self.t.bounds.clamp((c.p.0 + c.v.0 * DT, c.p.1 + c.v.1 * DT));
+                c.p = self.t.bounds.clamp((c.p.0 + c.v.0 * dt, c.p.1 + c.v.1 * dt));
                 Self::slide(&mut c.p, last, &self.t, &mut near);
             }
         }
@@ -1302,20 +1325,20 @@ impl World {
         let owner = self.owner_of(p);
         let speed = bullet_speed(self.cfg.rules.bullet_speed, p.skills[BULLET_SPD] as i32);
         let life = bullet_lifetime(self.cfg.rules.bullet_lifetime, p.skills[RANGE] as i32);
-        let mut from = vec![(p.p, p.input.aim)];
-        from.extend(p.clone.as_ref().map(|c| (c.p, p.clone_aim(c))));
+        let from = std::iter::once((id, p.p, p.input.aim))
+            .chain(p.clone.as_ref().map(|c| (c.id, c.p, p.clone_aim(c))));
         let (far, wide) = DUAL_OFFSET;
         let starts: &[(f64, f64)] =
             if p.sp_active && p.sp == SP_DUAL { &[(far, -wide), (far, wide)] } else { &[(BULLET_SPAWN_OFFSET, 0.0)] };
         let turns = self.spread(id);
-        for (at, aim) in from {
+        for (shooter, at, aim) in from {
             for turn in &turns {
                 let (s, c) = (aim + turn).sin_cos();
                 for &(d, a) in starts {
                     self.next_bullet += 1;
                     let q = (at.0 + (aim + turn + a).cos() * d, at.1 + (aim + turn + a).sin() * d);
                     self.bullets.push(Bullet {
-                        id: self.next_bullet, owner, creator: id, p: q, last: q,
+                        id: self.next_bullet, owner, creator: id, shooter, p: q, last: q,
                         v: (c * speed, s * speed), life, since: tick, harmless,
                     });
                     let i = self.bullets.len() - 1;
@@ -1336,7 +1359,7 @@ impl World {
             if seen && (!known || force) || known && force {
                 n.bullets.insert(b.id);
                 let w = W::op(13)
-                    .i32(self.tick - n.base).i32(b.id).i32(b.owner).i32(b.creator)
+                    .i32(self.tick - n.base).i32(b.id).i32(b.owner).i32(b.shooter)
                     .f32(b.p.0).f32(b.p.1).f32(b.v.0).f32(b.v.1).i32(b.life);
                 n.send(w.done());
             }
@@ -1756,10 +1779,26 @@ impl World {
 
     // ---- the tick ----
 
+    /// Advance a full protocol tick without a clock (tests and offline games).
     pub fn step(&mut self) {
+        for _ in 1..self.common.movement_steps() {
+            self.move_players();
+        }
+        self.finish_tick();
+    }
+
+    /// The room thread spaces the extra movement steps out between protocol ticks.
+    pub(crate) fn finish_tick(&mut self) {
         self.tick += 1;
         if self.parked {
             return self.step_parked();
+        }
+        while let Some(&(at, id)) = self.pending_ffa.front() {
+            if self.tick < at {
+                break;
+            }
+            self.pending_ffa.pop_front();
+            self.join_ffa(id);
         }
         self.tick_mode();
         self.move_players();
@@ -1786,9 +1825,10 @@ impl World {
             self.log_teams();
         }
         if self.tick % LEADERBOARD_INTERVAL == 0 {
+            // The victory screen reads the score and area from the last leaderboard.
+            self.send_leaderboard(None);
             self.check_victory();
             ids.retain(|id| self.players.contains_key(id)); // A new game sends people off.
-            self.send_leaderboard(None);
         }
         if self.tick % 30 == 0 {
             let owners = std::mem::take(&mut self.minimap_dirty);
@@ -2231,17 +2271,16 @@ impl World {
         }
         let counts = !self.cfg.tournament || self.cfg.reset_on_win;
         let top = areas.iter().filter(|_| counts).find(|(o, a)| **o != MAP_OWNER && **a >= limit).map_or(0, |x| *x.0);
-        if top != self.dominant {
-            self.dominant = top;
+        let won = top != 0 && !self.players.values().any(|p| p.alive && self.owner_of(p) != top);
+        if top != self.dominant && !won {
             if self.cfg.mode == Mode::Ffa {
                 self.broadcast(W::op(54).i32(top).done());
             } else if top != 0 {
                 self.alert("A team reached 80%! Its enemies can no longer respawn.");
             }
         }
-        let rivals = self.players.values().filter(|p| p.alive && self.owner_of(p) != top).count();
-        let others = self.players.values().filter(|p| p.joined && !p.ghost && self.owner_of(p) != top).count();
-        if top != 0 && rivals == 0 && others > 0 {
+        self.dominant = top;
+        if won {
             let wait = self.cfg.s.restart_delay * TICK_RATE;
             self.finished = Some(self.tick + wait);
             self.broadcast(W::op(40).i32(wait).done());
@@ -2314,8 +2353,14 @@ impl World {
         if n < 2 {
             return false;
         }
-        // The next maps in the rotation, the current one last.
-        self.ballot = (1..=n).map(|i| (self.map_index + i) % n).filter(|i| *i < 256).take(6).collect();
+        // Remove random alternatives, keeping the rest in rotation order for ties.
+        let limit = self.cfg.s.defuse_map_vote_choices;
+        let mut choices: Vec<_> = (1..n).map(|i| (self.map_index + i) % n).filter(|i| *i < 256).collect();
+        while limit > 0 && choices.len() > limit {
+            let i = (self.rand() * choices.len() as f64) as usize;
+            choices.remove(i);
+        }
+        self.ballot = choices;
         for p in self.players.values_mut() {
             p.vote = None;
         }
@@ -2330,10 +2375,15 @@ impl World {
     /// Switches to the map with the most votes; a tie or no vote at all follows
     /// the rotation.
     pub fn next_map(&mut self) {
-        let votes = |i: usize| self.players.values().filter(|p| p.vote == Some(i)).count();
-        let best = self.ballot.iter().enumerate()
-            .max_by_key(|(place, map)| (votes(**map), std::cmp::Reverse(*place))).map(|x| *x.1);
-        self.map_index = best.unwrap_or((self.map_index + 1) % self.cfg.maps.len().max(1));
+        let mut next = (self.map_index + 1) % self.cfg.maps.len().max(1);
+        let mut most = 0;
+        for &i in &self.ballot {
+            let votes = self.players.values().filter(|p| p.vote == Some(i)).count();
+            if votes > most {
+                (next, most) = (i, votes);
+            }
+        }
+        self.map_index = next;
         self.ballot.clear();
         if let Some(m) = self.cfg.maps.get(self.map_index) {
             self.map = m.clone();

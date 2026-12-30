@@ -1,6 +1,6 @@
 # How close the server is to defly.io
 
-What is confirmed, what is not, and what differs on purpose. "Measured" means seen in the live game on 2026-12-22 or 2026-12-23. Distances are in units; a square of the grid is 2 units wide.
+What is confirmed, what is not, and what differs on purpose. "Measured" means seen in the live game on 2026-12-22 or 2026-12-23 unless a later date is given. Distances are in units; a square of the grid is 2 units wide.
 
 ## Not confirmed
 
@@ -15,7 +15,7 @@ What is confirmed, what is not, and what differs on purpose. "Measured" means se
 | Joining Defuse in the middle of a round | Plays at once. Watches until the next round from the moment the bomb is planted, so not while somebody is still planting it (setting "Latecomers watch"), or if the round is over | The official changelog, which only names the planted bomb | Defuse, 3 players |
 | Losing the connection | The helicopter brakes after 1 s without a packet | The official changelog, without a time. The client repeats its input every 0.5 s and shows its warning after 1 s | Alone, by cutting the connection |
 | No room to spawn in FFA | Newcomers go to another room for 10 s | The official changelog, without details | A very full map |
-| Switching sides and maps in Defuse | After 5 and 10 rounds | The official rules (sides) and the original settings | A long Defuse game |
+| Switching sides and maps in Defuse | Both after 5 rounds | The official rules for sides. This server aligns the map vote with the side switch. The original settings used 10 rounds for maps. | A long Defuse game |
 | Map vote in Defuse | 10 s | A guess | A long Defuse game |
 | Balancing the teams between rounds | Automatic | The original settings | Defuse, several players |
 | Longest shield of towers in FFA and Defuse | 60% of the time at level 8 (45% at level 6) | The original settings. Team has 50%, which is measured | FFA, look at a tower with level 6 |
@@ -87,6 +87,8 @@ Bots still look 68 units far, because the 1v1 bot was trained that way.
 
 Gray map towers keep the same distance as others: 1.98 was refused, 2.03 was fine. Next to a gray wall
 there is no limit: 0.02 was fine. Gray walls push helicopters back instead of destroying them.
+
+In a level 20 Team session on 2026-12-29, packet 13 identified the firing helicopter as the bullet creator, including the clone. All 31 pairs of shots shared a tick. The player and clone changed velocity in the same position update on all 25 turns. Position updates were four ticks apart, so the exact movement timing between updates remains uncertain.
 
 With a second player in Team:
 

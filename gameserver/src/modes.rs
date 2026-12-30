@@ -411,7 +411,8 @@ impl World {
         self.round.number += 1;
         self.round.action = None;
         let every = |w: &World, n: i32| w.round.number > 1 && (w.round.number - 1) % n == 0;
-        let map = every(self, self.cfg.s.defuse_switch_map_every);
+        // A practice vote also applies if the other team arrives during the break.
+        let map = !self.ballot.is_empty() || (!self.round.solo && every(self, self.cfg.s.defuse_switch_map_every));
         if map {
             self.next_map();
         }
@@ -451,10 +452,11 @@ impl World {
             return;
         }
         if self.round.solo {
-            return self.broadcast(World::chat_line(0, "Practice round: the game starts when both teams have players"));
+            self.broadcast(World::chat_line(0, "Practice round: the game starts when both teams have players"));
+        } else {
+            let left = sides - (self.round.number - 1) % sides;
+            self.broadcast(World::chat_line(0, &format!("Teams will switch in {left} round(s)")));
         }
-        let left = sides - (self.round.number - 1) % sides;
-        self.broadcast(World::chat_line(0, &format!("Teams will switch in {left} round(s)")));
         if map && self.cfg.maps.len() > 1 {
             let text = format!("The map is now: {}", self.map.name);
             self.broadcast(World::chat_line(0, &text));
@@ -474,7 +476,8 @@ impl World {
     fn end_round(&mut self, winner: i32, reason: u8) {
         self.stop_action();
         let s = &self.cfg.s;
-        let (ask, end) = (!s.defuse_disable_map_vote && self.round.number % s.defuse_switch_map_every == 0, s.defuse_timer_ending);
+        let ask = !s.defuse_disable_map_vote && (self.round.solo || self.round.number % s.defuse_switch_map_every == 0);
+        let end = s.defuse_timer_ending;
         let vote = ask && self.open_vote();
         let seconds = if vote { end.max(VOTE_SECONDS) } else { end };
         self.set_phase(Phase::Ended, seconds);

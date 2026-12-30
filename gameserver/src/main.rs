@@ -130,11 +130,19 @@ async fn main() {
         eprintln!("cannot listen on port {port}: {e}");
         std::process::exit(1);
     });
+    let port = listener.local_addr().expect("bound server address").port();
     // Small packets must go out at once instead of waiting to be merged.
     let listener = axum::serve::ListenerExt::tap_io(listener, |s| {
         let _ = s.set_nodelay(true);
     });
-    println!("defly server listening on http://localhost:{port}");
+    println!("Defly server listening");
+    println!("  Local:   http://localhost:{port}");
+    for interface in if_addrs::get_if_addrs().unwrap_or_default() {
+        let IpAddr::V4(ip) = interface.ip() else { continue };
+        if interface.is_oper_up() && ip.is_private() {
+            println!("  Network: http://{ip}:{port} ({})", interface.name);
+        }
+    }
     tokio::select! {
         r = async { axum::serve(listener, app).await } => {
             if let Err(e) = r { eprintln!("server error: {e}"); }

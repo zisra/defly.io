@@ -34,7 +34,7 @@ In `gameserver/`, `cargo run --release --example bench` measures one room under 
 | `src/pirates/` | The pirate show. Runs only with `PIRATES=1`, in FFA, never in tournaments. It uses its own field and the default settings, so the FFA settings of the dashboard have no effect then |
 | `admin/` | The dashboard: plain HTML, CSS and JavaScript, built into the server |
 
-Every room has its own thread and runs at 60 ticks per second. New players join the fullest room with space; when all are full, or somebody finds no place to spawn, another one opens. Packets are listed nowhere else: read `room.rs` for them, and `tests/protocol.rs` for their layouts.
+Every room has its own thread and a fixed 60 Hz game clock. The [movement and position rates](snappiness.md) can be changed independently. New players join the fullest room with space; when all are full, or somebody finds no place to spawn, another one opens. Packets are listed nowhere else: read `room.rs` for them, and `tests/protocol.rs` for their layouts.
 
 ## Modes
 
@@ -46,6 +46,10 @@ Every room has its own thread and runs at 60 ticks per second. New players join 
 | `/4` | 1v1 | Duels in separate arenas. Besides the default, Arena, there is Whirlpool: walls turn around a solid core, and there is cover in every corner. A player called "Bot" accepts every request while not playing (`DUEL_BOT`). It maxes player speed, bullet speed, range and reload, never takes flashbang or teleport, and only shoots past people who have not shot for 3 seconds |
 
 In FFA and Team, whoever holds 80 % of the map stops their enemies from respawning, and wins once none of them is alive.
+
+In Defuse, voting opens after every practice round, even when playing alone. Once both teams have players, round one starts and voting opens after every fifth round by default. A vote already cast during the practice break counts toward the map for round one.
+
+Players have at least 10 seconds to choose from five randomly selected maps by default. Under **Settings → Defuse → Rounds**, set **Maps per vote** to 1 through 10, or **Any amount** for all available maps. The current map is always excluded. Ties go to the first tied map in rotation. Without votes, the next map in rotation wins.
 
 ## Territory
 

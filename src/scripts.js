@@ -1875,7 +1875,7 @@ function Ol(z) {
               h + "%";
           }
           if (gameMode != 2 && Mv < 80 && h >= 80 && !vv) {
-            showAlert("You reached 80%, now kill everyone to win!", 20000);
+            showAlert(capturePrompt, 20000);
           }
           Mv = h;
         }
@@ -2745,6 +2745,12 @@ function Ol(z) {
                 ? "You defeated " + escapeText(players[l])
                 : "You lost to " + escapeText(players[V]);
         } else {
+          const banner = document.getElementById("user-info");
+          if (banner?.textContent === capturePrompt) {
+            clearTimeout(KD);
+            clearInterval(nD);
+            banner.remove();
+          }
           if (document.getElementById("game-won")) {
             document.body.removeChild(document.getElementById("game-won"));
           }
@@ -2890,7 +2896,7 @@ function Ol(z) {
       ((z) => {
         var V = z.getInt32(1);
         if (V == HV) {
-          showAlert("You reached 80%, now kill everyone to win!", 20000, true);
+          showAlert(capturePrompt, 20000, true);
         } else if (V == 0 || V == HV || n) {
           if (V == 0 && cv != 0 && !n) {
             showAlert("Your position is no longer being shown!", 5000, true);
@@ -6411,6 +6417,7 @@ function rv(z) {
   return z.toFixed(2).replace(/[.]?0+$/, "");
 }
 var Mv = 0;
+const capturePrompt = "You reached 80%, now kill everyone to win!";
 function uv(z) {
   for (var V in bullets) {
     Ev(bullets[V], z);

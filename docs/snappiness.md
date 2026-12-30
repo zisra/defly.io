@@ -1,25 +1,28 @@
 # What makes the game feel snappy
 
-The server runs the game 60 times per second. Everything you see has travelled from there to you, so there is always some delay. This page explains where it comes from, what hides it, and what you can change.
+The game clock runs at 60 ticks per second. By default the server moves helicopters every tick and sends positions every fourth tick. Everything you see has travelled from there to you, so there is always some delay. This page explains where it comes from, what hides it, and what you can change.
 
 ## Where the delay comes from
 
-1. **Your ping.** The way to the server and back. Your own helicopter moves after one ping: the client sends the key, and the server answers with the movement. No setting changes this, only a shorter way to the server does.
+1. **Your ping.** Your controls travel to the server and the result travels back. The server also needs time to process movement and send the next update.
 2. **Position updates.** The server tells players several times per second where the others are, 15 times by default. In between, the client moves everybody on by itself. If somebody turns right after an update, you see it with the next one, up to 67 ms later.
 3. **The frame shift.** The client's game runs a tiny bit ahead of the last news from the server.
 4. **Your screen.** At 60 frames per second, a picture is up to 17 ms old.
 
 ## For everybody: the dashboard
 
-These are at `/admin` under **Settings → All games**. They count at once, in every mode and tournament.
+In `/admin`, open **Settings → All games → Smoothing**. Save applies these settings immediately to running rooms and tournaments.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| Position updates | 15 per second | For all players. More shows the others' moves sooner, but causes more traffic, and more small corrections if a connection is slow or uneven. |
-| Position updates with little lag | 15 per second | For players with a low ping. They never get fewer than the others. |
+| Movement simulation | 60 Hz | Choose 30, 60, 120 or 240 Hz. Higher rates check for new inputs and move helicopters and clones more often, at a higher CPU cost. |
+| Position updates | 15 Hz | Choose 6, 10, 15, 20, 30 or 60 Hz. Higher rates send more packets and show turns sooner. |
+| Position updates with little lag | 15 Hz | For players with a low ping. They never get fewer than the others. |
 | Highest ping for little lag | 40 ms | Up to which ping the setting above counts. The Rooms page shows the ping of every player. |
 
-**Recommended:** leave the first one at 15, as in the original, and set the second one to 60. Then people close to the server get the snappiest game, and it stays smooth for everybody else.
+For a local network, try **60 Hz movement** and **60 Hz position updates with little lag**. Keeping the regular position rate at 15 Hz saves bandwidth for players with higher ping.
+
+Movement and position rates are independent. At 30 Hz movement, two consecutive 60 Hz updates can carry the same position. At 120 or 240 Hz movement, the server takes two or four movement steps per game tick. The client still predicts at 60 Hz, so changing the movement rate can cause small corrections during turns and braking. Bullets, reloads, power durations and round timers keep their usual timing.
 
 ## For yourself: the game's settings
 
