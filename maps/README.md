@@ -52,7 +52,7 @@ export default map({ mode: 'duel', width: 120, symmetry: 2 }, (m) => {
 | `m.base(shape, { team })` | Where a team starts in Team. A team can have several |
 | `m.spawn(x, y, { team })` | Where a team starts in 1v1 and Defuse, 9×9 |
 | `m.bomb(x, y)` | A bomb spot; Defuse needs two. Red (team 2) plants, Blue (team 1) defends and should start closer |
-| `m.hill(x, y, w, h)` | The hill of King of the Hill |
+| `m.hill(shape)` | The goal of King of the Hill: a gray block with a tower in the middle, which turns gold in the game. 4×4 in the middle of the map if you name no shape; `m.at` puts it elsewhere. Only one |
 | `m.scatter({ count, gap, seed }, (x, y, next) => shape)` | Blocks at random places, away from everything drawn before |
 | `m.once((m) => …)` | Draws without the symmetry |
 | `m.at({ x, y, angle, scale, flip }, (m) => …)` | Draws a piece somewhere else, so that you can design it once and use it often |
@@ -91,7 +91,7 @@ m.raw.line(a, b);
 ## What is checked
 
 - Everything is inside of the field, no area is closed off, and there are at most 3000 towers. These three can be allowed for a map: `allow: ["outside", "closed", "towers"]` in its options turns them into warnings.
-- Every spawn, bomb, base and hill can be reached.
+- Every spawn, bomb and base can be reached, and the hill has 6 free units on every side.
 - The map has what its mode needs. 1v1 maps are square-cornered, at most 240×240, with up to 600 towers.
 - Warnings, which do not stop the build: ways narrower than 4 units, 1v1 players who see each other from the start, and Defuse maps where Red starts closer to the bombs than Blue.
 

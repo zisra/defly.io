@@ -1,11 +1,11 @@
-import { arc, around, bar, map, random, rock, star } from '../toolkit.js';
+import { arc, around, bar, map, ngon, random, rock, star } from '../toolkit.js';
 
 // Boulders on spiral arms like the seeds of a sunflower, bigger towards the edge.
 // Between them are craters with a crystal, and a flower around the hill.
 export default map(
 	{ mode: 'ffa', width: 500, shape: 'hexagon', symmetry: 6 },
 	(m) => {
-		m.hill(0, 0, 44, 44);
+		m.hill(ngon(0, 0, 3.5, 6));
 		m.once(() => {
 			m.block(
 				around(

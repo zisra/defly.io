@@ -207,7 +207,7 @@ This is a small Defuse map with a gray block in the middle.
 | `z id id id …` | A filled area, as the towers around it |
 | `t n x y` | A bomb spot with a radius of 6. The first two lines count, as A and B |
 | `s team x y [direction]` | Where a team starts: the upper left corner of an area of 9×9. Team 1 is Blue, 2 is Red. The direction, 0 to 3, is the side with the first places |
-| `KOTH x1 y1 x2 y2` | The hill of King of the Hill, from corner to corner |
+| `KOTH x1 y1 x2 y2` | The hill of King of the Hill: a rectangle around the goal, from its upper left to its lower right corner. See [below](#the-hill) |
 | `BOMB n x y [radius]`, `SPAWN owner x y` | The same as `t` and `s`, but with a radius, and with the middle of the area and the number of an owner |
 
 Every other line is ignored, so `#` can start a comment.
@@ -215,6 +215,17 @@ Every other line is ignored, so `#` can start a comment.
 **Owners:** 1 is gray, 2 is Blue, 3 is Red, and so on up to 13. Gray towers and walls belong to the map. Colored ones are the base of a team, and are left out if that team does not play. Other numbers become gray.
 
 An area that covers 98% of the field or more is left out, because nobody could play there.
+
+### The hill
+
+The `KOTH` line does not make a goal by itself. It marks a rectangle, and the client turns **all gray towers inside of it gold**, with a crown, along with their walls and areas. These towers are the goal, and teams fight over who surrounds them. So:
+
+- Put gray towers where the goal should be. Most maps of the original have a filled block of 4×4 with a fifth tower in the middle. An empty hill shows nothing.
+- Draw the rectangle tightly around them. Any other gray tower inside turns gold, too.
+- Leave room around the goal, so that teams can build there.
+- Name the upper left corner first. The other way around, no tower is inside, as in the original map `Polaris_Final`.
+
+In the map editor, draw the block first, and then click "Edit KOTH Bounds". A test checks that every map of the server with a hill has towers in it.
 
 ## Which map for which mode
 

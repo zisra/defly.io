@@ -15,6 +15,7 @@ const HELICOPTER = 0.68; // Radius.
 const WALL = 0.3; // Half the width of a wall.
 const SPAWN = 9; // Side of a spawn area.
 const BOMB = 6; // Radius of a bomb spot.
+const HILL_ROOM = 6; // Free space around the goal of King of the Hill, to surround it.
 const EXCEPTIONS = ['closed', 'outside', 'towers'];
 const MODES = ['ffa', 'team', 'duel', 'defuse'];
 const TEAMS = [
@@ -543,7 +544,6 @@ class Sketch {
 		this.raw = new Raw();
 		this.copies = copies(symmetry);
 		this.frame = (p) => p;
-		this.zoom = 1;
 		this.shapes = [];
 		this.spawns = [];
 		this.bombs = [];
@@ -581,21 +581,48 @@ class Sketch {
 		}
 		return this;
 	}
-	/** The hill of King of the Hill, a rectangle around (x, y). There is only one. */
-	hill(x, y, w, h) {
-		const [a, b] = this.frame([x, y]);
-		this.koth = { x: a, y: b, w: w * this.zoom, h: h * this.zoom };
+	/**
+	 * The goal of King of the Hill, which teams try to surround: a block with a tower in
+	 * the middle. The map file marks a rectangle around it, and the game turns all gray
+	 * towers in there gold. There is only one, whatever the symmetry.
+	 */
+	hill(shape = rect(0, 0, 4, 4)) {
+		if (this.koth) throw new Error('there can only be one hill');
+		const points = shape.map(this.frame);
+		const middle = [0, 1].map(
+			(k) => points.reduce((n, p) => n + p[k], 0) / points.length,
+		);
+		const turns = pairs({ points, closed: true }).map(([a, b]) =>
+			Math.sign(area([middle, a, b])),
+		);
+		if (points.length < 3 || !turns[0] || turns.some((t) => t !== turns[0]))
+			throw new Error(
+				'every corner of the hill must be visible from its middle',
+			);
+		const center = this.raw.dot(...middle);
+		const corners = points.map((p) => this.raw.dot(...p));
+		corners.forEach((c, i) =>
+			this.raw.area([c, corners[(i + 1) % corners.length], center]),
+		);
+		const [xs, ys] = [0, 1].map((k) => points.map((p) => p[k]));
+		this.koth = {
+			points,
+			towers: [center, ...corners],
+			x0: Math.min(...xs) - 0.5,
+			y0: Math.min(...ys) - 0.5,
+			x1: Math.max(...xs) + 0.5,
+			y1: Math.max(...ys) + 0.5,
+		};
 		return this;
 	}
 	/** Draws a piece somewhere else: moved, turned, mirrored or resized. Pieces can contain pieces. */
 	at(options, draw) {
-		const { frame, zoom } = this;
+		const { frame } = this;
 		this.frame = (p) => frame(place([p], options)[0]);
-		this.zoom = zoom * (options.scale ?? 1);
 		try {
 			draw(this);
 		} finally {
-			Object.assign(this, { frame, zoom });
+			this.frame = frame;
 		}
 		return this;
 	}
@@ -637,19 +664,7 @@ class Sketch {
 					closed: true,
 					points: ngon(...b, BOMB, 12),
 				})),
-				...(this.koth
-					? [
-							{
-								closed: true,
-								points: rect(
-									this.koth.x,
-									this.koth.y,
-									this.koth.w,
-									this.koth.h,
-								),
-							},
-						]
-					: []),
+				...(this.koth ? [{ closed: true, points: this.koth.points }] : []),
 				...this.shapes,
 			];
 			const fits = all.every(
@@ -909,6 +924,23 @@ export function compile(m, from) {
 	else if (dots.length > 3000)
 		report('towers', `${dots.length} towers may be slow; the limit is 3000`);
 
+	if (m.koth) {
+		const goal = new Set(m.koth.towers.map((d) => ids.get(d)));
+		const other = dots.find(
+			(d) =>
+				!d.team &&
+				!goal.has(d.id) &&
+				d.p[0] >= m.koth.x0 &&
+				d.p[0] <= m.koth.x1 &&
+				d.p[1] >= m.koth.y0 &&
+				d.p[1] <= m.koth.y1,
+		);
+		if (other)
+			problems.push(
+				`the tower at ${show(other.p)} is too close to the hill and would turn gold, too`,
+			);
+	}
+
 	const linked = new Set(all.flatMap((l) => [l.a, l.b]));
 	const drawn = {
 		lines: all.map((l) => ({
@@ -931,7 +963,7 @@ export function compile(m, from) {
 			`MAP_SHAPE ${['square', 'hexagon', 'circle'].indexOf(m.shape)}`,
 			...(m.koth
 				? [
-						`KOTH ${n(m.koth.x - m.koth.w / 2 + w)} ${n(m.koth.y - m.koth.h / 2 + h)} ${n(m.koth.x + m.koth.w / 2 + w)} ${n(m.koth.y + m.koth.h / 2 + h)}`,
+						`KOTH ${n(m.koth.x0 + w)} ${n(m.koth.y0 + h)} ${n(m.koth.x1 + w)} ${n(m.koth.y1 + h)}`,
 					]
 				: []),
 			...m.bombs.map((b, i) => `t ${i} ${n(b[0] + w)} ${n(b[1] + h)}`),
@@ -1173,21 +1205,9 @@ function check(m, drawn, problems, warnings, report) {
 				),
 				box: 4,
 			})),
-		...(m.koth
-			? [{ name: 'the hill', p: [m.koth.x, m.koth.y], hill: true }]
-			: []),
 	];
 	const wide = flood(free(2), cell(m.spawns[0]?.p ?? at(rooms[0].start)));
 	for (const q of places) {
-		if (q.hill) {
-			let [all, there] = [0, 0];
-			box(rect(...q.p, m.koth.w, m.koth.h), 0, (i) => {
-				all++;
-				there += main[i] >= 0;
-			});
-			if (there < all * 0.3) problems.push('most of the hill is blocked');
-			continue;
-		}
 		let blocked = false;
 		box(rect(...q.p, q.box, q.box), 0, (i) => {
 			blocked ||= main[i] < 0;
@@ -1198,6 +1218,21 @@ function check(m, drawn, problems, warnings, report) {
 			);
 		else if (m.spawns.length && wide[cell(q.p)] < 0)
 			warnings.push(`the way to ${q.name} is narrower than 4 units somewhere`);
+	}
+
+	if (m.koth) {
+		const sides = pairs({ points: m.koth.points, closed: true });
+		let blocked = false;
+		box(m.koth.points, HILL_ROOM, (i) => {
+			const away = inside(at(i), m.koth.points)
+				? 0
+				: Math.min(...sides.map((s) => near(at(i), ...s)[1]));
+			blocked ||= away > 2 * HELICOPTER && away < HILL_ROOM && main[i] < 0;
+		});
+		if (blocked)
+			problems.push(
+				`the hill needs ${HILL_ROOM} free units on every side, or nobody can surround it`,
+			);
 	}
 
 	const bases = [
@@ -1308,9 +1343,6 @@ export function picture(m, drawn) {
 	return (
 		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-w / 2 - line} ${-h / 2 - line} ${w + 2 * line} ${h + 2 * line}">` +
 		`${field} fill="#f3f8ff" stroke="#9aa3b2" stroke-width="${line}"/>` +
-		(m.koth
-			? `<path d="${path(rect(m.koth.x, m.koth.y, m.koth.w, m.koth.h), true)}" fill="#e0a000" fill-opacity=".35"/>`
-			: '') +
 		drawn.areas
 			.map(
 				(s) =>
@@ -1324,6 +1356,9 @@ export function picture(m, drawn) {
 					`<path d="${path(l.points)}" stroke="${colors[l.team]}" stroke-width="${line}" stroke-linecap="round"/>`,
 			)
 			.join('') +
+		(m.koth
+			? `<path d="${path(m.koth.points, true)}" fill="#eeaf2f" stroke="#eeaf2f" stroke-width="${line}"/>`
+			: '') +
 		drawn.towers
 			.map(
 				(d) =>

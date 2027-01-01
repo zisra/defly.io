@@ -34,6 +34,35 @@ fn all_maps_are_complete() {
     }
 }
 
+/// The client turns the gray towers within the hill gold. Without any, there is no goal.
+#[test]
+fn every_hill_has_towers() {
+    for i in library::infos().iter().filter(|i| i.koth) {
+        let m = library::get(&i.id).unwrap();
+        let k = m.koth.unwrap();
+        let gold = m.dots.iter().filter(|d| d.owner == 1 && d.x >= k.x0 && d.x <= k.x1 && d.y >= k.y0 && d.y <= k.y1).count();
+        // The corners of this original map's hill are the wrong way around.
+        assert_eq!(gold > 0, i.id != "Polaris_Final", "{}: {gold} towers in the hill", i.id);
+        if !i.generated {
+            continue;
+        }
+        // Whoever builds around the goal gets it.
+        let mut t = defly::territory::Territory::new(m.bounds);
+        t.load(&m, (0.0, 0.0));
+        let corners = [(k.x0 - 4.0, k.y0 - 4.0), (k.x1 + 4.0, k.y0 - 4.0), (k.x1 + 4.0, k.y1 + 4.0), (k.x0 - 4.0, k.y1 + 4.0)];
+        let ring: Vec<i32> = corners.iter().map(|p| {
+            assert!(t.can_place(*p).is_ok(), "{}: no room at {p:?}", i.id);
+            t.add_dot(12, 12, *p, 1, 0.5, 0)
+        }).collect();
+        for n in 0..4 {
+            t.add_line(12, 12, ring[n], ring[(n + 1) % 4]);
+        }
+        t.verify();
+        let middle = ((k.x0 + k.x1) / 2.0, (k.y0 + k.y1) / 2.0);
+        assert!(t.zone_at(middle, |z| z.owner == 12).is_some(), "{}: surrounding the hill does not take it", i.id);
+    }
+}
+
 #[test]
 fn all_maps_can_be_played() {
     let jobs: Vec<(&Info, Mode)> = library::infos().iter()

@@ -104,7 +104,7 @@ FFA or Team, with settings of their own. Team starts with six teams: Blue, Red, 
 
 - **Before:** the home page announces the tournament with your description. It opens at its start time or with "Start now".
 - **Winner:** nobody is declared the winner. The ranking goes by kills minus deaths, and you announce the result yourself, for example on Discord.
-- **King of the hill:** if a map marks a hill, towers and walls on it are gold, in every mode and without a setting. Look at who surrounds it after the end.
+- **King of the hill:** if a map has a hill, the gray towers in it are gold, in every mode and without a setting. They are the goal: look at who surrounds them after the end. [skins.md](skins.md#the-hill) explains how to draw one.
 - **Start over after a win:** whoever takes 80% of the map while everybody else is dead ends the game, and a fresh one begins on the next map. Time and stats go on. When it is off, large areas have no effect, and killed players can come back even if one side owns the whole map.
 - **The end:** after the given minutes, or with "End now". A banner says that it is over, all players are sent home immediately, and nobody else gets in. The room stays as it was, so organizers can look around in it with "Look around". "Close room" removes it; otherwise that happens after a day.
 - **Results:** `/results/<code>` shows the ranking and a sortable table of all players, with a CSV to download. It is public when the tournament is over, and admins can watch it live. The home page links to it for a day. Somebody who comes back with the same name continues their line, so names are not proof of who played.

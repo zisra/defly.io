@@ -31,7 +31,7 @@ const flower = (m) =>
 
 // Four star forts in the corners, a citadel in the middle, and gardens between them.
 export default map({ mode: 'team', width: 400, symmetry: 4 }, (m) => {
-	m.hill(0, 0, 50, 50);
+	m.hill();
 	m.at({ x: -152, y: -152 }, () => {
 		m.block(fort).cut(rect(0, 0, 58, 58, { cut: 7 }));
 		m.cut(around(4, rect(32, 0, 20, 14)));
