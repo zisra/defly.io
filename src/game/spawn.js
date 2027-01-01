@@ -213,8 +213,9 @@ function readSuperpowers(view, offset) {
 	}
 	document
 		.getElementById('choose-superpower')
-		.getElementsByTagName('table')[0].innerHTML =
-		`<tr>${nameCells}</tr><tr>${iconCells}</tr>`;
+		.getElementsByTagName(
+			'table',
+		)[0].innerHTML = `<tr>${nameCells}</tr><tr>${iconCells}</tr>`;
 	if (view.byteLength >= offset + 1) {
 		const durationCount = view.getUint8(offset++);
 		for (let i = 0; i < durationCount; i++) {

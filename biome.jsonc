@@ -1,0 +1,30 @@
+// One code style for all JavaScript, CSS and JSON: `pnpm format`.
+{
+	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+	"vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+	"files": {
+		// Spaces between tags can be visible in HTML, so pages are left alone. In
+		// documents, it would fill up all tables with spaces.
+		"includes": ["**", "!public", "!skins/unused", "!**/*.html", "!**/*.md"]
+	},
+	"formatter": { "indentStyle": "tab", "lineWidth": 80 },
+	"javascript": {
+		"formatter": { "quoteStyle": "single" },
+		"globals": ["defly"]
+	},
+	// Would sort the imports, but their order decides what the client loads first.
+	"assist": { "enabled": false },
+	// Only rules that find mistakes. The client compares with == like the original.
+	"linter": {
+		"rules": {
+			"preset": "none",
+			"correctness": {
+				"preset": "recommended",
+				"noUndeclaredVariables": "error",
+				"noUnusedFunctionParameters": "off",
+				"noUnknownProperty": "off",
+				"useParseIntRadix": "off"
+			}
+		}
+	}
+}

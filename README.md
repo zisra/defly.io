@@ -17,12 +17,16 @@ pnpm install
 | `pnpm build` | Builds everything as on the live site. The server takes about 40 seconds. |
 | `pnpm start` | Starts what `pnpm build` has built. Railway uses this. |
 | `pnpm test` | Runs the server's tests. |
+| `pnpm format` | Brings JavaScript, CSS and JSON into the same style. |
+| `pnpm check` | Only reports what has another style, and mistakes such as unknown or unused variables. |
 | `pnpm compare` | Plays the same games in an older client and in yours, and shows what differs. See [docs/client.md](docs/client.md#comparing-two-versions). |
 | `pnpm maps` | Builds the maps in `maps/src`. See [maps/README.md](maps/README.md). |
 
 To play on the same Wi-Fi, run `pnpm serve` on one computer and open the **Network** URL it prints on the other devices. If several addresses appear, use the one for the Wi-Fi interface.
 
 `dev`, `serve` and `test` build the server with the `fast` profile in `gameserver/Cargo.toml`: a change takes a second or two, but the server runs up to 40% slower than the one from `pnpm build`.
+
+The style is set in `biome.jsonc`: tabs, single quotes, 80 columns. Install the Biome extension in your editor and choose it as the formatter for this project, so that saving a file gives the same result.
 
 The dashboard is at http://localhost:8000/admin.
 

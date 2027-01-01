@@ -93,7 +93,7 @@ async function compareAll() {
 	const waitingJobs = [...jobs];
 	const unclearJobs = [];
 	async function work() {
-		for (let job; (job = waitingJobs.shift());) {
+		for (let job; (job = waitingJobs.shift()); ) {
 			const a = await play('old', job);
 			const b = await play('new', job);
 			if (findDifference(a, b) >= 0) {

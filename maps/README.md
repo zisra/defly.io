@@ -29,9 +29,9 @@ Both can be mixed in one map.
 ## Abstractions
 
 ```js
-import { map, rect, ring } from "../toolkit.js";
+import { map, rect, ring } from '../toolkit.js';
 
-export default map({ mode: "duel", width: 120, symmetry: 2 }, (m) => {
+export default map({ mode: 'duel', width: 120, symmetry: 2 }, (m) => {
   m.spawn(-52, 0);
   m.block(ring(0, 0, 30, 3, { gaps: 4, gap: 12 }));
   m.block(rect(-40, -40, 10, 10, { cut: 3 }));

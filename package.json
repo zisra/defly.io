@@ -1,33 +1,36 @@
 {
-  "name": "defly.io",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "dev": "pnpm run \"/^dev:/\"",
-    "dev:client": "node skins/build.js && vite",
-    "dev:server": "cargo run --profile fast --locked --manifest-path gameserver/Cargo.toml",
-    "serve": "pnpm build:client && pnpm dev:server",
-    "build": "pnpm build:client && pnpm build:server",
-    "build:client": "node skins/build.js && vite build",
-    "build:server": "cargo build --release --locked --manifest-path gameserver/Cargo.toml",
-    "maps": "node maps/build.js",
-    "start": "./gameserver/target/release/defly-server",
-    "compare": "node skins/build.js && node compare/run.js",
-    "test": "cargo test --profile fast --locked --manifest-path gameserver/Cargo.toml"
-  },
-  "engines": {
-    "node": ">=22.5.0"
-  },
-  "author": "Isra",
-  "license": "ISC",
-  "dependencies": {
-    "animejs": "2.2.0",
-    "pixi.js": "4.8.6"
-  },
-  "devDependencies": {
-    "@types/animejs": "2.0.2",
-    "@types/node": "^24.1.0",
-    "@types/pixi.js": "4.8.6",
-    "vite": "^6.3.5"
-  }
+	"name": "defly.io",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "pnpm run \"/^dev:/\"",
+		"dev:client": "node skins/build.js && vite",
+		"dev:server": "cargo run --profile fast --locked --manifest-path gameserver/Cargo.toml",
+		"serve": "pnpm build:client && pnpm dev:server",
+		"build": "pnpm build:client && pnpm build:server",
+		"build:client": "node skins/build.js && vite build",
+		"build:server": "cargo build --release --locked --manifest-path gameserver/Cargo.toml",
+		"maps": "node maps/build.js",
+		"start": "./gameserver/target/release/defly-server",
+		"compare": "node skins/build.js && node compare/run.js",
+		"format": "biome check --write",
+		"check": "biome check --error-on-warnings",
+		"test": "cargo test --profile fast --locked --manifest-path gameserver/Cargo.toml"
+	},
+	"engines": {
+		"node": ">=22.5.0"
+	},
+	"author": "Isra",
+	"license": "ISC",
+	"dependencies": {
+		"animejs": "2.2.0",
+		"pixi.js": "4.8.6"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.6.12",
+		"@types/animejs": "2.0.2",
+		"@types/node": "^24.1.0",
+		"@types/pixi.js": "4.8.6",
+		"vite": "^6.3.5"
+	}
 }
