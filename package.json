@@ -12,6 +12,7 @@
     "build:server": "cargo build --release --locked --manifest-path gameserver/Cargo.toml",
     "maps": "node maps/build.js",
     "start": "./gameserver/target/release/defly-server",
+    "compare": "tsx ./scripts/buildSkins.ts && node compare/run.js",
     "test": "cargo test --profile fast --locked --manifest-path gameserver/Cargo.toml"
   },
   "engines": {

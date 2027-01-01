@@ -58,7 +58,7 @@ Good to know:
 | Phones | The skin list and the question about previous upgrades are laid out for narrow screens. |
 | Minimap dots | Also shows players within 68 units, and everybody if you are the leader past 80%, but no clones. Live only shows teammates. |
 | Minimap flash | Only flashes when you or your team lose area. For this, the server sends the victim's id as a negative number in packet 31. Live does not know that. |
-| Second grid | The game starts with it (`Gc` in `src/scripts.js`), and key P switches between the two. Live starts with the first one. On a map smaller than the screen, it stops at the edge of the map, like the first grid. In live, it is as large as the screen and draws the left and top edge too far out (checked on 2026-12-29). Only the drawing differs; the code is in `kc()` in `src/scripts.js`. |
+| Second grid | The game starts with it (`gridVersion` in `src/scripts.js`), and key P switches between the two. Live starts with the first one. On a map smaller than the screen, it stops at the edge of the map, like the first grid. In live, it is as large as the screen and draws the left and top edge too far out (checked on 2026-12-29). Only the drawing differs; the code is in `drawSecondGrid()` in `src/scripts.js`. |
 | Minimap shape | Follows the map. In live, it stays a hexagon or circle when the next map is a rectangle, which can happen in Defuse. |
 | End screen after losing the connection | Keeps "Back to homepage" and only hides the other buttons. Spectators go to the homepage after "OK". Live hides all buttons, so the page has to be reloaded. |
 | Keys | The game ignores keys pressed together with Cmd. |
@@ -111,7 +111,30 @@ The original copy of the script differed from live here:
 - `LOAD_COOLDOWN`, a wait of 10 ms before the skins were shown, is gone.
 - Somebody whose browser remembers E-FFA gets FFA.
 - Pictures that do not exist no longer stop the game: a player is then shown as the plain helicopter.
+- `src/scripts.js` is readable code instead of the minified original: names, `let` and `const`, small functions, and sections by topic. [Old and new names](client-names.md) leads from the old names to the new ones. Packets, drawing and controls are the same, and so are the oddities of live; comments point out some of them.
+- With `?server=`, joining sends an empty text where the account's session was. Before, the number of the last packet was left there after a game, so joining again failed.
+- If the badge of a player changes while its picture is loading, there is no error anymore. Before, the new badge could stay missing.
 - The map editor has no upload button for the old server. Download the map and add it in the dashboard.
+
+## Comparing two versions
+
+After a change to the client, this shows whether anything else changed with it:
+
+```bash
+pnpm compare
+```
+
+Then open http://localhost:5199 in any browser. The result appears there and in the terminal, after a minute or two. `compare/run.js` takes the last commit and your working folder, and plays the same 16 games in both: all modes, a phone, tournaments, and both editors. There is no real server, and clock and random numbers are replaced, so every run is the same. After each step, it compares all sprites, the page, the saved settings and what was sent.
+
+| | |
+| --- | --- |
+| `pnpm compare 9e71eb2` | Compares with another version, here the last one before the cleanup |
+| `pnpm compare --games=duel,mobile` | Only some games. `compare/page.js` has the list. |
+| `pnpm compare --seeds=0,1,2` | The same games with other random events |
+
+If a change is meant to be visible, the games differ from that step on. The result shows the first lines that are not the same.
+
+It does not notice how fast something is, what the real server does, or how a real phone behaves. Some places of the code never run in these games, about 9% in January 2027. Each player keeps one badge, because a badge that changes while it loads is a known difference (see above).
 
 ## Keeping this up to date
 

@@ -17,6 +17,7 @@ pnpm install
 | `pnpm build` | Builds everything as on the live site. The server takes about 40 seconds. |
 | `pnpm start` | Starts what `pnpm build` has built. Railway uses this. |
 | `pnpm test` | Runs the server's tests. |
+| `pnpm compare` | Plays the same games in an older client and in yours, and shows what differs. See [docs/client.md](docs/client.md#comparing-two-versions). |
 | `pnpm maps` | Builds the maps in `maps/src`. See [maps/README.md](maps/README.md). |
 
 To play on the same Wi-Fi, run `pnpm serve` on one computer and open the **Network** URL it prints on the other devices. If several addresses appear, use the one for the Wi-Fi interface.

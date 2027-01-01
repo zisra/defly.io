@@ -1,11016 +1,10236 @@
-import anime from "animejs";
-import * as PIXI from "pixi.js";
-import addSkins from "./skins.json";
-import skinCategoriesImport from "./skin-categories.json";
+import anime from 'animejs';
+import * as PIXI from 'pixi.js';
+import addSkins from './skins.json';
+import skinCategoriesImport from './skin-categories.json';
+
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
+const GameMode = {
+	FFA: 0,
+	TEAM: 1,
+	DEFUSE: 2,
+	DUEL: 4,
+};
+
+const GameState = {
+	HOME: 0,
+	PLAYING: 1,
+};
+
+// Rounds of Defuse
+const RoundState = {
+	STARTING: 1,
+	PLAYING: 2,
+	ENDED: 3,
+	BOMB_PLANTED: 4,
+};
+
+// Why a round ended
+const RoundEndReason = { BOMB_EXPLODED: 2 };
+const BombProgress = { STARTED: 0, STOPPED: 1, DONE: 2 };
+
+// Who a chat message is from, if not from a player
+const ChatSender = { ALERT: -2, SYSTEM: -1, INFO: 0 };
+
+const MapShape = {
+	RECTANGLE: 0,
+	HEXAGON: 1,
+	CIRCLE: 2,
+};
+
+const Superpower = {
+	DUAL_FIRE: 0,
+	SPEED_BOOST: 1,
+	CLONE: 2,
+	SHIELD: 3,
+	FLASHBANG: 4,
+	TELEPORT: 5,
+	GRENADE: 6,
+};
+
+const DeathCause = {
+	DISCONNECTED: 0,
+	KILLED: 1,
+	CRASHED: 2,
+	COLLISION: 3,
+	DUEL_OVER: 4,
+	EXPLODED: 5,
+};
+
+const ShieldState = {
+	OFF: 0,
+	ON: 1,
+};
+
+// Teams are numbered from 1. On maps with walls, team 1 is the map itself.
+const MAP_OWNER = 1;
+const BLUE_TEAM = 2;
+const RED_TEAM = 3;
+
+const KOTH_COLOR = 0xeeaf2f;
+const WALL_COLOR = 0x4d4d4d;
+const YELLOW = 0xf7ff2a;
+const DARK_YELLOW = 0xd2d825;
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+// Players of a duel cannot move before.
+const DUEL_START_TURN = 300;
+const ESCAPE_KEY_CODE = 27;
+
+const SHIELD_PERIOD = 300;
+const SHIELD_SCALE = 1.709089011247097; // how much larger it is than its dot
+const MINIMAP_SIZE = 96;
+
+// For the organizer of a tournament
+const LARGE_MINIMAP_SIZE = 256;
+const BUILD_DISTANCE_UPGRADE = 4;
+
+const SPEED_UPGRADE = 0;
+
+// Some skins have rotors that are only there while the player is moving, or is not.
+const RotorVisibility = { ALWAYS: 0, MOVING: 1, STANDING: 2 };
+
+const CREEPER_SKINS = [72, 73, 74, 75, 76, 77, 78];
+
+// The first byte of every message from the server
+const ServerMessage = {
+	MAP_UNAVAILABLE: 1,
+	SPAWN: 2,
+	INPUT_ACK: 3,
+	PLAYER_UPDATES: 4,
+	BUILD_ERROR: 5,
+	DOT: 6,
+	LINE: 7,
+	ZONE: 8,
+	DOT_DESTROYED: 9,
+	PLAYER_DEATH: 10,
+	LEADERBOARD: 11,
+	ACTIVE_DOT: 12,
+	BULLET: 13,
+	BULLET_REMOVED: 14,
+	ZONE_REMOVED: 15,
+	UNLOAD_LEFT: 16,
+	UNLOAD_RIGHT: 17,
+	UNLOAD_TOP: 18,
+	UNLOAD_BOTTOM: 19,
+	ZONE_SILENT: 20,
+	LEVEL: 21,
+	DOT_HIT: 22,
+	SUPERPOWER_OFFER: 23,
+	SUPERPOWER_CHARGE: 24,
+	CLONE: 25,
+	FLASHBANG: 26,
+	TELEPORT: 27,
+	TRACKED_PLAYER: 28,
+	PLAYER_INFO: 29,
+	DOT_REPAIRED: 30,
+	PLAYER_MINIMAP: 31,
+	ZONE_REMOVED_SILENT: 32,
+	DEATH_STATS: 34,
+	TEAM_LIST: 35,
+	MINIMAP: 36,
+	MINIMAP_WITH_OWNERS: 37,
+	TEAM_PERCENTAGES: 38,
+	INFO: 39,
+	GAME_WON: 40,
+	CHAT: 41,
+	BOMB_SPOT: 42,
+	EMP: 43,
+	ROUND_STATE: 44,
+	BOMB_PROGRESS: 45,
+	MONEY: 46,
+	RESPAWN_LEVEL: 47,
+	MAP_VOTE: 48,
+	DOT_BATCH: 49,
+	LINE_BATCH: 50,
+	ZONE_BATCH: 51,
+	TERRITORY_REMOVED: 52,
+	GRENADE: 53,
+	DOMINANT_PLAYER: 54,
+	SPAWN_LOST: 55,
+	KOTH_BOUNDS: 56,
+	TEAM_COLORS: 57,
+	AIM_MARKER: 58,
+	TEAM_NAMES: 59,
+	LOBBY_PLAYERS: 60,
+	LOBBY_PLAYER_LEFT: 61,
+	CHALLENGES: 62,
+	CHALLENGE_ANSWER: 63,
+	FORCED_SKINS: 64,
+	KICKED_FOR_INACTIVITY: 98,
+	PONG: 99,
+};
+
+// The first byte of every message to the server
+const ClientMessage = {
+	JOIN: 1,
+	INPUT: 2,
+	RESPAWN: 4,
+	UPGRADE: 5,
+	SELECT_SUPERPOWER: 6,
+	USE_SUPERPOWER: 7,
+	SELECT_TEAM: 8,
+	REQUEST_TEAM_LIST: 9,
+	CHAT: 10,
+	GEAR: 11,
+	SPECTATE: 12,
+	MAP_VOTE: 13,
+	CHALLENGE: 14,
+	ANSWER_CHALLENGE: 15,
+	BUILD_DOT: 16,
+	PING: 99,
+	ADMIN: 128,
+};
+
+// The second byte of ClientMessage.ADMIN, for tournament organizers
+const AdminCommand = {
+	JOIN: 1,
+	NEXT_PLAYER: 2,
+	FOLLOW_LEADER: 5,
+	RESTART: 6,
+	LIST_PLAYERS: 8,
+};
 
 const BADGE_COUNT = 61;
-var skinCategories = skinCategoriesImport.categories;
+const viewCellSize = 4;
+const gridCellSize = 2;
 
-function loadBadges() {
-  const badgeSelect = document.getElementById("badge-select");
-  const currentBadge = parseInt(localStorage.getItem("badge") || 0);
-  const empty = document.createElement("span");
-  empty.classList.add("empty");
-  empty.textContent = "NONE";
-  if (!currentBadge) {
-    empty.classList.add("selected");
-  }
-  empty.addEventListener("click", () => {
-    localStorage.setItem("badge", 0);
-    document.querySelectorAll("#badge-select .selected").forEach((el) => {
-      el.classList.remove("selected");
-    });
-    empty.classList.add("selected");
-    cachedSkins[-1] = selectedSkin;
-    var D = skinPreviews[0];
-    const updatedPreview = htmlSkinPreview(-1, 150, true);
-    if (D.parentNode !== null) {
-      D.parentNode.replaceChild(updatedPreview, D);
-      skinPreviews[0] = updatedPreview;
-    }
-  });
+const superpowerNames = [
+	'Dual Fire',
+	'Speed Boost',
+	'Clone',
+	'Shield',
+	'Flashbang',
+	'Teleport',
+	'Grenade',
+];
 
-  badgeSelect.appendChild(empty);
+// ---------------------------------------------------------------------------
+// Device
+// ---------------------------------------------------------------------------
 
-  for (let i = 1; i <= BADGE_COUNT; i++) {
-    const imgNode = document.createElement("img");
-    imgNode.src = `img/badges/${i}.png`;
+const isMobile =
+	(() => {
+		const userAgent = navigator.userAgent || navigator.vendor || window.opera;
+		return (
+			!!/(android|bb\d+|meego).+mobile|avantgo|bada\/|blackberry|blazer|compal|elaine|fennec|hiptop|iemobile|ip(hone|od)|iris|kindle|lge |maemo|midp|mmp|mobile.+firefox|netfront|opera m(ob|in)i|palm( os)?|phone|p(ixi|re)\/|plucker|pocket|psp|series(4|6)0|symbian|treo|up\.(browser|link)|vodafone|wap|windows ce|xda|xiino|android|ipad|playbook|silk/i.test(
+				userAgent,
+			) ||
+			!!/1207|6310|6590|3gso|4thp|50[1-6]i|770s|802s|a wa|abac|ac(er|oo|s-)|ai(ko|rn)|al(av|ca|co)|amoi|an(ex|ny|yw)|aptu|ar(ch|go)|as(te|us)|attw|au(di|-m|r |s )|avan|be(ck|ll|nq)|bi(lb|rd)|bl(ac|az)|br(e|v)w|bumb|bw-(n|u)|c55\/|capi|ccwa|cdm-|cell|chtm|cldc|cmd-|co(mp|nd)|craw|da(it|ll|ng)|dbte|dc-s|devi|dica|dmob|do(c|p)o|ds(12|-d)|el(49|ai)|em(l2|ul)|er(ic|k0)|esl8|ez([4-7]0|os|wa|ze)|fetc|fly(-|_)|g1 u|g560|gene|gf-5|g-mo|go(\.w|od)|gr(ad|un)|haie|hcit|hd-(m|p|t)|hei-|hi(pt|ta)|hp( i|ip)|hs-c|ht(c(-| |_|a|g|p|s|t)|tp)|hu(aw|tc)|i-(20|go|ma)|i230|iac( |-|\/)|ibro|idea|ig01|ikom|im1k|inno|ipaq|iris|ja(t|v)a|jbro|jemu|jigs|kddi|keji|kgt( |\/)|klon|kpt |kwc-|kyo(c|k)|le(no|xi)|lg( g|\/(k|l|u)|50|54|-[a-w])|libw|lynx|m1-w|m3ga|m50\/|ma(te|ui|xo)|mc(01|21|ca)|m-cr|me(rc|ri)|mi(o8|oa|ts)|mmef|mo(01|02|bi|de|do|t(-| |o|v)|zz)|mt(50|p1|v )|mwbp|mywa|n10[0-2]|n20[2-3]|n30(0|2)|n50(0|2|5)|n7(0(0|1)|10)|ne((c|m)-|on|tf|wf|wg|wt)|nok(6|i)|nzph|o2im|op(ti|wv)|oran|owg1|p800|pan(a|d|t)|pdxg|pg(13|-([1-8]|c))|phil|pire|pl(ay|uc)|pn-2|po(ck|rt|se)|prox|psio|pt-g|qa-a|qc(07|12|21|32|60|-[2-7]|i-)|qtek|r380|r600|raks|rim9|ro(ve|zo)|s55\/|sa(ge|ma|mm|ms|ny|va)|sc(01|h-|oo|p-)|sdk\/|se(c(-|0|1)|47|mc|nd|ri)|sgh-|shar|sie(-|m)|sk-0|sl(45|id)|sm(al|ar|b3|it|t5)|so(ft|ny)|sp(01|h-|v-|v )|sy(01|mb)|t2(18|50)|t6(00|10|18)|ta(gt|lk)|tcl-|tdg-|tel(i|m)|tim-|t-mo|to(pl|sh)|ts(70|m-|m3|m5)|tx-9|up(\.b|g1|si)|utst|v400|v750|veri|vi(rg|te)|vk(40|5[0-3]|-v)|vm40|voda|vulc|vx(52|53|60|61|70|80|81|83|85|98)|w3c(-| )|webc|whit|wi(g |nc|nw)|wmlb|wonu|x700|yas-|your|zeto|zte-/i.test(
+				userAgent.substr(0, 4),
+			)
+		);
+	})() ||
+	(navigator.platform === 'MacIntel' &&
+		navigator.maxTouchPoints !== undefined &&
+		navigator.maxTouchPoints > 1);
 
-    if (currentBadge && i === currentBadge) {
-      imgNode.classList.add("selected");
-    }
+const isSafariBrowser =
+	navigator.userAgent.indexOf('Safari') !== -1 &&
+	navigator.userAgent.indexOf('Chrome') === -1 &&
+	navigator.userAgent.indexOf('Chromium') === -1;
 
-    badgeSelect.appendChild(imgNode);
+const isMobileSafari = isMobile && isSafariBrowser;
+const pixelRatio = window.devicePixelRatio || 1;
 
-    imgNode.addEventListener("click", () => {
-      localStorage.setItem("badge", i);
-      document.querySelectorAll("#badge-select .selected").forEach((el) => {
-        el.classList.remove("selected");
-      });
-      imgNode.classList.add("selected");
-      cachedSkins[-1] = selectedSkin;
-      var D = skinPreviews[0];
-      const updatedPreview = htmlSkinPreview(-1, 150, true);
-      if (D.parentNode !== null) {
-        D.parentNode.replaceChild(updatedPreview, D);
-        skinPreviews[0] = updatedPreview;
-      }
-    });
-  }
+// A CSS centimeter, for controls that should have the size of a thumb
+const getPixelsPerCm = () => pixelRatio * (96 / 2.54);
+let pixelsPerCm = getPixelsPerCm();
+
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+
+// Connection
+let socket;
+let regions; // The server list
+let serverUri = '192.168.0.12:3000';
+let sharedServer;
+let isLeavingServer = false;
+let wasKickedForInactivity = false;
+let pingSentAt;
+let pingSendTimes = [];
+let averagePing;
+
+// Turns are simulation steps, 60 per second.
+let serverTurn = 0;
+let currentTurn = 0;
+
+// How many turns the game may run ahead of the server
+let frameShiftMin = 0;
+let frameShiftMax = 2;
+let frameShift = 0;
+let showFrameShift = false;
+let pendingServerUpdates = [];
+let pendingInputs = [];
+
+// Game and mode
+let gameState = GameState.HOME;
+let gameMode = GameMode.FFA;
+let initialGameMode = 0;
+let hasRequestedPlay = false;
+let isCreeperMode = false;
+let gamesPlayed = 0;
+let duelOpponentId = 0;
+const lobbyPlayers = {};
+
+// Defuse
+let roundState = 0;
+let roundTimeLeft = 0;
+let roundsWon = 0;
+let roundsPlayed = 0;
+
+// Tournaments
+let isTourney = false;
+let isEpicTourney = false;
+let isTourneyOrganizer = false;
+let hasRequestedTourney = false;
+let tourneyEvent = null;
+let tourneyCountdownInterval;
+
+// The map
+let mapShape = MapShape.RECTANGLE;
+let mapWidth;
+let mapHeight;
+let mapWallTeams = 0;
+let isKothMap = false;
+let kothCoordinates = null;
+let dots = {};
+let lines = {};
+let zones = {};
+let bullets = {};
+let helicopters = {};
+let dotGrid;
+let lineGrid;
+
+// Players, by player id. Id -1 is the preview on the home page.
+const playerNames = {};
+const playerBadges = {};
+const playerTeams = {};
+let playerSkins = {};
+let assignedColors = {};
+let localPlayerId = -1;
+let localCloneId = -1;
+let localTeam = -1;
+let trackedPlayerId = 0;
+let username;
+let selectedSkin = localStorage.getItem('playerSkin') || 1;
+let selectedColor = localStorage.getItem('playerSkinColor') || -1;
+let forcedSkins;
+
+// Sizes and speeds, sent by the server with every spawn
+let playerRadius;
+let dotRadius;
+let bulletRadius;
+let maxLineLength;
+let maxPlayerSpeed = 9;
+let playerAcceleration = 48;
+let playerFriction = 24;
+let playerHitboxScale = 0.6763066483560869;
+let lineThickness = 0.1;
+const playerSpriteScale = playerHitboxScale / 0.5036440950091954;
+
+// This life
+let deathTurn;
+let spectatePosition;
+let kills = 0;
+let deaths = 0;
+let zonesCaptured = 0;
+let dotsDestroyed = 0;
+let playerLevel;
+let levelProgress;
+const maxUpgrades = [8, 8, 8, 8, 8, 8, 8];
+let upgrades = [];
+let previousUpgrades = [];
+let changedUpgradeIndices = [];
+let upgradePointsToSpend = 20;
+let selectedSuperpowerId = -1;
+let superpowerCharge = 0;
+let isSuperpowerActive = false;
+const superpowerDurations = [10, 10, 10, 10, 10, 1, 10];
+const superpowerCooldowns = [30, 30, 30, 30, 30, 30, 30];
+
+// Input
+let inputState;
+let mouseX = 0;
+let mouseY = 0;
+let moveWithMouseEnabled = false;
+let isMovingWithMouse = false;
+let gridSnapEnabled = false;
+
+// Settings
+let quality = 1;
+let chatSize = 2;
+let isDarkTheme = false;
+let isColorBlindMode = false;
+let isChatDisabled = false;
+let isInfoLogDisabled = false;
+
+// View
+let renderer;
+let textures;
+let world;
+let gridLayer;
+let borderLayer;
+let zoneLayer;
+let lineLayer;
+let dotLayer;
+let bulletLayer;
+let helicopterLayer;
+let nameLayer;
+let overlayLayer;
+let announcementLayer;
+let controlsLayer;
+let viewWidth;
+let viewHeight;
+let visibleWidth;
+let visibleHeight;
+let isScreenShaking = false;
+let screenShakeStartedAt = 0;
+
+// The line and dot that would be built now
+let previewLine;
+let previewDot;
+
+// Controls on touch screens
+let moveJoystickBase;
+let moveJoystickKnob;
+let aimJoystickBase;
+let aimJoystickKnob;
+let buildButton;
+let mouseMoveCircle;
+
+// Minimap
+let minimapCanvas;
+let minimapCanvasContext;
+let minimapImage;
+let previousMinimapImage;
+let areMinimapPlayersHidden = false;
+let areMinimapWallsProtected = false;
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function showElement(id) {
+	document.getElementById(id).style.display = 'block';
 }
 
-loadBadges();
-
-function saveAs(data, filename = "download") {
-  // Get global context (window, self, global)
-  const globalScope =
-    typeof window === "object" && window.window === window
-      ? window
-      : typeof self === "object" && self.self === self
-        ? self
-        : typeof global === "object" && global.global === global
-          ? global
-          : undefined;
-
-  // Helper to trigger a click on an anchor
-  function triggerClick(node) {
-    setTimeout(() => node.dispatchEvent(new MouseEvent("click")), 0);
-  }
-
-  // Helper to check for cross-origin URLs
-  function isCrossOrigin(url) {
-    try {
-      const u = new URL(url, location);
-      return u.origin !== location.origin;
-    } catch {
-      return false;
-    }
-  }
-
-  if (
-    typeof HTMLAnchorElement !== "undefined" &&
-    "download" in HTMLAnchorElement.prototype
-  ) {
-    const a = document.createElement("a");
-    a.rel = "noopener";
-    a.download = filename;
-    if (typeof data === "string") {
-      a.href = data;
-      if (isCrossOrigin(data)) {
-        // Open cross-origin URLs in a new tab
-        a.target = "_blank";
-      }
-      triggerClick(a);
-    } else {
-      // Blob or File
-      const url = (globalScope.URL || globalScope.webkitURL).createObjectURL(
-        data,
-      );
-      a.href = url;
-      triggerClick(a);
-      setTimeout(() => {
-        (globalScope.URL || globalScope.webkitURL).revokeObjectURL(url);
-      }, 40000);
-    }
-    return;
-  }
-
-  // Fallback: Open in new tab/window
-  if (typeof data === "string") {
-    window.open(data, "_blank");
-  }
+function hideElement(id) {
+	document.getElementById(id).style.display = 'none';
 }
 
+function toggleElement(id) {
+	const { style } = document.getElementById(id);
+	style.display = style.display == 'block' ? 'none' : 'block';
+}
+
+function setChecked(id, isChecked) {
+	document.getElementById(id).checked = isChecked;
+}
+
+function clamp(value, min, max) {
+	return Math.min(Math.max(value, min), max);
+}
+
+function mix(from, to, ratio) {
+	return from * (1 - ratio) + to * ratio;
+}
+
+function randomInteger(min, max) {
+	return min + Math.floor(Math.random() * (max - min));
+}
+
+function randomItem(list) {
+	return list[Math.floor(Math.random() * list.length)];
+}
+
+function pickRandom(list, count) {
+	const picked = new Set();
+	while (picked.size < count) {
+		picked.add(Math.floor(Math.random() * list.length));
+	}
+	return [...picked].map((index) => list[index]);
+}
+
+function removeItem(list, item) {
+	list.splice(list.indexOf(item), 1);
+}
+
+function escapeText(text) {
+	return text
+		.replace(/&/g, '&amp;')
+		.replace(/>/g, '&gt;')
+		.replace(/</g, '&lt;')
+		.replace(/"/g, '&quot;');
+}
+
+const invisibleCharacters =
+	/[\u2588\u2e3b\u534d\u5350\ufdfd\u{1242b}\u0bf5\u102a\u00AD\u200A\u200B\u200C\u200D\u200E\u200F\u2060\ufeff\u05BC\u202e\u202f\u{1f595}]/gu;
+
+// Greek and Cyrillic letters that look like Latin ones
+const lookalikes = {
+	'\u0391': 'A',
+	'\u0392': 'B',
+	'\u0395': 'E',
+	'\u0396': 'Z',
+	'\u0397': 'H',
+	'\u039A': 'K',
+	'\u039C': 'M',
+	'\u039D': 'N',
+	'\u039F': 'O',
+	'\u03A1': 'P',
+	'\u03A4': 'T',
+	'\u03A5': 'Y',
+	'\u03A7': 'X',
+	'\u03BF': 'o',
+	'\u0405': 'S',
+	'\u0410': 'A',
+	'\u0412': 'B',
+	'\u0415': 'E',
+	'\u041A': 'K',
+	'\u041C': 'M',
+	'\u041D': 'H',
+	'\u041E': 'O',
+	'\u0420': 'P',
+	'\u0421': 'C',
+	'\u0422': 'T',
+	'\u0425': 'X',
+};
+
+function sanitizeText(text) {
+	return text
+		.replace(invisibleCharacters, '')
+		.replace(/[\u0391-\u0425]/g, (letter) => lookalikes[letter] ?? letter);
+}
+
+function toCssColor(color) {
+	const red = (color >>> 16) & 0xff;
+	const green = (color >>> 8) & 0xff;
+	const blue = color & 0xff;
+	return `rgb(${red},${green},${blue})`;
+}
+
+function shadeColor(color, amount) {
+	const target = amount < 0 ? 0 : 255;
+	const strength = amount < 0 ? amount * -1 : amount;
+	const red = color >> 16;
+	const green = (color >> 8) & 0xff;
+	const blue = color & 0xff;
+	return (
+		(Math.round((target - red) * strength) + red) * 65536 +
+		(Math.round((target - green) * strength) + green) * 256 +
+		(Math.round((target - blue) * strength) + blue)
+	);
+}
+
+// Yellow is hard to see behind white text.
+function darkenYellow(color) {
+	return color == YELLOW ? DARK_YELLOW : color;
+}
+
+function formatPercent(value) {
+	return value.toFixed(2).replace(/[.]?0+$/, '');
+}
+
+function readAsText(file, done) {
+	const reader = new FileReader();
+	reader.onload = () => {
+		done(reader.result);
+	};
+	reader.readAsText(file);
+}
+
+function readAsDataUrl(file, done) {
+	const reader = new FileReader();
+	reader.onload = () => {
+		const bytes = new Uint8Array(reader.result);
+		done(`data:image/png;base64,${btoa(String.fromCharCode(...bytes))}`);
+	};
+	reader.readAsArrayBuffer(file);
+}
+
+function pickFile(accept, onPicked) {
+	const input = document.createElement('input');
+	input.type = 'file';
+	input.accept = accept;
+	input.addEventListener('change', () => {
+		onPicked(input.files[0]);
+	});
+	setTimeout(() => {
+		input.click();
+	}, 200);
+}
+
+function saveAs(blob, filename) {
+	const url = URL.createObjectURL(blob);
+	const link = document.createElement('a');
+	link.rel = 'noopener';
+	link.download = filename;
+	link.href = url;
+	setTimeout(() => link.dispatchEvent(new MouseEvent('click')), 0);
+	setTimeout(() => URL.revokeObjectURL(url), 40000);
+}
+
+// ---------------------------------------------------------------------------
+// Geometry
+// ---------------------------------------------------------------------------
+
+// Vector math for the points of PIXI. What returns a point changes the point itself,
+// except for cpy.
+const vectorMethods = {
+	// The distance to another point
+	dst(other) {
+		return Math.sqrt(this.dst2(other));
+	},
+	// The square of the distance, which is faster to get
+	dst2(other) {
+		return this.dst2XY(other.x, other.y);
+	},
+	dst2XY(x, y) {
+		const deltaX = x - this.x;
+		const deltaY = y - this.y;
+		return deltaX * deltaX + deltaY * deltaY;
+	},
+	cpy() {
+		return new PIXI.Point(this.x, this.y);
+	},
+	add(other) {
+		this.x += other.x;
+		this.y += other.y;
+		return this;
+	},
+	sub(other) {
+		this.x -= other.x;
+		this.y -= other.y;
+		return this;
+	},
+	scl(factor) {
+		this.x *= factor;
+		this.y *= factor;
+		return this;
+	},
+	// Makes the length 1.
+	nor() {
+		const lengthSquared = this.dot(this);
+		if (lengthSquared != 0 && lengthSquared != 1) {
+			this.scl(1 / Math.sqrt(lengthSquared));
+		}
+		return this;
+	},
+	rotate90() {
+		const { x } = this;
+		this.x = -this.y;
+		this.y = x;
+		return this;
+	},
+	dot(other) {
+		return this.x * other.x + this.y * other.y;
+	},
+};
+
+Object.assign(PIXI.ObservablePoint.prototype, vectorMethods);
+Object.assign(PIXI.Point.prototype, vectorMethods);
+
+// Between 0 and a full turn
+function normalizeAngle(angle) {
+	while (angle < Math.PI * 2) {
+		angle += Math.PI * 2;
+	}
+	while (angle > Math.PI * 2) {
+		angle -= Math.PI * 2;
+	}
+	return angle;
+}
+
+// Where the point of a line closest to another point is: 0 at its start, 1 at its end
+function projectOnLine(start, end, point) {
+	const length = start.dst(end);
+	return (
+		((point.x - start.x) * (end.x - start.x) +
+			(point.y - start.y) * (end.y - start.y)) /
+		(length * length)
+	);
+}
+
+function getPointOnLine(start, end, fraction) {
+	const direction = end.cpy().sub(start);
+	return start.cpy().add(direction.scl(fraction));
+}
+
+function getClosestPointOnLine(start, end, point) {
+	const fraction = projectOnLine(start, end, point);
+	if (fraction < 0) {
+		return start;
+	}
+	return fraction > 1 ? end : getPointOnLine(start, end, fraction);
+}
+
+// The direction from a circle to the line that it touches, or null if it does not
+function getCollisionNormal(start, end, center, radius) {
+	const closest = getClosestPointOnLine(start, end, center);
+	return closest.dst(center) < radius ? closest.cpy().sub(center).nor() : null;
+}
+
+// Positive on one side of a line, negative on the other
+function getSideOfLine(point, start, end) {
+	return (
+		(point.x - start.x) * (end.y - start.y) -
+		(point.y - start.y) * (end.x - start.x)
+	);
+}
+
+function reflect(movement, normal) {
+	return movement.cpy().sub(normal.cpy().scl(movement.dot(normal) * 2));
+}
+
+// Where a line from "start" to "end" enters a circle
+function getCircleSegmentIntersection(start, end, center, radius) {
+	const deltaX = end.x - start.x;
+	const deltaY = end.y - start.y;
+	const centerX = center.x - start.x;
+	const centerY = center.y - start.y;
+	const lengthSquared = deltaX * deltaX + deltaY * deltaY;
+	const projection = (deltaX * centerX + deltaY * centerY) / lengthSquared;
+	const discriminant =
+		projection * projection -
+		(centerX * centerX + centerY * centerY - radius * radius) / lengthSquared;
+	if (discriminant < 0) {
+		return null;
+	}
+	const root = Math.sqrt(discriminant);
+	const getPoint = (scale) =>
+		new PIXI.Point(start.x - deltaX * scale, start.y - deltaY * scale);
+	const point = getPoint(-projection + root);
+	if (point.dst(start) <= start.dst(end)) {
+		return point;
+	}
+	if (discriminant == 0) {
+		console.error(
+			'error getCircleSegmentIntersectionPoint',
+			start,
+			end,
+			center,
+			radius,
+		);
+		return null;
+	}
+	return getPoint(-projection - root);
+}
+
+function isInside(point, bounds) {
+	return (
+		point.x >= bounds.minX &&
+		point.x <= bounds.maxX &&
+		point.y >= bounds.minY &&
+		point.y <= bounds.maxY
+	);
+}
+
+// Where the line from a point inside of a rectangle to one outside leaves it
+function findExit(outside, inside, bounds) {
+	let { x, y } = outside;
+	const moveToX = (edgeX) => {
+		const ratio = (edgeX - inside.x) / (x - inside.x);
+		x = edgeX;
+		y = (y - inside.y) * ratio + inside.y;
+	};
+	const moveToY = (edgeY) => {
+		const ratio = (edgeY - inside.y) / (y - inside.y);
+		y = edgeY;
+		x = (x - inside.x) * ratio + inside.x;
+	};
+	if (x > bounds.maxX) {
+		moveToX(bounds.maxX);
+	} else if (x < bounds.minX) {
+		moveToX(bounds.minX);
+	}
+	if (y > bounds.maxY) {
+		moveToY(bounds.maxY);
+	} else if (y < bounds.minY) {
+		moveToY(bounds.minY);
+	}
+	return { x, y };
+}
+
+// Polygons are lists of coordinates: x, y, x, y, ...
+function clipPolygon(polygon, bounds) {
+	const clipped = [];
+	const count = polygon.length / 2;
+	const getPoint = (i) => ({ x: polygon[i * 2], y: polygon[i * 2 + 1] });
+	for (let i = 0; i < count; i++) {
+		const point = getPoint(i);
+		if (isInside(point, bounds)) {
+			clipped.push(point.x, point.y);
+			continue;
+		}
+		const insideNeighbors = [
+			getPoint((i + count - 1) % count),
+			getPoint((i + 1) % count),
+		].filter((neighbor) => isInside(neighbor, bounds));
+		for (const neighbor of insideNeighbors) {
+			const exit = findExit(point, neighbor, bounds);
+			clipped.push(exit.x, exit.y);
+		}
+		if (insideNeighbors.length == 0) {
+			clipped.push(
+				clamp(point.x, bounds.minX, bounds.maxX),
+				clamp(point.y, bounds.minY, bounds.maxY),
+			);
+		}
+	}
+	return clipped;
+}
+
+// Divides the map into cells, to find what is near a position without looking at all.
+class SpatialGrid {
+	constructor(width, height, gridSize) {
+		this.gridSize = gridSize;
+		const columns = Math.ceil((width + 1) / gridSize);
+		const rows = Math.ceil((height + 1) / gridSize);
+		this.grid = Array.from({ length: columns }, () =>
+			Array.from({ length: rows }, () => new Set()),
+		);
+	}
+
+	toCell(value) {
+		return Math.floor(value / this.gridSize);
+	}
+
+	getCell(position) {
+		return this.grid[this.toCell(position.x)][this.toCell(position.y)];
+	}
+
+	getCellsOnLine(start, end) {
+		return getCellsOnLine(
+			this.toCell(start.x),
+			this.toCell(start.y),
+			this.toCell(end.x),
+			this.toCell(end.y),
+		).map(([column, row]) => this.grid[column][row]);
+	}
+
+	add(item, position) {
+		this.getCell(position).add(item);
+	}
+
+	addLine(item, start, end) {
+		for (const cell of this.getCellsOnLine(start, end)) {
+			cell.add(item);
+		}
+	}
+
+	remove(item, position) {
+		this.getCell(position).delete(item);
+	}
+
+	removeLine(item, start, end) {
+		for (const cell of this.getCellsOnLine(start, end)) {
+			cell.delete(item);
+		}
+	}
+
+	// Everything in the cell of a position and in those up to "range" cells around it
+	getAllInRange(position, range) {
+		const found = new Set();
+		const column = this.toCell(position.x);
+		const row = this.toCell(position.y);
+		for (let i = column - range; i <= column + range; i++) {
+			for (let j = row - range; j <= row + range; j++) {
+				for (const item of this.grid[i]?.[j] ?? []) {
+					found.add(item);
+				}
+			}
+		}
+		return [...found];
+	}
+}
+
+// The cells that a line goes through, with Bresenham's algorithm
+function getCellsOnLine(startX, startY, endX, endY) {
+	const deltaX = Math.abs(endX - startX);
+	const deltaY = Math.abs(endY - startY);
+	const stepX = startX < endX ? 1 : -1;
+	const stepY = startY < endY ? 1 : -1;
+	const cells = [[startX, startY]];
+	let x = startX;
+	let y = startY;
+	let error = 0;
+	if (deltaX >= deltaY) {
+		while (x != endX) {
+			x += stepX;
+			error += deltaY * 2;
+			if (error > deltaX) {
+				y += stepY;
+				error -= deltaX * 2;
+			}
+			cells.push([x, y]);
+		}
+	} else {
+		while (y != endY) {
+			y += stepY;
+			error += deltaX * 2;
+			if (error > deltaY) {
+				x += stepX;
+				error -= deltaY * 2;
+			}
+			cells.push([x, y]);
+		}
+	}
+	return cells;
+}
+
+// The map editor has no grids: it looks at everything.
+function getLinesNear(position, range) {
+	return lineGrid
+		? lineGrid.getAllInRange(position, range)
+		: Object.values(lines);
+}
+
+function getDotsNear(position, range) {
+	return dotGrid ? dotGrid.getAllInRange(position, range) : Object.values(dots);
+}
+
+// The four slanted sides of a hexagon, as y = slope * x + intercept:
+// top right, bottom right, top left, bottom left
+let hexagonSlopes;
+let hexagonIntercepts;
+let mapArea = 0;
+
+function updateMapGeometry() {
+	switch (mapShape) {
+		case MapShape.HEXAGON:
+			mapArea = ((Math.sqrt(3) * 3) / 2) * (mapWidth / 2) ** 2;
+			break;
+		case MapShape.CIRCLE:
+			mapArea = (((Math.PI * mapWidth) / 2) * mapHeight) / 2;
+			break;
+		default:
+			mapArea = mapWidth * mapHeight;
+	}
+	hexagonSlopes = [
+		(mapHeight / mapWidth) * 2,
+		(mapHeight / -mapWidth) * 2,
+		(mapHeight / -mapWidth) * 2,
+		(mapHeight / mapWidth) * 2,
+	];
+	hexagonIntercepts = [
+		0 - ((hexagonSlopes[0] * 3) / 4) * mapWidth,
+		mapHeight - ((hexagonSlopes[1] * 3) / 4) * mapWidth,
+		0 - (hexagonSlopes[2] / 4) * mapWidth,
+		mapHeight - (hexagonSlopes[3] / 4) * mapWidth,
+	];
+}
+
+function clampToMap(position) {
+	if (mapShape == MapShape.CIRCLE) {
+		if (position.dst2XY(mapWidth / 2, mapWidth / 2) > (mapWidth / 2) ** 2) {
+			const angle = Math.atan2(
+				position.y - mapHeight / 2,
+				position.x - mapWidth / 2,
+			);
+			position.x = mapWidth / 2 + (Math.cos(angle) * mapWidth) / 2;
+			position.y = mapHeight / 2 + (Math.sin(angle) * mapHeight) / 2;
+		}
+		return;
+	}
+	position.x = clamp(position.x, 0, mapWidth);
+	position.y = clamp(position.y, 0, mapHeight);
+	if (mapShape == MapShape.HEXAGON) {
+		const isInUpperHalf = position.y < mapHeight / 2;
+		const getSideX = (side) =>
+			(position.y - hexagonIntercepts[side]) / hexagonSlopes[side];
+		if (position.x > (mapWidth * 3) / 4) {
+			position.x = Math.min(position.x, getSideX(isInUpperHalf ? 0 : 1));
+		} else if (position.x < mapWidth / 4) {
+			position.x = Math.max(position.x, getSideX(isInUpperHalf ? 2 : 3));
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Main loop
+// ---------------------------------------------------------------------------
+
+// Runs the simulation at a fixed 60 Hz and draws as often as the screen allows.
+// Based on mainloop.js.
 const MainLoop = (() => {
-  let c = 1000 / 60;
-  let d = 0;
-  let e = 0;
-  let f = 60;
-  let g = 0.9;
-  let h = 1000;
-  let i = 0;
-  let j = 0;
-  let k = 0;
-  let l = 0;
-  let m = false;
-  let n = false;
-  let o = false;
-  let p = typeof window === "object" ? window : globalThis;
-  let q =
-    p.requestAnimationFrame ||
-    (() => {
-      let a = Date.now();
-      let b;
-      let d;
-      return (e) => {
-        b = Date.now();
-        d = Math.max(0, c - (b - a));
-        a = b + d;
-        return setTimeout(() => {
-          e(b + d);
-        }, d);
-      };
-    })();
-  let r = p.cancelAnimationFrame || clearTimeout;
-  let s = () => {};
-  let t = s;
-  let u = s;
-  let v = s;
-  let w = s;
-  let x;
+	const simulationTimestep = 1000 / 60;
+	const fpsAlpha = 0.9;
+	const fpsUpdateInterval = 1000;
+	const maxUpdateSteps = 240;
+	let frameDelta = 0;
+	let lastFrameTime = 0;
+	let fps = 60;
+	let lastFpsUpdate = 0;
+	let framesSinceLastFpsUpdate = 0;
+	let isStarted = false;
+	let frameRequest;
 
-  function mainLoopFrame(a) {
-    x = q(mainLoopFrame);
-    if (!(a < e + l)) {
-      d += a - e;
-      e = a;
-      t(a, d);
-      if (a > i + h) {
-        f = (g * j * 1000) / (a - i) + (1 - g) * f;
-        i = a;
-        j = 0;
-      }
-      j++;
-      k = 0;
-      while (d >= c) {
-        u(c);
-        d -= c;
-        if (++k >= 240) {
-          o = true;
-          break;
-        }
-      }
-      v(d / c);
-      w(f, o);
-      o = false;
-    }
-  }
+	let update;
+	let draw;
+	let end;
 
-  return {
-    getSimulationTimestep: () => c,
-    setSimulationTimestep: function (a) {
-      c = a;
-      return this;
-    },
-    getFPS: () => f,
-    getMaxAllowedFPS: () => 1000 / l,
-    setMaxAllowedFPS: function (a) {
-      if (typeof a === "undefined") {
-        a = Infinity;
-      }
-      if (a === 0) {
-        this.stop();
-      } else {
-        l = 1000 / a;
-      }
-      return this;
-    },
-    resetFrameDelta: () => {
-      var a = d;
-      d = 0;
-      return a;
-    },
-    setBegin: function (a) {
-      t = a || t;
-      return this;
-    },
-    setUpdate: function (a) {
-      u = a || u;
-      return this;
-    },
-    setDraw: function (a) {
-      v = a || v;
-      return this;
-    },
-    setEnd: function (a) {
-      w = a || w;
-      return this;
-    },
-    start: function () {
-      if (!n) {
-        n = true;
-        x = q((a) => {
-          v(1);
-          m = true;
-          e = a;
-          i = a;
-          j = 0;
-          x = q(mainLoopFrame);
-        });
-      }
-      return this;
-    },
-    stop: function () {
-      m = false;
-      n = false;
-      r(x);
-      return this;
-    },
-    isRunning: () => m,
-  };
+	function runFrame(timestamp) {
+		frameRequest = requestAnimationFrame(runFrame);
+		if (timestamp < lastFrameTime) {
+			return;
+		}
+		frameDelta += timestamp - lastFrameTime;
+		lastFrameTime = timestamp;
+
+		if (timestamp > lastFpsUpdate + fpsUpdateInterval) {
+			fps =
+				(fpsAlpha * framesSinceLastFpsUpdate * 1000) /
+					(timestamp - lastFpsUpdate) +
+				(1 - fpsAlpha) * fps;
+			lastFpsUpdate = timestamp;
+			framesSinceLastFpsUpdate = 0;
+		}
+		framesSinceLastFpsUpdate++;
+		let updateSteps = 0;
+		let isPanicking = false;
+		while (frameDelta >= simulationTimestep) {
+			update(simulationTimestep);
+			frameDelta -= simulationTimestep;
+			updateSteps++;
+			if (updateSteps >= maxUpdateSteps) {
+				isPanicking = true;
+				break;
+			}
+		}
+		draw(frameDelta / simulationTimestep);
+		end(fps, isPanicking);
+	}
+
+	return {
+		setCallbacks(callbacks) {
+			({ update, draw, end } = callbacks);
+		},
+		resetFrameDelta() {
+			frameDelta = 0;
+		},
+		start() {
+			if (isStarted) {
+				return;
+			}
+			isStarted = true;
+			frameRequest = requestAnimationFrame((timestamp) => {
+				draw(1);
+				lastFrameTime = timestamp;
+				lastFpsUpdate = timestamp;
+				framesSinceLastFpsUpdate = 0;
+				frameRequest = requestAnimationFrame(runFrame);
+			});
+		},
+		stop() {
+			isStarted = false;
+			cancelAnimationFrame(frameRequest);
+		},
+	};
 })();
 
-var z;
-var V;
-var opcode;
-var v;
-var regions;
-var L;
-var W;
-var D;
-var P;
-var R;
-var g;
-var q;
-var m;
-var h;
-var U;
-var t;
-var j;
-var a;
-var B;
-var C;
-var p;
-var Y;
-var o;
-var Z;
-var F;
-var K;
-var n;
-var f;
-var T;
-var Q;
-var minimapCanvas;
-var minimapCanvasContext;
-var J;
-var x;
-var S;
-var b;
-var X;
-var H;
-var r;
-var M;
-var u;
-var E;
-var _;
-var w;
-var serverUri = "192.168.0.12:3000";
-var O = false;
-var e = 0;
-var N = false;
-var zz = 1;
-var Vz = 0;
-// How many frames the game may run ahead of the server
-var frameShiftMin = 0;
-var frameShiftMax = 2;
-var frameShift = 0;
-var showFrameShift = false;
-var lz = 0;
-var Dz = [];
-var vz = 0;
-var cz = 0;
-var Pz = 0;
-var pingSendTimes = [];
-var pendingInputs = [];
-var gz = 0;
-var qz = 0;
-var gameTimeElapsed = 0;
-var gameMode = 0;
-var bullets = {};
-var gridSnapEnabled = false;
-var upgradePointsToSpend = 20;
-var changedUpgradeIndices = [];
-var upgrades = [];
-var previousUpgrades = [];
-var pz = 0;
-var Yz = 0;
-var selectedSuperpowerId = -1;
-var superpowerCharge = 0;
-var isSuperpowerActive = false;
-var trackedPlayerId = 0;
-var players = {};
-var playerBadges = {};
-var cachedSkins = {};
-var selectedSkin = localStorage.getItem("playerSkin") || 1;
-var selectedColor = localStorage.getItem("playerSkinColor") || -1;
-var xz = false;
-var Rz = 0;
-var yz = 0;
-var bz = 0;
-var Xz = 0;
-var Hz = false;
-var rz = 0;
-var possibleUpgrades = [8, 8, 8, 8, 8, 8, 8];
+// ---------------------------------------------------------------------------
+// Colors and teams
+// ---------------------------------------------------------------------------
 
-var playerLine;
-var wz;
-var Gz;
-var kz;
-var Iz;
-var Az;
-var Oz;
-var ez;
-var Nz;
-var zV;
-var lengthOfLine;
-var lV;
-var DV;
-var vV = false;
-var cV = false;
-var PV = false;
-var LV = false;
-var WV = false;
-var gV = 2;
-var tV = false;
-var kothCoordinates = null;
-var aV = false;
-var BV = false;
-var CV = false;
-var isTourneyOrganizer = false;
-var YV = false;
-var tourneyEvent = null;
-var oV = false;
-var ZV = 0;
-var FV = false;
-var initialGameMode = 0;
-var nV = 2;
-var fV = 9;
-var TV = 48;
-var $V = 24;
-var QV = 0.6763066483560869;
-var dV = 0.1;
-var sV = 0;
-var JV = 0;
-var xV = 0;
-var SV = false;
-var dots = {};
-var lines = {};
-var zones = {};
-var XV = {};
-var HV = -1;
-var rV = -1;
-var MV = -1;
-var uV = {};
-var EV = {};
-var _V = 0;
-var iV = 0;
-var wV = 4;
-var GV = QV / 0.5036440950091954;
-var colors1 = [
-  4021759, 9587711, 16144895, 16736174, 16594229, 16747050, 9698816, 1630751,
-  32823, 65468, 5625343,
+const playerColors = [
+	0x3d5dff, 0x924bff, 0xf659ff, 0xff5fae, 0xfd3535, 0xff8a2a, 0x93fe00,
+	0x18e21f, 0x008037, 0x00ffbc, 0x55d5ff,
 ];
-var colors2 = [
-  4021759, 16594229, 32823, 16747050, 9587711, 5625343, 1630751, 16144895,
-  16252714, 16736174, 9698816, 65468,
+
+const defaultTeamColors = [
+	0x3d5dff,
+	0xfd3535,
+	0x008037,
+	0xff8a2a,
+	0x924bff,
+	0x55d5ff,
+	0x18e21f,
+	0xf659ff,
+	YELLOW,
+	0xff5fae,
+	0x93fe00,
+	0x00ffbc,
 ];
-var AV = colors2.slice();
-var defuseColors = [5066061, 4021759, 16594229];
-var colorNames = [
-  "Blue",
-  "Red",
-  "Dark Green",
-  "Orange",
-  "Purple",
-  "Sky Blue",
-  "Green",
-  "Pink",
-  "Yellow",
-  "Rose",
-  "Lime",
-  "Turquoise",
+
+const defuseColors = [WALL_COLOR, 0x3d5dff, 0xfd3535];
+let teamColors = defaultTeamColors.slice();
+let teamCount = 0;
+
+const colorNames = [
+	'Blue',
+	'Red',
+	'Dark Green',
+	'Orange',
+	'Purple',
+	'Sky Blue',
+	'Green',
+	'Pink',
+	'Yellow',
+	'Rose',
+	'Lime',
+	'Turquoise',
 ];
-var colorNamesNew = colorNames.slice();
-var zl = false;
-var defuseColorNames = ["", "Blue", "Red"];
-var superpowerNames = [
-  "Dual Fire",
-  "Speed Boost",
-  "Clone",
-  "Shield",
-  "Flashbang",
-  "Teleport",
-  "Grenade",
-];
-var Dl = [10, 10, 10, 10, 10, 1, 10];
-var vl = [30, 30, 30, 30, 30, 30, 30];
-var cl = {};
-function generateColor(z) {
-  if (cl[z]) {
-    return cl[z];
-  }
-  if (uV[z]) {
-    cl[z] = AV[uV[z] - 1];
-    return cl[z];
-  }
-  if (z == HV && selectedColor >= 0) {
-    cl[z] = colors1[selectedColor];
-    return cl[z];
-  }
-  do {
-    var V = colors1[Math.floor(Math.random() * colors1.length)];
-  } while (z != HV && cl[HV] == V);
-  cl[z] = V;
-  return V;
+
+const defuseColorNames = ['', 'Blue', 'Red'];
+let teamColorNames = colorNames.slice();
+let hasCustomTeamNames = false;
+
+function getPlayerColor(ownerId) {
+	if (assignedColors[ownerId]) {
+		return assignedColors[ownerId];
+	}
+	if (playerTeams[ownerId]) {
+		assignedColors[ownerId] = teamColors[playerTeams[ownerId] - 1];
+		return assignedColors[ownerId];
+	}
+	if (ownerId == localPlayerId && selectedColor >= 0) {
+		assignedColors[ownerId] = playerColors[selectedColor];
+		return assignedColors[ownerId];
+	}
+	let color;
+	do {
+		color = randomItem(playerColors);
+	} while (ownerId != localPlayerId && assignedColors[localPlayerId] == color);
+	assignedColors[ownerId] = color;
+	return color;
 }
 
-function generateColorWithTeams(z) {
-  return AV[z - 1];
+function getTeamColor(team) {
+	return teamColors[team - 1];
 }
 
-var keyboardCommands = {
-  MUP: "Move up",
-  MDOWN: "Move down",
-  MLEFT: "Move left",
-  MRIGHT: "Move right",
-  SHOOT: "Shoot",
-  BUILD: "Build",
-  SUPERPOWER: "Superpower",
-  TLEFT: "Turn left",
-  TRIGHT: "Turn right",
-  TEAMMATES: "Show teammates",
-  MOVEWMOUSE: "Move with mouse",
+function isTeamMode() {
+	return gameMode == GameMode.TEAM || gameMode == GameMode.DEFUSE;
+}
+
+// In team modes, everything belongs to a team, otherwise to a player.
+function getOwnerColor(owner) {
+	return isTeamMode() ? getTeamColor(owner) : getPlayerColor(owner);
+}
+
+// With color blind mode on, enemies have their own textures.
+function isMarkedAsEnemy(owner) {
+	if (!isColorBlindMode) {
+		return false;
+	}
+	return isTeamMode()
+		? owner != localTeam
+		: gameMode == GameMode.FFA && owner != localPlayerId;
+}
+
+// The color of texts about the local player
+function getHighlightColor() {
+	return isDarkTheme
+		? 0xffffff
+		: shadeColor(getPlayerColor(localPlayerId), -0.7);
+}
+
+function formatPlayerName(playerId) {
+	const color = toCssColor(getPlayerColor(playerId));
+	const name = escapeText(playerNames[playerId]);
+	const team = isColorBlindMode
+		? ` (${teamColorNames[playerTeams[playerId] - 1]})`
+		: '';
+	return `<span style="font-weight:700;color:${color}">${name}${team}</span>`;
+}
+
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+
+function setQuality(value) {
+	quality = value;
+	for (const [name, level] of [
+		['high', 1],
+		['medium', 0.8],
+		['low', 0.6],
+	]) {
+		document
+			.getElementById(`button-quality-${name}`)
+			.classList.toggle('unselected', value != level);
+	}
+	try {
+		localStorage.setItem('quality', value);
+	} catch {}
+	if (renderer) {
+		renderer.resolution = quality * pixelRatio;
+		if (renderer.rootRenderTarget) {
+			renderer.rootRenderTarget.resolution = quality * pixelRatio;
+		}
+		resizeView();
+	}
+}
+
+function changeControls() {
+	const isChecked = (id) => document.getElementById(id).checked;
+	const getNumber = (id) => parseInt(document.getElementById(id).value);
+	isColorBlindMode = isChecked('controls-colorblind');
+	moveWithMouseEnabled = isChecked('controls-mwm');
+	isMovingWithMouse = moveWithMouseEnabled;
+	const min = getNumber('controls-nfs-min');
+	const max = getNumber('controls-nfs-max');
+	if (
+		!isNaN(min) &&
+		!isNaN(max) &&
+		(min !== frameShiftMin || max !== frameShiftMax)
+	) {
+		showFrameShift = true;
+		frameShiftMin = min;
+		frameShiftMax = max;
+	}
+	saveSettings({
+		networkFrameShiftMin: frameShiftMin,
+		networkFrameShiftMax: frameShiftMax,
+		moveWithMouse: moveWithMouseEnabled ? 1 : 0,
+		colorBlindMode: isColorBlindMode ? 1 : 0,
+	});
+	if (gameState == GameState.PLAYING) {
+		for (const dot of Object.values(dots)) {
+			dot.texture = textures[getDotTextureName(dot.owner)];
+		}
+	}
+}
+
+function changeTheme() {
+	isDarkTheme = document.getElementById('theme-radio2').checked;
+	renderer.backgroundColor = getBackgroundColor();
+	saveSettings({ darkTheme: isDarkTheme ? 1 : 0 });
+	resizeView();
+	if (gameState == GameState.PLAYING) {
+		for (const { usernameText } of Object.values(helicopters)) {
+			// As in the live client, without drawing the text again
+			usernameText._style.fill = isDarkTheme ? 0xffffff : 0x000000;
+		}
+	}
+	applyTheme();
+}
+
+function getBackgroundColor() {
+	return isDarkTheme ? 0x000000 : 0xf2f7ff;
+}
+
+function applyTheme() {
+	for (const id of [
+		'respawn',
+		'respawn-gm2',
+		'chat-input',
+		'chat-history',
+		'chat-history-full',
+		'fps',
+		'choose-superpower',
+		'upgrade-block',
+		'countdown',
+	]) {
+		document.getElementById(id).style.color = isDarkTheme ? 'white' : '';
+	}
+	for (const [selector, color] of [
+		['#respawn, #respawn-gm2', 'rgba(255, 255, 255, 0.2)'],
+		['.bars-bg', 'rgba(84, 84, 84, 0.7)'],
+		['.score-bar, .xp-bar', 'rgba(255, 255, 255, 0.5)'],
+	]) {
+		for (const element of document.querySelectorAll(selector)) {
+			element.style.backgroundColor = isDarkTheme ? color : '';
+		}
+	}
+	document.body.classList.toggle('dark-theme', isDarkTheme);
+}
+
+function changeChatSettings() {
+	isChatDisabled = document.getElementById('settings-disablechat').checked;
+	isInfoLogDisabled = document.getElementById(
+		'settings-disableinfolog',
+	).checked;
+	for (const input of document.getElementsByName('settings-chat-size')) {
+		if (input.checked) {
+			chatSize = input.value;
+		}
+	}
+	document.getElementById('chat-history').className = `size${chatSize}`;
+	saveSettings({
+		chatDisabled: isChatDisabled ? 1 : 0,
+		infologDisabled: isInfoLogDisabled ? 1 : 0,
+		chatSize,
+	});
+}
+
+function resetSettings() {
+	setQuality(1);
+
+	setChecked('controls-colorblind', false);
+	setChecked('controls-mwm', false);
+	document.getElementById('controls-nfs-min').value = 0;
+	document.getElementById('controls-nfs-max').value = 2;
+	changeControls();
+
+	setChecked('theme-radio1', true);
+	setChecked('theme-radio2', false);
+	changeTheme();
+
+	setChecked('settings-disablechat', false);
+	setChecked('settings-disableinfolog', false);
+	setChecked('settings-chat-size2', true);
+	changeChatSettings();
+
+	customKeyboardCommands = JSON.parse(JSON.stringify(defaultKeyboardCommands));
+	saveBindings();
+	showBindings();
+}
+
+function saveSettings(settings) {
+	try {
+		for (const [key, value] of Object.entries(settings)) {
+			localStorage.setItem(key, value);
+		}
+	} catch (error) {
+		console.log(error);
+	}
+}
+
+function restoreSettings() {
+	// Calls back with a setting that was saved, if there is one.
+	const restore = (key, apply) => {
+		const value = localStorage.getItem(key);
+		if (value) {
+			apply(value);
+		}
+	};
+	const restoreNumber = (key, apply) => {
+		const value = parseInt(localStorage.getItem(key));
+		if (!isNaN(value)) {
+			apply(value);
+		}
+	};
+	if (localStorage.getItem('keyBindings')) {
+		customKeyboardCommands = JSON.parse(localStorage.getItem('keyBindings'));
+	} else if (localStorage.getItem('trackPadFriendlyMode')) {
+		if (localStorage.getItem('trackPadFriendlyMode') == '1') {
+			Object.assign(customKeyboardCommands, trackPadCommands);
+		}
+		localStorage.removeItem('trackPadFriendlyMode');
+		saveBindings();
+	}
+	restore('moveWithMouse', (value) => {
+		moveWithMouseEnabled = value == '1';
+		isMovingWithMouse = moveWithMouseEnabled;
+		setChecked('controls-mwm', moveWithMouseEnabled);
+	});
+	restore('colorBlindMode', (value) => {
+		isColorBlindMode = value == '1';
+		setChecked('controls-colorblind', isColorBlindMode);
+	});
+	restoreNumber('networkFrameShiftMin', (value) => {
+		frameShiftMin = value;
+		document.getElementById('controls-nfs-min').value = value;
+	});
+	restoreNumber('networkFrameShiftMax', (value) => {
+		frameShiftMax = value;
+		document.getElementById('controls-nfs-max').value = value;
+	});
+	restore('darkTheme', (value) => {
+		isDarkTheme = value == '1';
+		setChecked('theme-radio1', !isDarkTheme);
+		setChecked('theme-radio2', isDarkTheme);
+		applyTheme();
+	});
+	restore('chatDisabled', (value) => {
+		isChatDisabled = value == '1';
+		setChecked('settings-disablechat', isChatDisabled);
+	});
+	restore('infologDisabled', (value) => {
+		isInfoLogDisabled = value == '1';
+		setChecked('settings-disableinfolog', isInfoLogDisabled);
+	});
+	restore('chatSize', (value) => {
+		chatSize = parseInt(value);
+		for (const input of document.getElementsByName('settings-chat-size')) {
+			input.checked = input.value == chatSize;
+		}
+		document.getElementById('chat-history').className = `size${chatSize}`;
+	});
+	restoreGameMode();
+	showBindings();
+}
+
+function restoreGameMode() {
+	if (localStorage.getItem('gameMode')) {
+		gameMode = parseInt(localStorage.getItem('gameMode'));
+		if (gameMode == 3) {
+			gameMode = GameMode.FFA; // Experimental FFA no longer exists
+		}
+		highlightGameMode();
+	} else if (localStorage.getItem('initialGameMode')) {
+		initialGameMode = parseInt(localStorage.getItem('initialGameMode'));
+	} else {
+		localStorage.setItem('initialGameMode', initialGameMode);
+		localStorage.setItem('gameMode', initialGameMode);
+		gameMode = initialGameMode;
+		highlightGameMode();
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Key bindings
+// ---------------------------------------------------------------------------
+
+const keyboardCommands = {
+	MUP: 'Move up',
+	MDOWN: 'Move down',
+	MLEFT: 'Move left',
+	MRIGHT: 'Move right',
+	SHOOT: 'Shoot',
+	BUILD: 'Build',
+	SUPERPOWER: 'Superpower',
+	TLEFT: 'Turn left',
+	TRIGHT: 'Turn right',
+	TEAMMATES: 'Show teammates',
+	MOVEWMOUSE: 'Move with mouse',
 };
 
-var defaultKeyboardCommands = {
-  MUP: [
-    {
-      code: "KeyW",
-      keyCode: 87,
-    },
-    {
-      code: "ArrowUp",
-      keyCode: 38,
-    },
-  ],
-  MDOWN: [
-    {
-      code: "KeyS",
-      keyCode: 83,
-    },
-    {
-      code: "ArrowDown",
-      keyCode: 40,
-    },
-  ],
-  MLEFT: [
-    {
-      code: "KeyA",
-      keyCode: 65,
-    },
-    {
-      code: "ArrowLeft",
-      keyCode: 37,
-    },
-  ],
-  MRIGHT: [
-    {
-      code: "KeyD",
-      keyCode: 68,
-    },
-    {
-      code: "ArrowRight",
-      keyCode: 39,
-    },
-  ],
-  SHOOT: [
-    {
-      button: 0,
-    },
-  ],
-  BUILD: [
-    {
-      button: 2,
-    },
-    {
-      code: "Space",
-      keyCode: 32,
-    },
-  ],
-  SUPERPOWER: [
-    {
-      code: "KeyE",
-      keyCode: 69,
-    },
-    {
-      code: "ShiftRight",
-      keyCode: 16,
-    },
-  ],
-  TLEFT: [],
-  TRIGHT: [],
-  TEAMMATES: [
-    {
-      code: "Tab",
-      keyCode: 9,
-    },
-  ],
-  MOVEWMOUSE: [
-    {
-      code: "KeyC",
-      keyCode: 67,
-    },
-  ],
+const defaultKeyboardCommands = {
+	MUP: [
+		{ code: 'KeyW', keyCode: 87 },
+		{ code: 'ArrowUp', keyCode: 38 },
+	],
+	MDOWN: [
+		{ code: 'KeyS', keyCode: 83 },
+		{ code: 'ArrowDown', keyCode: 40 },
+	],
+	MLEFT: [
+		{ code: 'KeyA', keyCode: 65 },
+		{ code: 'ArrowLeft', keyCode: 37 },
+	],
+	MRIGHT: [
+		{ code: 'KeyD', keyCode: 68 },
+		{ code: 'ArrowRight', keyCode: 39 },
+	],
+	SHOOT: [{ button: 0 }],
+	BUILD: [{ button: 2 }, { code: 'Space', keyCode: 32 }],
+	SUPERPOWER: [
+		{ code: 'KeyE', keyCode: 69 },
+		{ code: 'ShiftRight', keyCode: 16 },
+	],
+	TLEFT: [],
+	TRIGHT: [],
+	TEAMMATES: [{ code: 'Tab', keyCode: 9 }],
+	MOVEWMOUSE: [{ code: 'KeyC', keyCode: 67 }],
 };
 
-var customKeyboardCommands = JSON.parse(
-  JSON.stringify(defaultKeyboardCommands),
+// For those who chose these keys with an older version of the game
+const trackPadCommands = {
+	MUP: [{ code: 'KeyW', keyCode: 87 }],
+	MDOWN: [{ code: 'KeyS', keyCode: 83 }],
+	MLEFT: [{ code: 'KeyA', keyCode: 65 }],
+	MRIGHT: [{ code: 'KeyD', keyCode: 68 }],
+	SHOOT: [{ button: 0 }, { code: 'ArrowUp', keyCode: 38 }],
+	TLEFT: [{ code: 'ArrowLeft', keyCode: 37 }],
+	TRIGHT: [{ code: 'ArrowRight', keyCode: 39 }],
+};
+
+let customKeyboardCommands = JSON.parse(
+	JSON.stringify(defaultKeyboardCommands),
 );
 
-function ml(z) {
-  return z;
+const keyNames = {
+	3: 'Break',
+	8: 'Backspace',
+	9: 'Tab',
+	12: 'Clear',
+	13: 'Enter',
+	16: 'Shift',
+	17: 'Ctrl',
+	18: 'Alt',
+	19: 'Pause',
+	20: 'Caps Lock',
+	21: 'Hangul',
+	22: 'Hanja',
+	27: 'Escape',
+	28: 'Conversion',
+	29: 'Non-conversion',
+	32: 'Space',
+	33: 'PgUp',
+	34: 'PgDown',
+	35: 'End',
+	36: 'Home',
+	37: 'ArrowLeft',
+	38: 'ArrowUp',
+	39: 'ArrowRight',
+	40: 'ArrowDown',
+	41: 'Select',
+	42: 'Print',
+	43: 'Execute',
+	44: 'PrtnScreen',
+	45: 'Insert',
+	46: 'Delete',
+	47: 'Help',
+	48: 'Digit0',
+	49: 'Digit1',
+	50: 'Digit2',
+	51: 'Digit3',
+	52: 'Digit4',
+	53: 'Digit5',
+	54: 'Digit6',
+	55: 'Digit7',
+	56: 'Digit8',
+	57: 'Digit9',
+	58: ':',
+	59: '=',
+	60: '<',
+	61: '=',
+	63: '\u00df',
+	64: '@',
+	65: 'a',
+	66: 'b',
+	67: 'c',
+	68: 'd',
+	69: 'e',
+	70: 'f',
+	71: 'g',
+	72: 'h',
+	73: 'i',
+	74: 'j',
+	75: 'k',
+	76: 'l',
+	77: 'm',
+	78: 'n',
+	79: 'o',
+	80: 'p',
+	81: 'q',
+	82: 'r',
+	83: 's',
+	84: 't',
+	85: 'u',
+	86: 'v',
+	87: 'w',
+	88: 'x',
+	89: 'y',
+	90: 'z',
+	91: 'MetaLeft',
+	92: 'MetaRight',
+	93: 'ContextMenu',
+	95: 'Sleep',
+	96: 'Numpad0',
+	97: 'Numpad1',
+	98: 'Numpad2',
+	99: 'Numpad3',
+	100: 'Numpad4',
+	101: 'Numpad5',
+	102: 'Numpad6',
+	103: 'Numpad7',
+	104: 'Numpad8',
+	105: 'Numpad9',
+	106: 'NumpadMultiply',
+	107: 'NumpadAdd',
+	108: 'Underscore',
+	109: 'NumpadSubtract',
+	111: 'NumpadDivide',
+	112: 'F1',
+	113: 'F2',
+	114: 'F3',
+	115: 'F4',
+	116: 'F5',
+	117: 'F6',
+	118: 'F7',
+	119: 'F8',
+	120: 'F9',
+	121: 'F10',
+	122: 'F11',
+	123: 'F12',
+	144: 'NumLock',
+	145: 'ScrollLock',
+	160: '^',
+	161: '!',
+	162: '\u061b',
+	163: '#',
+	164: '$',
+	165: '\u00f9',
+	166: 'Page Backward',
+	167: 'Page Forward',
+	168: 'Refresh',
+	173: 'Mute',
+	174: 'Volume-',
+	175: 'Volume+',
+	176: 'Next',
+	177: 'Previous',
+	178: 'Stop',
+	179: 'Play/pause',
+	180: 'E-mail',
+	181: 'Mute',
+	182: 'Volume-',
+	183: 'Volume+',
+	186: 'BracketRight',
+	187: 'Equal',
+	188: 'Comma',
+	189: 'Minus',
+	190: 'Period',
+	191: 'Slash',
+	192: 'BackQuote',
+	193: '?',
+	194: 'Numpad.',
+	219: 'BracketLeft',
+	220: 'Backslash',
+	221: 'BracketRight',
+	222: 'Quote',
+	223: '`',
+	224: 'Cmd',
+	225: 'AltGr',
+	226: 'IntlBackslash',
+};
+
+const buttonNames = ['Left Click', 'Middle Click', 'Right Click'];
+
+function getBindingName({ code, keyCode, button }) {
+	if (code) {
+		return code.replace(/^Key/, '');
+	}
+	if (keyCode) {
+		return keyNames[keyCode] ?? keyCode;
+	}
+	if (button !== undefined) {
+		return buttonNames[button] ?? `Mouse button ${button}`;
+	}
+	return '&nbsp;';
 }
 
-var hl;
-
-hl = document.createElement("canvas").getContext("2d", {
-  willReadFrequently: true,
-});
-
-var Ul =
-  (window.devicePixelRatio || 1) /
-  (hl.webkitBackingStorePixelRatio ||
-    hl.mozBackingStorePixelRatio ||
-    hl.msBackingStorePixelRatio ||
-    hl.oBackingStorePixelRatio ||
-    hl.backingStorePixelRatio ||
-    1);
-function tl() {
-  var z = {
-    dpi: 96,
-    dpcm: 96 / 2.54,
-  };
-  function V() {
-    if (typeof window == "undefined") {
-      return 0;
-    } else {
-      return (
-        +window.devicePixelRatio ||
-        Math.sqrt(screen.deviceXDPI * screen.deviceYDPI) / z.dpi ||
-        0
-      );
-    }
-  }
-  return {
-    dppx: V,
-    dpi: () => V() * z.dpi,
-    dpcm: () => V() * z.dpcm,
-  };
-}
-var jl = tl().dpcm();
-
-function setQuality(z) {
-  zz = z;
-  if (z == 1) {
-    document
-      .getElementById("button-quality-high")
-      .classList.remove("unselected");
-  } else {
-    document.getElementById("button-quality-high").classList.add("unselected");
-  }
-  if (z == 0.8) {
-    document
-      .getElementById("button-quality-medium")
-      .classList.remove("unselected");
-  } else {
-    document
-      .getElementById("button-quality-medium")
-      .classList.add("unselected");
-  }
-  if (z == 0.6) {
-    document
-      .getElementById("button-quality-low")
-      .classList.remove("unselected");
-  } else {
-    document.getElementById("button-quality-low").classList.add("unselected");
-  }
-  try {
-    if (typeof Storage != "undefined") {
-      localStorage.setItem("quality", z);
-    }
-  } catch (z) {}
-  if (h) {
-    h.resolution = zz * Ul;
-    if (h.rootRenderTarget) {
-      h.rootRenderTarget.resolution = zz * Ul;
-    }
-    kc();
-  }
-}
-function Bl(z, V) {
-  var l = V < 0 ? 0 : 255;
-  var D = V < 0 ? V * -1 : V;
-  var v = z >> 16;
-  var c = (z >> 8) & 255;
-  var P = z & 255;
-  return (
-    (Math.round((l - v) * D) + v) * 65536 +
-    (Math.round((l - c) * D) + c) * 256 +
-    (Math.round((l - P) * D) + P)
-  );
+function isAssigned(binding) {
+	return binding && Object.keys(binding).length > 0;
 }
 
-function escapeText(z) {
-  return z
-    .replace(/&/g, "&amp;")
-    .replace(/>/g, "&gt;")
-    .replace(/</g, "&lt;")
-    .replace(/"/g, "&quot;");
+function showBindings() {
+	const container = document.getElementById('settings-bindings');
+	container.innerHTML = '';
+	for (const [command, name] of Object.entries(keyboardCommands)) {
+		const row = document.createElement('div');
+		row.className = 'binding';
+		row.innerHTML =
+			`<div class="name">${name}</div>` +
+			'<div class="value"><div></div></div>'.repeat(2);
+		container.appendChild(row);
+		row.querySelectorAll('.value > div').forEach((element, slot) => {
+			const binding = customKeyboardCommands[command][slot];
+			element.innerHTML = getBindingName(binding ?? {});
+			element.addEventListener('click', () => {
+				promptKeyboardCommand(element, command, slot);
+			});
+		});
+	}
 }
 
-var pl = [];
-var Yl = {};
-function sanitizeText(z, V) {
-  for (
-    var l = (z = z
-        .replace(
-          /[\u2588\u2e3b\u534d\u5350\ufdfd\u{1242b}\u0bf5\u102a\u00AD\u200A\u200B\u200C\u200D\u200E\u200F\u2060\ufeff\u05BC\u202e\u202f]/gu,
-          "",
-        )
-        .replace(/\u{1f595}/gu, "")
-        .replace(/\u0391/g, "A")
-        .replace(/\u0392/g, "B")
-        .replace(/\u0395/g, "E")
-        .replace(/\u0396/g, "Z")
-        .replace(/\u0397/g, "H")
-        .replace(/\u039A/g, "K")
-        .replace(/\u039C/g, "M")
-        .replace(/\u039D/g, "N")
-        .replace(/\u039F/g, "O")
-        .replace(/\u03A1/g, "P")
-        .replace(/\u03A4/g, "T")
-        .replace(/\u03A5/g, "Y")
-        .replace(/\u03A7/g, "X")
-        .replace(/\u03BF/g, "o")
-        .replace(/\u0415/g, "E")
-        .replace(/\u0405/g, "S")
-        .replace(/\u0410/g, "A")
-        .replace(/\u0412/g, "B")
-        .replace(/\u041A/g, "K")
-        .replace(/\u041C/g, "M")
-        .replace(/\u041D/g, "H")
-        .replace(/\u041E/g, "O")
-        .replace(/\u0420/g, "P")
-        .replace(/\u0421/g, "C")
-        .replace(/\u0422/g, "T")
-        .replace(/\u0425/g, "X")).split(" "),
-      D = 0;
-    D < l.length;
-    D++
-  ) {
-    var v = l[D].toUpperCase();
-    var c = (v.match(/[a-zA-Z0-9]/) || []).pop();
-    if (Yl[c] !== undefined) {
-      for (var P = 0; P < Yl[c].length; P++) {
-        var L = Yl[c][P];
-        if (v.indexOf(L) != -1) {
-          l[D] = V;
-        }
-      }
-    }
-  }
-  z = l.join(" ");
-  return z;
+// The one that waits for a key
+let bindingElement;
+let bindingCommand;
+let bindingSlot;
+let lastBindingSetAt = 0;
+
+function promptKeyboardCommand(element, command, slot) {
+	if (Date.now() - lastBindingSetAt < 500) {
+		return; // This click was just chosen for it.
+	}
+	element.innerHTML = 'Press a key / click';
+	element.className = 'waiting';
+	window.addEventListener('keydown', onBindingKeyDown, true);
+	window.addEventListener('mousedown', onBindingMouseDown, true);
+	bindingElement = element;
+	bindingCommand = command;
+	bindingSlot = slot;
+	customKeyboardCommands[command][slot] = {};
 }
 
-(() => {
-  for (var z = 0; z < pl.length; z++) {
-    var V = pl[z].toUpperCase();
-    var l = V.charAt(0);
-    if (V.indexOf(" ") !== -1) {
-      l = " ";
-    }
-    if (Yl[l] === undefined) {
-      Yl[l] = [];
-    }
-    Yl[l].push(V);
-  }
-})();
-
-
-var isMobile =
-  (() => {
-    var z = navigator.userAgent || navigator.vendor || window.opera;
-    return (
-      !!/(android|bb\d+|meego).+mobile|avantgo|bada\/|blackberry|blazer|compal|elaine|fennec|hiptop|iemobile|ip(hone|od)|iris|kindle|lge |maemo|midp|mmp|mobile.+firefox|netfront|opera m(ob|in)i|palm( os)?|phone|p(ixi|re)\/|plucker|pocket|psp|series(4|6)0|symbian|treo|up\.(browser|link)|vodafone|wap|windows ce|xda|xiino|android|ipad|playbook|silk/i.test(
-        z,
-      ) ||
-      !!/1207|6310|6590|3gso|4thp|50[1-6]i|770s|802s|a wa|abac|ac(er|oo|s-)|ai(ko|rn)|al(av|ca|co)|amoi|an(ex|ny|yw)|aptu|ar(ch|go)|as(te|us)|attw|au(di|-m|r |s )|avan|be(ck|ll|nq)|bi(lb|rd)|bl(ac|az)|br(e|v)w|bumb|bw-(n|u)|c55\/|capi|ccwa|cdm-|cell|chtm|cldc|cmd-|co(mp|nd)|craw|da(it|ll|ng)|dbte|dc-s|devi|dica|dmob|do(c|p)o|ds(12|-d)|el(49|ai)|em(l2|ul)|er(ic|k0)|esl8|ez([4-7]0|os|wa|ze)|fetc|fly(-|_)|g1 u|g560|gene|gf-5|g-mo|go(\.w|od)|gr(ad|un)|haie|hcit|hd-(m|p|t)|hei-|hi(pt|ta)|hp( i|ip)|hs-c|ht(c(-| |_|a|g|p|s|t)|tp)|hu(aw|tc)|i-(20|go|ma)|i230|iac( |-|\/)|ibro|idea|ig01|ikom|im1k|inno|ipaq|iris|ja(t|v)a|jbro|jemu|jigs|kddi|keji|kgt( |\/)|klon|kpt |kwc-|kyo(c|k)|le(no|xi)|lg( g|\/(k|l|u)|50|54|-[a-w])|libw|lynx|m1-w|m3ga|m50\/|ma(te|ui|xo)|mc(01|21|ca)|m-cr|me(rc|ri)|mi(o8|oa|ts)|mmef|mo(01|02|bi|de|do|t(-| |o|v)|zz)|mt(50|p1|v )|mwbp|mywa|n10[0-2]|n20[2-3]|n30(0|2)|n50(0|2|5)|n7(0(0|1)|10)|ne((c|m)-|on|tf|wf|wg|wt)|nok(6|i)|nzph|o2im|op(ti|wv)|oran|owg1|p800|pan(a|d|t)|pdxg|pg(13|-([1-8]|c))|phil|pire|pl(ay|uc)|pn-2|po(ck|rt|se)|prox|psio|pt-g|qa-a|qc(07|12|21|32|60|-[2-7]|i-)|qtek|r380|r600|raks|rim9|ro(ve|zo)|s55\/|sa(ge|ma|mm|ms|ny|va)|sc(01|h-|oo|p-)|sdk\/|se(c(-|0|1)|47|mc|nd|ri)|sgh-|shar|sie(-|m)|sk-0|sl(45|id)|sm(al|ar|b3|it|t5)|so(ft|ny)|sp(01|h-|v-|v )|sy(01|mb)|t2(18|50)|t6(00|10|18)|ta(gt|lk)|tcl-|tdg-|tel(i|m)|tim-|t-mo|to(pl|sh)|ts(70|m-|m3|m5)|tx-9|up(\.b|g1|si)|utst|v400|v750|veri|vi(rg|te)|vk(40|5[0-3]|-v)|vm40|voda|vulc|vx(52|53|60|61|70|80|81|83|85|98)|w3c(-| )|webc|whit|wi(g |nc|nw)|wmlb|wonu|x700|yas-|your|zeto|zte-/i.test(
-        z.substr(0, 4),
-      )
-    );
-  })() ||
-  (navigator.platform === "MacIntel" &&
-    navigator.maxTouchPoints !== undefined &&
-    navigator.maxTouchPoints > 1);
-var isSafariBrowser =
-  navigator.userAgent.indexOf("Safari") !== -1 &&
-  navigator.userAgent.indexOf("Chrome") === -1 &&
-  navigator.userAgent.indexOf("Chromium") === -1;
-var nl = isMobile && isSafariBrowser;
-
-function dl(z, V, l) {
-  var D = document.createElement("div");
-  D.className = `alert-popup${V ? ` ${V}` : ""}`;
-  var v = document.createElement("div");
-  v.className = "popup-outer";
-  D.appendChild(v);
-  var c = document.createElement("div");
-  c.className = "wrapper";
-  D.appendChild(c);
-  var P = document.createElement("div");
-  P.innerHTML = z;
-  c.appendChild(P);
-  var L = document.createElement("div");
-  function W() {
-    anime({
-      targets: D,
-      duration: 100,
-      easing: "easeInQuad",
-      opacity: [1, 0],
-      complete: () => {
-        document.body.removeChild(D);
-        if (typeof l == "function") {
-          l();
-        }
-      },
-    });
-  }
-  L.className = "close-button";
-  L.textContent = "OK";
-  c.appendChild(L);
-  document.body.appendChild(D);
-  anime({
-    targets: D,
-    duration: 100,
-    easing: "easeInQuad",
-    opacity: [0, 1],
-  });
-  v.addEventListener("click", W);
-  L.addEventListener("click", W);
+function onBindingKeyDown(event) {
+	const { code, keyCode } = event;
+	if (['KeyB', 'KeyI', 'KeyL', 'Enter'].includes(code)) {
+		showAlertPopup('This key is reserved');
+		setBinding(null);
+	} else {
+		setBinding(keyCode == ESCAPE_KEY_CODE ? null : { code, keyCode });
+	}
+	event.preventDefault();
+	event.stopPropagation();
 }
 
-function sl(z, V, l) {
-  var D = document.createElement("div");
-  D.className = "confirm-popup" + (V ? " " + V : "");
-  var v = document.createElement("div");
-  v.className = "popup-outer";
-  D.appendChild(v);
-  var c = document.createElement("div");
-  c.className = "wrapper";
-  D.appendChild(c);
-  var P = document.createElement("div");
-  P.innerHTML = z;
-  c.appendChild(P);
-  var L = document.createElement("div");
-  L.className = "yes-button";
-  L.textContent = "YES";
-  var W = document.createElement("div");
-  function g(z) {
-    anime({
-      targets: D,
-      duration: 100,
-      easing: "easeInQuad",
-      opacity: [1, 0],
-      complete: () => {
-        document.body.removeChild(D);
-        if (typeof l == "function") {
-          l(z);
-        }
-      },
-    });
-  }
-  W.className = "no-button";
-  W.textContent = "NO";
-  c.appendChild(L);
-  c.appendChild(W);
-  document.body.appendChild(D);
-  anime({
-    targets: D,
-    duration: 100,
-    easing: "easeInQuad",
-    opacity: [0, 1],
-  });
-  L.addEventListener("click", () => g(true));
-  W.addEventListener("click", () => g(false));
+function onBindingMouseDown(event) {
+	setBinding({ button: event.button });
+	event.preventDefault();
+	event.stopPropagation();
 }
 
-function getWebsocketUri(z) {
-  let clean = (z || "").replace(/^wss?:\/\//, "");
-  const isHttps = window.location.protocol.toLowerCase() === "https:";
-  const isLocal =
-    clean.includes("localhost") ||
-    clean.includes("127.0.0.1") ||
-    clean.includes("192.168.") ||
-    clean.includes("10.") ||
-    clean.includes("172.16.");
+// null leaves it without a key.
+function setBinding(binding) {
+	window.removeEventListener('keydown', onBindingKeyDown, true);
+	window.removeEventListener('mousedown', onBindingMouseDown, true);
+	bindingElement.className = '';
+	lastBindingSetAt = Date.now();
+	if (binding) {
+		customKeyboardCommands[bindingCommand][bindingSlot] = binding;
+	}
+	bindingElement.innerHTML = getBindingName(binding ?? {});
+	saveBindings();
+}
 
-  // Over HTTPS, browsers strictly require WSS (Mixed Content policy)
-  if (isHttps) {
-    return `wss://${clean}`;
-  }
+function saveBindings() {
+	localStorage.setItem('keyBindings', JSON.stringify(customKeyboardCommands));
+	if (gameState == GameState.PLAYING) {
+		updateCommandMaps();
+	}
+}
 
-  // Local development over HTTP
-  if (isLocal) {
-    return `ws://${clean}`;
-  }
+// The commands of the keys and mouse buttons
+let commandsByCode = {};
 
-  // Remote server: use ws if explicit port specified, otherwise wss
-  return clean.includes(":") ? `ws://${clean}` : `wss://${clean}`;
-}
-var Sl;
-var Rl;
-var yl = 0;
+let commandsByButton = {};
 
-function bl() {
-  clearTimeout(Sl);
-  regions = null; // Every mode has its own list
-  const mode = gameMode;
-  var z = new XMLHttpRequest();
-  z.onreadystatechange = () => {
-    if (mode !== gameMode) {
-      return; // Another mode was chosen in the meantime
-    }
-    if (z.readyState == 4 && z.status == 200) {
-      try {
-        // The server list, then lines such as "event={...}"
-        var V = z.responseText.split(/[\n=](?=event=)/);
-        regions = JSON.parse(V[0]);
-        if (!regions.LOCAL) {
-          throw new Error("no server in the list");
-        }
-        if (V.length > 1) {
-          for (var v = 1; v < V.length; v++) {
-            var P = V[v];
-            if (P.startsWith("event=")) {
-              P = P.slice(6);
-              var L = JSON.parse(P);
-              tourneyEvent = L;
-              L.date ||= new Date(parseInt(L.ts)).toLocaleString([], {
-                weekday: "short",
-                month: "short",
-                day: "numeric",
-                hour: "numeric",
-                minute: "2-digit",
-              });
-              var W = new Date(L.ts ? parseInt(L.ts) : L.date).getTime();
-              var g = Date.now();
-              var untilStart = W - g;
-              var m = L.duration || 1;
-              var h = document.getElementById("event-placeholder");
-              if (h && (L.results || untilStart >= -86400000 - m * 3600000)) {
-                var U = document.createElement("div");
-                U.className = "event";
-                U.innerHTML =
-                  '<span class="name">' +
-                  escapeText(L.title) +
-                  '</span><span class="date">' +
-                  (L.results ? "Finished" : L.date) +
-                  "</span>" +
-                  (L.results
-                    ? '<a href="' +
-                      escapeText(L.results) +
-                      '" target="_blank">Player stats</a>'
-                    : "<a onclick=\"document.getElementById('event-popup').style.display='block';\">Details</a>");
-                h.parentNode.replaceChild(U, h);
-                document.getElementById("event-title").innerHTML =
-                  escapeText(L.title) +
-                  '<span class="date">' +
-                  L.date +
-                  "</span>";
-                document.getElementById("event-content").innerHTML = escapeText(
-                  L.details,
-                );
-              }
-              if (h && L.results && L.code && isTourneyOrganizer) {
-                document.getElementById("tourney-countdown").innerHTML =
-                  '<button class="accent button" onclick="defly.joinTourney()">Look around</button>';
-              }
-              if (h && !L.results && untilStart >= m * -3600000) {
-                var t = () => {
-                  var z = Date.now();
-                  var V = W - z;
-                  var l = Math.floor(V / 86400000);
-                  var D = Math.floor((V % 86400000) / 3600000);
-                  var v = Math.floor((V % 3600000) / 60000);
-                  var c = Math.floor((V % 60000) / 1000);
-                  document.getElementById("tourney-countdown").innerHTML =
-                    '<button class="button back disabled" onclick="defly.joinTourney()">Tourney starts in ' +
-                    (l > 0 ? l + "d " : "") +
-                    (l > 0 || D > 0 ? D + "h " : "") +
-                    (l > 0 || D > 0 || v > 0 ? v + "m " : "") +
-                    c +
-                    "s</button>";
-                  if (V < m * -3600000) {
-                    document.getElementById("tourney-countdown").style.display =
-                      "none";
-                  } else if (V < 0) {
-                    clearInterval(w);
-                    document.getElementById("tourney-countdown").innerHTML =
-                      '<button class="accent button animated pulse" onclick="defly.joinTourney()">Join the tournament</button>';
-                  }
-                };
-                w = setInterval(t, 1000);
-                t();
-              }
-            }
-          }
-        }
-        if (BV && YV && !q) {
-          startSession();
-        }
-      } catch (V) {
-        console.error(V);
-        if (++yl < 100) {
-          Sl = setTimeout(bl, 3000);
-        }
-        xD(
-          new Date().toLocaleTimeString() +
-            " - Downloaded server list was invalid: " +
-            z.responseText,
-          "error",
-        );
-      }
-    } else if (z.readyState == 4 && z.status != 200) {
-      z.onerror(z.status);
-    }
-  };
-  z.onerror = () => {
-    xD(
-      new Date().toLocaleTimeString() + " - Error downloading server list",
-      "error",
-    );
-    if (++yl < 40) {
-      Sl = setTimeout(bl, 3000);
-    }
-  };
-  // ?t=<code> asks for a certain tournament instead of the next one.
-  const code = new URLSearchParams(window.location.search).get("t");
-  z.open(
-    "GET",
-    "/servers/" +
-      gameMode +
-      ".json" +
-      (code ? "?t=" + encodeURIComponent(code) : ""),
-    true,
-  );
-  z.send();
+function updateCommandMaps() {
+	commandsByCode = {};
+	commandsByButton = {};
+	for (const [command, bindings] of Object.entries(customKeyboardCommands)) {
+		for (const binding of bindings) {
+			if (binding?.code !== undefined) {
+				commandsByCode[binding.code] = command;
+			}
+			if (binding?.button !== undefined) {
+				commandsByButton[binding.button] = command;
+			}
+		}
+	}
 }
-function startSession() {
-  clearTimeout(Rl);
-  document.getElementById("play-button").style.display = "none";
-  document.getElementById("play-spinner").style.display = "block";
-  if (!regions) {
-    Rl = setTimeout(startSession, 500); // The server list is still loading
-    return;
-  }
-  var targetUri = ((BV && regions.TR) || regions.LOCAL).uri;
-  if (
-    window.location.hostname !== "localhost" &&
-    window.location.hostname !== "127.0.0.1" &&
-    (targetUri.includes("localhost") || targetUri.includes("127.0.0.1"))
-  ) {
-    targetUri = window.location.host;
-  }
-  serverUri = targetUri;
-  opcode = "local-session";
-  pingServer();
-}
-var welcomedTeam = 0;
-function pingServer() {
-  if (q) {
-    console.error("Already connected to server");
-    return;
-  }
-  welcomedTeam = 0;
-  document.getElementById("play-button").style.display = "none";
-  document.getElementById("play-spinner").style.display = "block";
-  cl = {};
-  cachedSkins = {};
-  q = new WebSocket(getWebsocketUri(serverUri));
-  q.binaryType = "arraybuffer";
-  q.addEventListener("open", () => {
-    m = document.getElementById("username").value.substring(0, 12);
-    if (m.length === 0) {
-      m = "Player";
-    }
-    if (typeof Storage !== "undefined") {
-      try {
-        localStorage.setItem("username", m);
-      } catch (err) {
-        console.log(err);
-      }
-    }
-    D = opcode || "";
-    const usernameLen = m.length * 2;
-    const tokenLen = D.length * 2;
-    const buffer = new ArrayBuffer(2 + usernameLen + 1 + tokenLen + 4 + 4 + 4);
-    const view = new DataView(buffer);
-    view.setUint8(0, 1);
-    writeString(view, 1, m);
-    writeString(view, 1 + usernameLen + 1, D);
-    view.setInt32(2 + usernameLen + 1 + tokenLen, selectedSkin);
-    view.setInt32(2 + usernameLen + 1 + tokenLen + 4, qz);
 
-    view.setUint8(
-      2 + usernameLen + 1 + tokenLen + 4 + 4,
-      parseInt(localStorage.getItem("badge")) ||
-        Math.floor(Math.random() * (100 - BADGE_COUNT)) + BADGE_COUNT + 1,
-    );
-    q.send(view.buffer);
-    if (isTourneyOrganizer) {
-      hc(1, tourneyOrganizerCode);
-    }
-  });
-  q.addEventListener("error", (e) => {
-    console.error(e);
-    xD(
-      `${new Date().toLocaleTimeString()} - WebSocket error ${e.type} ${e.code}`,
-      "error",
-    );
-  });
-  q.addEventListener("close", () => {
-    if (!O) {
-      if (e == 0) {
-        dl(
-          xz
-            ? "You have been kicked out for inactivity."
-            : "Connection to the server failed. Please try again in a few minutes and contact us if the problem persists.",
-          "",
-          () => {
-            document.location.reload();
-          },
-        );
-      } else {
-        const died = XV[HV] && !n;
-        if (died) {
-          const retry = new DataView(new ArrayBuffer(10));
-          retry.setUint8(0, 10);
-          retry.setInt32(1, HV);
-          retry.setUint8(5, 0);
-          retry.setInt32(6, 0);
-          xv(retry);
-        }
-        dl(
-          xz
-            ? "You have been kicked out for inactivity."
-            : "The connection to the server has been lost.",
-          "",
-          () => {
-            document.getElementById("internet-issue").style.display = "none";
-            // Leaves "Back to homepage", which the live client hides, too.
-            document.body.classList.add("connection-lost");
-            MainLoop.stop();
-            if (gameMode === 4) {
-              document.location.reload();
-            } else if (
-              !died &&
-              ["respawn", "respawn-gm2"].every(
-                (id) => !document.getElementById(id).getClientRects().length,
-              )
-            ) {
-              backToHomepage(); // Spectators have no end screen with that button.
-            }
-          },
-        );
-      }
-    }
-    q = null;
-    O = false;
-    pingSendTimes = [];
-  });
-  q.addEventListener("message", Ol);
+// ---------------------------------------------------------------------------
+// Popups and short messages
+// ---------------------------------------------------------------------------
+
+function showAlertPopup(html, className, onClose) {
+	const popup = document.createElement('div');
+	popup.className = `alert-popup${className ? ` ${className}` : ''}`;
+	const backdrop = document.createElement('div');
+	backdrop.className = 'popup-outer';
+	popup.appendChild(backdrop);
+	const wrapper = document.createElement('div');
+	wrapper.className = 'wrapper';
+	popup.appendChild(wrapper);
+	const content = document.createElement('div');
+	content.innerHTML = html;
+	wrapper.appendChild(content);
+	const closeButton = document.createElement('div');
+	closeButton.className = 'close-button';
+	closeButton.textContent = 'OK';
+	wrapper.appendChild(closeButton);
+	document.body.appendChild(popup);
+
+	const fade = (opacity, complete) => {
+		anime({
+			targets: popup,
+			duration: 100,
+			easing: 'easeInQuad',
+			opacity,
+			complete,
+		});
+	};
+	const close = () => {
+		fade([1, 0], () => {
+			document.body.removeChild(popup);
+			if (typeof onClose === 'function') {
+				onClose();
+			}
+		});
+	};
+	fade([0, 1]);
+	backdrop.addEventListener('click', close);
+	closeButton.addEventListener('click', close);
 }
-var Ml;
-var ul = false;
-function El() {
-  N = true;
-  const urlParams = new URLSearchParams(window.location.search);
-  const paramServer = urlParams.get("server");
-  if (paramServer) {
-    serverUri = paramServer;
-    pingServer();
-    return;
-  }
-  if (window.DEFLY_SERVER_URL) {
-    serverUri = window.DEFLY_SERVER_URL;
-    pingServer();
-  } else {
-    startSession();
-  }
+
+// Escape closes the popup on top. While a key is being assigned, it never gets here.
+function closePopup(event) {
+	if (event.key !== 'Escape') {
+		return;
+	}
+	// One that was just closed still fades out for a moment.
+	const dialogs = document.querySelectorAll(
+		'.alert-popup:not([data-closed]), .confirm-popup:not([data-closed])',
+	);
+	const isOpen = (id) => {
+		const popup = document.getElementById(id);
+		return (
+			popup &&
+			popup.offsetHeight > 0 &&
+			getComputedStyle(popup).display !== 'none'
+		);
+	};
+	if (dialogs.length > 0) {
+		const top = dialogs[dialogs.length - 1];
+		top.dataset.closed = '';
+		top.querySelector('.close-button, .no-button').click();
+	} else if (document.getElementById('skin-popup').style.display === 'block') {
+		defly.closeSkinSelector();
+	} else if (document.getElementById('badge-popup').style.display === 'block') {
+		defly.closeBadgeSelector();
+	} else if (isOpen('event-popup')) {
+		hideElement('event-popup');
+	} else if (isOpen('settings-popup')) {
+		hideElement('settings-popup');
+	} else if (document.querySelector('#upgrade-block.ask-redo')) {
+		answerRedoUpgrades(false);
+	} else {
+		return;
+	}
+	event.preventDefault();
 }
-function _l() {
-  if (!N) {
-    if (isMobile && !nl) {
-      (() => {
-        try {
-          if (document.body.requestFullscreen) {
-            document.body.requestFullscreen();
-          } else if (document.body.mozRequestFullScreen) {
-            return document.body.mozRequestFullScreen();
-          } else if (document.body.webkitRequestFullscreen) {
-            return document.body.webkitRequestFullscreen(
-              Element.ALLOW_KEYBOARD_INPUT,
-            );
-          } else if (document.body.msRequestFullscreen) {
-            document.body.msRequestFullscreen();
-          }
-        } catch (z) {
-          console.error(z);
-        }
-      })();
-      try {
-        screen.orientation.lock("landscape");
-      } catch (z) {}
-    }
-    Ml = El;
-    El();
-  }
+
+// A message on the screen that fades away after some time.
+class Banner {
+	constructor(id) {
+		this.id = id;
+	}
+
+	get element() {
+		return document.getElementById(this.id);
+	}
+
+	show(html, duration) {
+		let element = this.element;
+		if (!element) {
+			element = document.createElement('div');
+			element.className = this.id;
+			element.id = this.id;
+			document.body.appendChild(element);
+		}
+		element.innerHTML = html;
+		element.style.opacity = 1;
+		this.stopTimers();
+		this.timeout = setTimeout(() => {
+			const startedAt = Date.now();
+			this.fadeInterval = setInterval(() => {
+				const elapsed = Date.now() - startedAt;
+				if (elapsed > 500) {
+					this.hide();
+				} else {
+					element.style.opacity = 1 - elapsed / 500;
+				}
+			}, 20);
+		}, duration);
+	}
+
+	hide() {
+		this.stopTimers();
+		this.element?.remove();
+	}
+
+	stopTimers() {
+		clearTimeout(this.timeout);
+		clearInterval(this.fadeInterval);
+	}
 }
-function il() {
-  for (var z = 0; z <= 4; z++) {
-    if (document.getElementById("gamemode-" + z)) {
-      if (gameMode == z) {
-        document.getElementById("gamemode-" + z).classList.add("selected");
-      } else {
-        document.getElementById("gamemode-" + z).classList.remove("selected");
-      }
-    }
-  }
+
+const alertBanner = new Banner('user-info');
+const buildErrorBanner = new Banner('user-error');
+
+const buildErrors = [
+	"Can't cross enemy lines",
+	"Can't build: too close from existing dot",
+	"Can't build line so long",
+	"Can't build line on existing dot",
+	"Can't build dot on existing line",
+];
+
+let lineTooLongCount = 0;
+
+function showAlert(html, duration, shouldReplace = false) {
+	if (shouldReplace) {
+		alertBanner.hide();
+	}
+	alertBanner.show(html, duration);
+	if (isDarkTheme) {
+		alertBanner.element.style.color = 'white';
+	}
+}
+
+function handleBuildError(view) {
+	const errorCode = view.getUint8(1);
+	if (errorCode == 3) {
+		return;
+	}
+	if (errorCode == 2 && ++lineTooLongCount > 10) {
+		return; // They know by now.
+	}
+	buildErrorBanner.show(buildErrors[errorCode - 1], 1000);
+}
+
+const toasts = [];
+
+function createMessageHtml({ html, className }) {
+	return `<div${className ? ` class="${className}"` : ''}>${html}</div>`;
+}
+
+// Removes the messages that are too old.
+function renderRecentMessages(containerId, messages, lifetime) {
+	const now = Date.now();
+	while (messages.length > 0 && now - messages[0].time >= lifetime) {
+		messages.shift();
+	}
+	document.getElementById(containerId).innerHTML = messages
+		.map(createMessageHtml)
+		.join('');
+}
+
+function renderToasts() {
+	renderRecentMessages('toasts', toasts, 9900);
+}
+
+function showToast(html, className) {
+	toasts.push({ time: Date.now(), html, className });
+	renderToasts();
+	setTimeout(renderToasts, 10000);
+}
+
+function showFadeScreen(onComplete) {
+	let fadeScreen = document.getElementById('fade-screen');
+	if (!fadeScreen) {
+		fadeScreen = document.createElement('div');
+		fadeScreen.id = 'fade-screen';
+		document.body.appendChild(fadeScreen);
+	}
+	anime({
+		targets: fadeScreen,
+		opacity: [0, 1],
+		easing: 'linear',
+		duration: 500,
+		complete: onComplete,
+	});
+}
+
+function hideFadeScreen(onComplete) {
+	const fadeScreen = document.getElementById('fade-screen');
+	if (fadeScreen) {
+		anime({
+			targets: fadeScreen,
+			opacity: [1, 0],
+			easing: 'linear',
+			duration: 500,
+			complete: () => {
+				document.body.removeChild(fadeScreen);
+				onComplete?.();
+			},
+		});
+	}
+}
+
+function showAnnouncement(text) {
+	const label = new PIXI.Text(text, {
+		fontFamily: 'Arial',
+		fontWeight: 'bold',
+		fontSize: Math.round(Math.min(window.innerHeight, window.innerWidth) / 30),
+		fill: getHighlightColor() || 0x00dd00,
+		align: 'center',
+	});
+	label.anchor.set(0.5);
+	label.position.set(window.innerWidth / 2, window.innerHeight * 0.1);
+	announcementLayer.addChild(label);
+	anime({
+		targets: label,
+		easing: 'linear',
+		alpha: [1, 0],
+		y: window.innerHeight * 0.02,
+		duration: 2000,
+		complete: () => {
+			announcementLayer.removeChild(label);
+		},
+	});
+	anime({
+		targets: label.scale,
+		x: [0.5, 1],
+		y: [0.5, 1],
+		easing: 'easeOutBack',
+		duration: 500,
+	});
+}
+
+function showFloatingText(x, y, text) {
+	const label = new PIXI.Text(text, {
+		fontFamily: 'Arial',
+		fontSize: 26,
+		fontWeight: 700,
+		fill: getHighlightColor(),
+		align: 'center',
+	});
+	label.position.set(x, y);
+	label.anchor.set(0.5);
+	label.scale.set(0.03);
+	dotLayer.addChild(label);
+	anime({
+		targets: label,
+		y: y - 5,
+		alpha: { value: 0, easing: 'easeInQuad' },
+		easing: 'linear',
+		duration: 1000,
+		complete: () => {
+			dotLayer.removeChild(label);
+		},
+	});
+}
+
+// ---------------------------------------------------------------------------
+// Chat
+// ---------------------------------------------------------------------------
+
+const recentChatMessages = [];
+const chatHistory = [];
+
+function renderRecentChat() {
+	renderRecentMessages('chat-history', recentChatMessages, 20000);
+}
+
+function renderChatHistory(keepScrolledDown) {
+	const container = document.getElementById('chat-history-full');
+	const isAtBottom =
+		container.scrollHeight - container.scrollTop - container.offsetHeight <= 1;
+	container.innerHTML = chatHistory.map(createMessageHtml).join('');
+	if (keepScrolledDown && isAtBottom) {
+		container.scrollTop = container.scrollHeight;
+	}
+}
+
+function addChatMessage(html, className) {
+	recentChatMessages.push({ time: Date.now(), html, className });
+	if (recentChatMessages.length > 10) {
+		recentChatMessages.shift();
+	}
+	renderRecentChat();
+	setTimeout(renderRecentChat, 20000);
+	chatHistory.push({ html, className });
+	if (chatHistory.length > 100) {
+		chatHistory.shift();
+	}
+	if (document.getElementById('chat-block').classList.contains('typing')) {
+		renderChatHistory(true);
+	}
+}
+
+function addInfoMessage(text) {
+	addChatMessage(text, isDarkTheme ? 'info-dark' : 'info');
+}
+
+function handleChatMessage(view) {
+	const senderId = view.getInt32(1);
+	let text = readString(view, 5);
+	if (senderId == ChatSender.ALERT) {
+		showAlert(text, 5000);
+		return;
+	}
+	if (senderId == ChatSender.SYSTEM) {
+		addChatMessage(text, 'system');
+		return;
+	}
+	if (senderId == ChatSender.INFO) {
+		if (gameMode == GameMode.DUEL && text.startsWith('1v1RESULT/')) {
+			showDuelResult(text);
+			return;
+		}
+		text = sanitizeText(text);
+		if (!isInfoLogDisabled) {
+			addInfoMessage(text);
+			return;
+		}
+	} else {
+		text = escapeText(senderId == localPlayerId ? text : sanitizeText(text));
+	}
+	if (text.length > 0 && !isChatDisabled) {
+		const name = escapeText(playerNames[senderId]);
+		addChatMessage(`<span class="name">${name}: </span><span>${text}</span>`);
+	}
+}
+
+function handleInfoMessage(view) {
+	if (isInfoLogDisabled) {
+		return;
+	}
+	let text = escapeText(sanitizeText(readString(view, 1)));
+	if (isAdminSpectator) {
+		const joinMessage = text.match(/^(.* joined the game in team )#([1-9])$/);
+		if (joinMessage) {
+			text = joinMessage[1] + teamColorNames[parseInt(joinMessage[2]) - 1];
+		}
+	}
+	addInfoMessage(text);
+}
+
+function sendChatMessage(text) {
+	text = text.substring(0, 255);
+	const packet = createPacket(ClientMessage.CHAT, 2 + text.length * 2);
+	writeString(packet, 1, text);
+	socket.send(packet.buffer);
+}
+
+function showChatInput() {
+	if (
+		isChatDisabled ||
+		(!isTeamMode() && gameMode != GameMode.DUEL && !isAdminSpectator)
+	) {
+		return;
+	}
+	renderChatHistory();
+	document.getElementById('chat-block').classList.add('typing');
+	const chatHistoryElement = document.getElementById('chat-history-full');
+	chatHistoryElement.scrollTop = chatHistoryElement.scrollHeight;
+	document.getElementById('chat-input').focus();
+	moveKeys.fill(false);
+	updateMoveDirection();
+}
+
+function toggleChatInput() {
+	const chatBlock = document.getElementById('chat-block');
+	if (chatBlock.classList.contains('typing')) {
+		document.getElementById('chat-input').blur();
+		chatBlock.classList.remove('typing');
+	} else {
+		showChatInput();
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Home page
+// ---------------------------------------------------------------------------
+
+function highlightGameMode() {
+	for (let mode = 0; mode <= 4; mode++) {
+		document
+			.getElementById(`gamemode-${mode}`)
+			?.classList.toggle('selected', gameMode == mode);
+	}
+}
+
+function selectMode(mode) {
+	if (
+		isTourney ||
+		document.getElementById('play-button').style.display === 'none'
+	) {
+		return;
+	}
+	gameMode = mode;
+	highlightGameMode();
+	loadServerList();
+	if (sharedServer) {
+		history.replaceState(
+			'',
+			document.title,
+			window.location.pathname + window.location.search,
+		);
+		readSharedLink();
+	}
+}
+
+function clickPlay() {
+	if (!isTourneyOrganizer) {
+		startPlaying();
+		try {
+			localStorage.setItem('gameMode', gameMode);
+		} catch (error) {
+			console.error(error);
+		}
+	} else if (regions?.TR) {
+		joinTourney();
+	} else {
+		showAlertPopup('No tournament is open right now.');
+	}
+}
+
+function startPlaying() {
+	if (hasRequestedPlay) {
+		return;
+	}
+	if (isMobile && !isMobileSafari) {
+		enterFullscreen();
+		try {
+			screen.orientation.lock('landscape');
+		} catch {}
+	}
+	joinGame();
+}
+
+function enterFullscreen() {
+	try {
+		if (document.body.requestFullscreen) {
+			document.body.requestFullscreen();
+		} else if (document.body.webkitRequestFullscreen) {
+			document.body.webkitRequestFullscreen(Element.ALLOW_KEYBOARD_INPUT);
+		}
+	} catch (error) {
+		console.error(error);
+	}
+}
+
+function joinTourney() {
+	if (isTourneyOrganizer) {
+		const code = window.prompt('Organizer code', '');
+		if (!code) {
+			return;
+		}
+		tourneyOrganizerCode = code.trim().toUpperCase();
+	}
+	hasRequestedPlay = true;
+	isTourney = true;
+	hasRequestedTourney = true;
+	gameMode = tourneyEvent?.mode || GameMode.FFA;
+	for (const mode of Object.values(GameMode)) {
+		hideElement(`gamemode-${mode}`);
+	}
+	hideElement('play-button');
+	showElement('play-spinner');
+	loadServerList();
+}
+
+function openHomepagePopup(id) {
+	showElement(id);
+	document.getElementById('homepage').classList.add('blurred');
+}
+
+function closeHomepagePopup(id) {
+	hideElement(id);
+	document.getElementById('homepage').classList.remove('blurred');
 }
 
 function backToHomepage() {
-  MainLoop.stop();
-  if (q && q.readyState == 1) {
-    O = true;
-    q.close();
-  }
-  document.getElementById("fps").style.display = "none";
-  h.view.style.display = "none";
-  e = 0;
+	MainLoop.stop();
+	if (socket && socket.readyState == WebSocket.OPEN) {
+		isLeavingServer = true;
+		socket.close();
+	}
+	hideElement('fps');
+	renderer.view.style.display = 'none';
+	gameState = GameState.HOME;
 
-  history.replaceState(
-    "",
-    document.title,
-    window.location.pathname + window.location.search,
-  );
-  window.location.reload();
-}
-var Al = 0;
-function Ol(z) {
-  var view = new DataView(z.data);
-  opcode = view.getUint8(0);
-  switch (opcode) {
-    case 1:
-      console.error("received map unavailable");
-      Al++;
-      if ((gameMode != 0 && gameMode != 1) || e != 1) {
-        if (gameMode == 1 && yv != -1) {
-          setTimeout(() => {
-            bv(yv);
-          }, 250);
-        } else {
-          O = true;
-          q.close();
-          Rl = setTimeout(startSession, 250);
-        }
-      } else {
-        setTimeout(Wc, 250);
-      }
-      if (Al >= 20) {
-        document.getElementById("spawn-warning").style.display = "block";
-      }
-      break;
-    case 2:
-      ((z) => {
-        xL();
-        t.removeChildren();
-        j.removeChildren();
-        Y.removeChildren();
-        C.removeChildren();
-        B.removeChildren();
-        a.removeChildren();
-        p.removeChildren();
-        o.removeChildren();
-        Z.removeChildren();
-        S.removeChildren();
-        Al = 0;
-        XV = {};
-        dots = {};
-        lines = {};
-        bullets = {};
-        zones = {};
-        n = null;
-        JV = 0;
-        T = 0;
-        Q = 0;
-        upgrades = [0, 0, 0, 0, 0, 0, 0];
-        previousUpgrades = [0, 0, 0, 0, 0, 0, 0];
-        upgradePointsToSpend = 0;
-        K = {
-          shooting: false,
-          moving: false,
-          aimDirection: 0,
-          moveDirection: 0,
-        };
-        pendingInputs = [];
-        Dz = [];
-        rD = [];
-        ownPlayer = null;
-        selectedSuperpowerId = -1;
-        isSuperpowerActive = false;
-        trackedPlayerId = 0;
-        lz = 0;
-        Vz = 0;
-        HV = z.getInt32(1);
-        lz = z.getInt32(5);
-        Oz = z.getFloat32(9);
-        ez = z.getFloat32(13);
-        kz = z.getFloat32(17);
-        kz *= GV;
-        Iz = z.getFloat32(21);
-        Az = z.getFloat32(25);
-        QV = z.getFloat32(29);
-        dV = z.getFloat32(33);
-        (dV * 84) / 128;
-        fV = z.getFloat32(37);
-        TV = z.getFloat32(41);
-        $V = z.getFloat32(45);
-        z.getFloat32(49);
-        lengthOfLine = z.getFloat32(53);
-        Nz = z.getFloat32(57);
-        zV = z.getFloat32(61);
-        var l = z.getFloat32(65);
-        D = z.getFloat32(69);
-        if (z.byteLength >= 76) {
-          MV = z.getInt32(73);
-          uV[HV] = MV;
-        }
-        if (z.byteLength >= 80) {
-          iV = z.getInt32(77);
-        }
-        if (z.byteLength >= 82) {
-          Pz = z.getUint8(81);
-          if ((gameMode == 0 || gameMode == 4) && Pz >= 1) {
-            cl[1] = 5066061;
-          }
-        }
-        if (z.byteLength >= 83) {
-          var v = z.getUint8(82);
-          oV = (v & 1) > 0;
-          FV = (v & 2) > 0;
-          SV = gameMode != 2 && (v & 4) > 0;
-        }
-        if (z.byteLength >= 83 + possibleUpgrades.length) {
-          for (var c = 0; c < possibleUpgrades.length; c++) {
-            possibleUpgrades[c] = z.getUint8(83 + c);
-          }
-        }
-        var L = false;
-        if (z.byteLength >= 83 + possibleUpgrades.length + 1) {
-          var W = 83 + possibleUpgrades.length;
-          for (
-            var g = z.getUint8(W), U = "<tr>", f = "<tr>", c = 0;
-            c < g;
-            c++
-          ) {
-            var $ = z.getUint8(W + 1 + c);
-            U += "<td>" + superpowerNames[$] + "</td>";
-            f +=
-              '<td><div class="icon" onclick="defly.selectSuperpower(' +
-              $ +
-              ');"><img src="img/sp' +
-              $ +
-              '.png"></div></td>';
-          }
-          U += "</tr>";
-          f += "</tr>";
-          document
-            .getElementById("choose-superpower")
-            .getElementsByTagName("table")[0].innerHTML = U + f;
-          L = true;
-          W += 1 + g;
-          if (z.byteLength >= W + 1) {
-            for (var s = z.getUint8(W), c = 0; c < s; c++) {
-              Dl[c] = z.getFloat32(W + 1 + c * 8 + 0);
-              vl[c] = z.getFloat32(W + 1 + c * 8 + 4);
-            }
-          }
-        }
-        jD();
-        E = new zP(Oz, ez, 2);
-        _ = new zP(Oz, ez, 2);
-        if (gameMode != 4) {
-          players[HV] = m;
-        }
-        cachedSkins[HV] = selectedSkin;
-        gD(HV);
-        var J = cl[HV];
-        var x = {};
-        for (var R in cl) {
-          if (R != HV && cl[R] == J) {
-            x[R] = true;
-          }
-        }
-        for (var R in x) {
-          delete cl[R];
-        }
-        XV[HV].x = l;
-        XV[HV].y = D;
-        (playerLine = new PIXI.Sprite(F["wall-line"])).anchor.set(0.5);
-        playerLine.height = dV;
-        playerLine.alpha = 0.2;
-        playerLine.tint = generateColor(HV);
-        playerLine.visible = false;
-        B.addChild(playerLine);
-        (wz = new PIXI.Sprite(F.dot1)).anchor.set(0.5);
-        wz.width = Iz * 2;
-        wz.height = Iz * 2;
-        wz.alpha = 0.2;
-        wz.tint = generateColor(HV);
-        wz.visible = false;
-        a.addChild(wz);
-        e = 1;
-        kc();
-        Dz = [];
-        MainLoop.start();
-        h.view.style.display = "block";
-        if (gameMode == 1) {
-          var b = "";
-          for (var c = 0; c < _V; c++) {
-            var X = AV[c + (Pz >= 1 ? 1 : 0)];
-            if (X == 16252714) {
-              X = 13817893;
-            }
-            var H = Bl(X, 0.2);
-            b +=
-              '<div class="bar" ' +
-              (MV == c + 1 + (Pz >= 1 ? 1 : 0)
-                ? 'id="map-control-bar-value"'
-                : 'id="map-control-bar-team-' + ((Pz >= 1 ? 2 : 0) + c) + '"') +
-              ' style="background: linear-gradient(to bottom, ' +
-              HP(X) +
-              ", " +
-              HP(H) +
-              ');"></div>';
-          }
-          document.getElementById("score-bars").innerHTML = b;
-        }
-        document.getElementById("play-button").style.display = "block";
-        document.getElementById("play-spinner").style.display = "none";
-        document.getElementById("respawn-button").style.display =
-          "inline-block";
-        document.getElementById("respawn-spinner").style.display = "none";
-        document.getElementById("spawn-warning").style.display = "none";
-        document.getElementById("homepage").style.display = "none";
-        document.getElementById("respawn").style.display = "none";
-        document.getElementById("upgrade-block").style.display = "none";
-        if (document.getElementById("choose-team-popup")) {
-          document.getElementById("choose-team-popup").style.display = "none";
-        }
-        if (gameMode != 2) {
-          document.getElementById("xp-block").style.display = "block";
-        }
-        if (gameMode == 4) {
-          var r = document.getElementById("xp-block");
-          r.getElementsByClassName("score-bar")[0].style.display = "none";
-          document.getElementById("xp-bar").style.display = "none";
-        }
-        document.getElementById("level-value").innerHTML = 0;
-        document.getElementById("xp-value").style.width = "0%";
-        document.getElementById("upgrade-points").innerHTML = "0";
-        document.getElementById("superpower-fuel").style.display = "none";
-        document.getElementById("choose-superpower").style.display = "none";
-        document.getElementById("lb-player-points").innerHTML = 0;
-        document.getElementById("lb-player-name").innerHTML = m
-          ? escapeText(m)
-          : "";
-        document.getElementById("fps").style.display = "block";
-        document.getElementById("hide-xp-block").style.display = "none";
-        if (Oz > ez) {
-          var M = Math.ceil((96 / Oz) * ez);
-          minimapCanvas.width = 96;
-          minimapCanvas.height = M;
-        } else if (ez > Oz) {
-          var u = Math.ceil((96 / ez) * Oz);
-          document.getElementById("minimap").style.width = u + "px";
-          minimapCanvas.width = u;
-          minimapCanvas.height = 96;
-        } else {
-          minimapCanvas.width = 96;
-          minimapCanvas.height = 96;
-        }
-        document.getElementById("minimap").style.width =
-          minimapCanvas.width + "px";
-        document.getElementById("minimap").style.height =
-          minimapCanvas.height + "px";
-        if (gameMode == 2) {
-          var G = document.getElementById("minimap-target-positions");
-          if (!G) {
-            (G = document.createElement("div")).setAttribute(
-              "id",
-              "minimap-target-positions",
-            );
-            document
-              .getElementById("minimap")
-              .insertBefore(
-                G,
-                document.getElementById("minimap-team-positions"),
-              );
-          }
-          G.innerHTML = "";
-        }
-        // Also cleared, as the map before may have had another shape.
-        document.getElementById("minimap").style.clipPath =
-          iV == 1
-            ? "polygon(0 50%, 25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%)"
-            : "";
-        document.getElementById("minimap").style.borderRadius =
-          iV == 2 ? "50%" : "";
-        nv();
-        if (gameMode != 4) {
-          document.getElementById("minimap").style.display = "block";
-        }
-        if (isMobile) {
-          document.getElementById("minimap").style.right = "unset";
-          document.getElementById("minimap").style.left = "4px";
-          document.getElementById("minimap").style.transformOrigin =
-            "bottom left";
-          if (
-            (gameMode == 1 || gameMode == 2) &&
-            !!document.getElementById("chat-button")
-          ) {
-            document.getElementById("chat-button").style.display =
-              "inline-block";
-          }
-        }
-        document.getElementById("score").style.display = "block";
-        for (var c = 0; c < 7; c++) {
-          document.getElementById("skill-plus-" + c).style.display = "block";
-        }
-        if (document.getElementById("map-vote")) {
-          document.getElementById("map-vote").style.display = "none";
-        }
-        (() => {
-          P = new Date().getTime();
-          var z = new Uint8Array(1);
-          z.set([99], 0);
-          q.send(z);
-        })();
-        if (
-          (gameMode == 1 || gameMode == 2) &&
-          !isMobile &&
-          !mc &&
-          welcomedTeam != MV
-        ) {
-          // This packet also comes with every respawn and round.
-          const first = welcomedTeam == 0;
-          welcomedTeam = MV;
-          XD(
-            "Welcome to Team " +
-              colorNamesNew[MV - 1] +
-              "." +
-              (customKeyboardCommands.TEAMMATES.length > 0 &&
-              customKeyboardCommands.TEAMMATES[0] &&
-              Object.keys(customKeyboardCommands.TEAMMATES[0]).length > 0
-                ? " Press [" +
-                  oL(customKeyboardCommands.TEAMMATES[0]) +
-                  "] to show your teammates positions"
-                : ""),
-            PV ? "info-dark" : "info",
-          );
-          if (first && !LV) {
-            XD(
-              "Press ENTER to chat with your teammates",
-              PV ? "info-dark" : "info",
-            );
-          }
-        }
-        if (gameMode == 2 && !mc) {
-          document.getElementById("buy-screen").style.display = "block";
-        }
-        CD();
-        oD = new Date().getTime();
-        if (mc) {
-          XV[HV].visible = playerLine.visible = wz.visible = false;
-          n = XV[HV].position;
-          clearTimeout(Sv);
-        }
-        if (!BV) {
-          window.location.hash =
-            "#" + gameMode + "-" + serverUri.replace(".defly.io", "");
-        }
-        if (!!isTourneyOrganizer && !hD && gameMode == 0) {
-          hc(5);
-          hD = setInterval(() => {
-            hc(5);
-          }, 60000);
-        }
-        if (w) {
-          clearInterval(w);
-          w = null;
-        }
-        if (gameMode == 4) {
-          if (ZV != 0) {
-            document.getElementById("spectate-1v1-ui").style.display = "none";
-            document.getElementById("gm-1v1-lobby").style.display = "none";
-            document.getElementById("chat-block").classList.remove("typing");
-            document
-              .getElementById("chat-block")
-              .classList.remove("gm-1v1-lobby");
-            document.getElementById("chat-input").blur();
-            K.moving = false;
-            Sc[0] = false;
-            Sc[1] = false;
-            Sc[2] = false;
-            Sc[3] = false;
-            var O = document.createElement("div");
-            O.setAttribute("id", "countdown-1v1");
-            O.innerText = "5";
-            document.body.appendChild(O);
-            const z = Date.now();
-            var V = setInterval(() => {
-              const l = Date.now() - z;
-              if (l >= 5000) {
-                clearInterval(V);
-                O.innerText = "GO!";
-                anime({
-                  targets: O,
-                  easing: "linear",
-                  duration: 1000,
-                  opacity: 0,
-                  complete: () => {
-                    document.body.removeChild(O);
-                  },
-                });
-              } else {
-                O.innerText = Math.ceil((5000 - l) / 1000);
-              }
-            }, 100);
-          } else {
-            n = XV[HV].position;
-            XV[HV].visible = false;
-          }
-        }
-      })(view);
-      break;
-    case 3:
-      el(new Date().getTime() - pingSendTimes.shift());
-      break;
-    case 4:
-      ((z) => {
-        oD = new Date().getTime();
-        var V = z.getInt32(1);
-        Vz = V;
-        if (lz - Vz >= frameShiftMax) {
-          var l = Math.max(1, Math.ceil((lz - Vz - frameShiftMax) / 10));
-          lz -= l;
-          uv(-l);
-        }
-        if (lz - Vz <= frameShiftMin) {
-          var l = Math.max(1, Math.ceil((Vz + frameShiftMin - lz) / 10));
-          lz += l;
-          uv(l);
-        }
-        frameShift = lz - Vz;
-        if (Vz > lz) {
-          Dz.push({
-            turn: Vz,
-            dv: z,
-          });
-          return;
-        }
-        YD(z);
-        if (lz - Vz > 0) {
-          for (var D = 0; D < Math.min(60, lz - Vz); D++) {
-            if ((gameMode != 2 || JV != 1) && (gameMode != 4 || !(lz < 300))) {
-              WP(true, false);
-              if (XV[HV]) {
-                DP(XV[HV], true);
-              }
-            }
-          }
-        }
-      })(view);
-      break;
-    case 5:
-      ((z) => {
-        var V = z.getUint8(1);
-        if (V == 3) {
-          return;
-        }
-        if (V == 2 && ++TD > 10) {
-          return;
-        }
-        var l = document.getElementById("user-error");
-        if (!l) {
-          (l = document.createElement("div")).setAttribute(
-            "class",
-            "user-error",
-          );
-          l.setAttribute("id", "user-error");
-          window.document.body.appendChild(l);
-        }
-        l.innerHTML = fD[V - 1];
-        l.style.opacity = 1;
-        clearTimeout(ZD);
-        clearInterval(FD);
-        ZD = setTimeout(() => {
-          var z = new Date().getTime();
-          FD = setInterval(() => {
-            var V = new Date().getTime() - z;
-            if (V > 500) {
-              clearInterval(FD);
-              window.document.body.removeChild(l);
-            } else {
-              l.style.opacity = 1 - V / 500;
-            }
-          }, 20);
-        }, 1000);
-      })(view);
-      break;
-    case 6:
-      Pv(view);
-      break;
-    case 49:
-      ((z) => {
-        var V = Iz;
-        for (var l = z.getInt16(1), D = 3, v = 0; v < l; v++) {
-          var c = z.getInt32(D);
-          var P = z.getInt32(D + 4);
-          var L = z.getFloat32(D + 8);
-          var W = z.getFloat32(D + 12);
-          var g = z.getUint8(D + 16);
-          var q = z.getUint8(D + 17);
-          var m = z.getFloat32(D + 18);
-          var h = z.getInt32(D + 22);
-          D += 26;
-          if (dots[c]) {
-            // Do nothing if already exists
-            0;
-          } else {
-            var U = Wv(P);
-            var t = new PIXI.Sprite(F[U]);
-            t.x = L;
-            t.y = W;
-            t.width = V * 2;
-            t.height = V * 2;
-            t.size = V;
-            t.anchor.set(0.5);
-            t.owner = P;
-            t.hp = g;
-            t.maxHP = q;
-            t.creationTurn = h;
-            t.alpha = 1;
-            t.tint =
-              gameMode == 1 || gameMode == 2
-                ? generateColorWithTeams(P)
-                : generateColor(P);
-            if (
-              tV &&
-              P == 1 &&
-              L >= kothCoordinates.x1 &&
-              L <= kothCoordinates.x2 &&
-              W >= kothCoordinates.y1 &&
-              W <= kothCoordinates.y2 &&
-              F["tower-kh"]
-            ) {
-              t.texture = F["tower-kh"];
-              t.tint = 15642415;
-            }
-            t.lines = [];
-            t.dotId = c;
-            a.addChild(t);
-            dots[c] = t;
-            if (t.hp != t.maxHP) {
-              t.healthBar = Zv(t);
-              p.addChild(t.healthBar);
-              t.healthBar.outer.width = (t.healthBar.width * t.hp) / t.maxHP;
-            }
-            if (m > 0) {
-              Lv(t, m);
-            }
-            if (gameMode == 0 && P == HV) {
-              jP = true;
-            }
-            if (E) {
-              E.add(t, t.position);
-            }
-          }
-        }
-      })(view);
-      break;
-    case 7:
-      gv(view);
-      break;
-    case 50:
-      ((z) => {
-        for (var V = z.getInt16(1), l = 3, D = 0; D < V; D++) {
-          var v = z.getInt32(l);
-          var c = z.getInt32(l + 4);
-          var P = z.getInt32(l + 8);
-          var L = z.getInt32(l + 12);
-          var W = z.getInt32(l + 16);
-          var g = z.getInt32(l + 20);
-          l += 24;
-          var q = dots[P];
-          var m = dots[L];
-          if (!q) {
-            console.error("could not find dot", P);
-          }
-          if (!m) {
-            console.error("could not find dot", L);
-          }
-          if (lines[v]) {
-            0;
-          } else {
-            var h = VD(q, m);
-            h.lineId = v;
-            h.owner = c;
-            h.tint =
-              gameMode == 1 || gameMode == 2
-                ? generateColorWithTeams(c)
-                : generateColor(c);
-            if (tV && q.tint == 15642415) {
-              h.tint = 15642415;
-            }
-            h.dot1 = q;
-            h.dot2 = m;
-            h.leftZoneId = W;
-            h.rightZoneId = g;
-            B.addChild(h);
-            lines[v] = h;
-            if (_) {
-              _.addLine(h, q.position, m.position);
-            }
-            if (V < 20) {
-              h.alpha = 0;
-              anime({
-                targets: h,
-                alpha: 1,
-                duration: 250,
-                easing: "linear",
-              });
-            }
-          }
-        }
-      })(view);
-      break;
-    case 8:
-      updateZones(view, true);
-      break;
-    case 20:
-      updateZones(view, false);
-      break;
-    case 51:
-      ((z) => {
-        for (var V = z.getInt16(1), l = 3, D = 0; D < V; D++) {
-          l = Uv(z, l, false, false);
-        }
-        var v = z.getInt16(l);
-        l += 2;
-        for (var D = 0; D < v; D++) {
-          l = Uv(z, l, false, true);
-        }
-        var c = z.getInt16(l);
-        l += 2;
-        for (var D = 0; D < c; D++) {
-          var P = z.getUint8(l) == 0;
-          l = Uv(z, ++l, true, P);
-        }
-      })(view);
-      break;
-    case 9:
-      Tv(view);
-      break;
-    case 10:
-      xv(view);
-      break;
-    case 52:
-      ((z) => {
-        sv(z.getInt32(1));
-      })(view);
-      break;
-    case 11:
-      ((z) => {
-        var V = z.getInt16(1);
-        var l = z.getInt16(3);
-        var D = z.getInt32(5);
-        var v = z.getFloat32(9);
-        if (v < 0) {
-          v = 0;
-        }
-        for (
-          var c = z.getUint8(21), P = [], L = 22, W = "", g = 0;
-          g < c;
-          g++
-        ) {
-          P[g] = {
-            id: z.getInt32(L),
-            points: z.getInt32(L + 4),
-          };
-          L += 8;
-          var q = l == g;
-          if (!isMobile || g < 5) {
-            var m =
-              gameMode == 1 || gameMode == 2
-                ? generateColorWithTeams(uV[P[g].id])
-                : generateColor(P[g].id);
-            W += `<div class="lb-item${q ? " is-self" : ""}"><span class="color" style="background-color: ${HP(m)}"></span><span class="rank">${g + 1}.</span><span class="player-name${g + 1 >= 10 ? " l" : ""}">${escapeText(players[P[g].id])}</span><span class="points">${P[g].points}</span></div>`;
-          }
-        }
-        document.getElementById("lb-top").innerHTML = W;
-        document.getElementById("player-count").innerHTML = V;
-        document.getElementById("lb-player-rank").innerHTML = l >= 0 ? l + 1 : "-";
-        document.getElementById("lb-player-points").innerHTML = D;
-        document.getElementById("lb-player-line").style.display =
-          l < 0 || l < (isMobile ? 5 : P.length) ? "none" : "block";
-        if (!mc) {
-          var h = (v * 100) / tD;
-          if (gameMode != 1) {
-            document.getElementById("map-control-value").innerHTML = rv(
-              h > 99.9 ? 100 : h,
-            );
-            document.getElementById("map-control-bar-value").style.width =
-              h + "%";
-          }
-          if (gameMode != 2 && Mv < 80 && h >= 80 && !vv) {
-            showAlert(capturePrompt, 20000);
-          }
-          Mv = h;
-        }
-        if (gameMode != 4) {
-          document.getElementById("leaderboard-block").style.display =
-            n && !mc ? "none" : "block";
-        }
-      })(view);
-      break;
-    case 12:
-      ((z) => {
-        var V = z.getInt32(1);
-        if (V == 0) {
-          ownPlayer = null;
-          playerLine.visible = false;
-        } else {
-          var l = dots[V];
-          ownPlayer = l;
-        }
-      })(view);
-      break;
-    case 13:
-      ((z) => {
-        var V = z.getInt32(1);
-        var l = z.getInt32(5);
-        var D = z.getInt32(9);
-        var v = z.getInt32(13);
-        var c = z.getFloat32(17);
-        var P = z.getFloat32(21);
-        var L = z.getFloat32(25);
-        var W = z.getFloat32(29);
-        var g = z.getInt32(33);
-        if (bullets[l]) {
-          var q = bullets[l];
-        } else {
-          if (!aV || (gameMode != 1 && gameMode != 2) || D == MV) {
-            if (aV && gameMode == 0 && D != HV) {
-              var m = "shoot-enemy";
-            } else {
-              var m = "shoot";
-            }
-          } else {
-            var m = "shoot-enemy";
-          }
-          var q = new PIXI.Sprite(F[m]);
-          q.width = Az * 2;
-          q.height = Az * 2;
-          q.anchor.set(0.5);
-          q.owner = D;
-          q.creator = v;
-          q.tint = Bl(
-            gameMode == 1 || gameMode == 2
-              ? generateColorWithTeams(D)
-              : generateColor(D),
-            m == "shoot-enemy" ? 0 : -0.2,
-          );
-          o.addChild(q);
-          q.shootId = l;
-          bullets[l] = q;
-        }
-        q.x = c;
-        q.y = P;
-        q.sx = L;
-        q.sy = W;
-        q.initialTurn = V;
-        q.initialX = c;
-        q.initialY = P;
-        q.lifetime = g;
-        var h = lz - V;
-        Ev(q, h);
-        0;
-      })(view);
-      break;
-    case 14:
-      ((z) => {
-        var V = z.getInt32(1);
-        if (bullets[V]) {
-          var l = bullets[V];
-          delete bullets[V];
-          o.removeChild(l);
-        }
-      })(view);
-      break;
-    case 15:
-      _v(view);
-      break;
-    case 32:
-      _v(view, true);
-      break;
-    case 16:
-      iv(view, true, false);
-      break;
-    case 17:
-      iv(view, true, true);
-      break;
-    case 18:
-      iv(view, false, false);
-      break;
-    case 19:
-      iv(view, false, true);
-      break;
-    case 21:
-      ((z) => {
-        var V = T;
-        T = z.getUint8(1);
-        Q = z.getFloat32(2);
-        upgradePointsToSpend = z.getUint8(6);
-        var l = 0;
-        for (var D = 0; D < upgrades.length; D++) {
-          upgrades[D] = z.getUint8(7 + D);
-          l += upgrades[D];
-          document.getElementById("skill-bar-" + D).innerHTML =
-            wv('<span class="full"></span>', upgrades[D]) +
-            wv("<span></span>", possibleUpgrades[D] - upgrades[D]);
-          document.getElementById("skill-plus-" + D).style.display =
-            upgradePointsToSpend == 0 || upgrades[D] >= possibleUpgrades[D]
-              ? "none"
-              : "block";
-        }
-        (() => {
-          for (let z = 0; z < upgrades.length; z++) {
-            if (upgrades[z] != previousUpgrades[z]) {
-              changedUpgradeIndices.push(z);
-            }
-            previousUpgrades[z] = upgrades[z];
-          }
-        })();
-        if (upgradePointsToSpend > 0) {
-          document.getElementById("upgrade-points").innerHTML =
-            upgradePointsToSpend;
-          document.getElementById("upgrade-block").style.display = "block";
-          anime({
-            targets: "#upgrade-block",
-            easing: "easeInQuad",
-            left: "16px",
-            duration: 250,
-            complete: () => {
-              if (upgradePointsToSpend <= 0) {
-                document.getElementById("upgrade-block").style.left = "-264px";
-                document.getElementById("upgrade-block").style.display = "none";
-              }
-            },
-          });
-        } else {
-          document.getElementById("upgrade-points").innerHTML =
-            upgradePointsToSpend;
-        }
-        if (upgradePointsToSpend > 0 && l == 0) {
-          (() => {
-            if (changedUpgradeIndices.length > 0) {
-              document
-                .getElementById("upgrade-block")
-                .classList.add("ask-redo");
-              var z = [];
-              for (var V = 0; V < upgrades.length; V++) {
-                document.getElementById("skill-plus-" + V).style.display =
-                  "none";
-                z[V] = 0;
-              }
-              for (
-                var l = 0, V = 0;
-                V < changedUpgradeIndices.length &&
-                (!(
-                  z[changedUpgradeIndices[V]] <
-                  possibleUpgrades[changedUpgradeIndices[V]]
-                ) ||
-                  !(z[changedUpgradeIndices[V]]++,
-                  ++l >= upgradePointsToSpend));
-                V++
-              );
-              for (var V = 0; V < upgrades.length; V++) {
-                document.getElementById("skill-bar-" + V).innerHTML =
-                  wv('<span class="full"></span>', z[V]) +
-                  wv("<span></span>", possibleUpgrades[V] - z[V]);
-              }
-            }
-          })();
-        }
-        var v = V == T ? Q : 1;
-        var c = true;
-        var P = 1000 / (T - V + 1);
-        var L = () => {
-          if (!c && V < T) {
-            document.getElementById("xp-value").style.width = "0%";
-            V++;
-            document.getElementById("level-value").innerHTML = V;
-            v = V == T ? Q : 1;
-          }
-          c = false;
-          var z = {
-            targets: "#xp-value",
-            width: [
-              document.getElementById("xp-value").style.width,
-              v * 100 + "%",
-            ],
-            easing: "linear",
-            duration: P,
-          };
-          if (V < T) {
-            z.complete = L;
-          }
-          anime(z);
-        };
-        L();
-        if (T > V && T >= 32) {
-          document.getElementById("hide-xp-block").style.display = "block";
-          Av = new Date().getTime();
-        } else if (V >= 32 && new Date().getTime() - Av > 60000) {
-          document.getElementById("xp-bar").style.display = "none";
-        }
-        BP = l > 0;
-      })(view);
-      break;
-    case 22:
-      ((z) => {
-        var V = z.getInt32(1);
-        var l = z.getInt32(5);
-        0;
-        if (bullets[l]) {
-          var D = bullets[l];
-          delete bullets[l];
-          o.removeChild(D);
-        }
-        if (dots[V]) {
-          var v = dots[V];
-          if (!v.healthBar) {
-            v.healthBar = Zv(v);
-            p.addChild(v.healthBar);
-          }
-          v.hp -= 1;
-          v.healthBar.outer.width = (v.healthBar.width * v.hp) / v.maxHP;
-        }
-      })(view);
-      break;
-    case 30:
-      ((z) => {
-        var V = z.getInt32(1);
-        0;
-        if (dots[V]) {
-          var l = dots[V];
-          if (z.byteLength >= 10) {
-            l.maxHP = z.getUint8(5);
-            var D = z.getFloat32(6);
-            if (!l.shield) {
-              Lv(l, D);
-            }
-            l.shield.appearPercent = D;
-            l.shield.lastAppearTurn = -1000;
-            l.shield.state = 0;
-            l.shield.alpha = 0;
-          }
-          l.hp = l.maxHP;
-          if (l.healthBar) {
-            p.removeChild(l.healthBar);
-            delete l.healthBar;
-          }
-        }
-      })(view);
-      break;
-    case 23:
-      document.getElementById("choose-superpower").style.display = "block";
-      break;
-    case 24:
-      ((z) => {
-        superpowerCharge = z.getFloat32(1);
-        var V = isSuperpowerActive;
-        isSuperpowerActive = z.getUint8(5) == 1;
-        Ov();
-        if (
-          !V &&
-          isSuperpowerActive &&
-          selectedSuperpowerId != 4 &&
-          selectedSuperpowerId != 6
-        ) {
-          anime({
-            targets: "#superpower-fuel-value",
-            width: ["100%", "0%"],
-            easing: "linear",
-            duration: Dl[selectedSuperpowerId] * 1000,
-          });
-        }
-      })(view);
-      break;
-    case 25: {
-      var D = view.getInt32(1);
-      var v = view.getInt32(5);
-      if (!cl[v]) {
-        generateColor(v);
-      }
-      cl[D] = cl[v];
-      clones.add(D);
-      if (v == HV) {
-        rV = D;
-      }
-      break;
-    }
-    case 26:
-      ((z) => {
-        var V = z.getInt32(1);
-        var l = z.getFloat32(5);
-        var D = z.getFloat32(9);
-        var v = z.getFloat32(13);
-        var c = z.getFloat32(17);
-        var P = new PIXI.Sprite(F.flashbang);
-        P.anchor.set(0.5);
-        P.position.set(l, D);
-        P.width = kz * 0.75;
-        P.height = kz * 0.75;
-        o.addChild(P);
-        var L = 0;
-        if (V == HV) {
-          L = 0.5;
-        } else if (gameMode == 1 && uV[V] == MV) {
-          L = 0.5;
-        } else if (n) {
-          L = 0.5;
-        }
-        anime({
-          targets: P,
-          duration: 1500,
-          x: v,
-          y: c,
-          rotation: Math.PI * 2,
-          easing: "easeOutCubic",
-          complete: ((z) => () => {
-            o.removeChild(z);
-            anime({
-              targets: U,
-              alpha: [L, 1],
-              easing: "easeInQuint",
-              duration: 5000,
-            });
-          })(P),
-        });
-      })(view);
-      break;
-    case 43:
-      ((z) => {
-        z.getInt32(1);
-        var V = z.getFloat32(5);
-        var l = z.getFloat32(9);
-        var D = z.getFloat32(13);
-        var v = z.getFloat32(17);
-        var c = new PIXI.Sprite(F.emp);
-        c.anchor.set(0.5);
-        c.position.set(V, l);
-        c.width = kz * 0.75;
-        c.height = kz * 0.75;
-        o.addChild(c);
-        anime({
-          targets: c,
-          duration: 1500,
-          x: D,
-          y: v,
-          rotation: Math.PI * 2,
-          easing: "easeOutCubic",
-          complete: ((z) => () => {
-            setTimeout(() => {
-              o.removeChild(z);
-              $v(z.x, z.y, 6);
-            }, 1400);
-          })(c),
-        });
-      })(view);
-      break;
-    case 53:
-      ((z) => {
-        var V = z.getInt32(1);
-        var l = z.getFloat32(5);
-        var D = z.getFloat32(9);
-        var v = z.getFloat32(13);
-        var c = z.getFloat32(17);
-        var P = new PIXI.Sprite(F.grenade);
-        P.tint = generateColor(V);
-        P.anchor.set(0.5);
-        P.position.set(l, D);
-        P.width = kz;
-        P.height = kz;
-        o.addChild(P);
-        anime({
-          targets: P,
-          duration: 1500,
-          x: v,
-          y: c,
-          rotation: Math.PI * 2,
-          easing: "easeOutCubic",
-          complete: ((z) => () => {
-            setTimeout(() => {
-              o.removeChild(z);
-              $v(z.x, z.y, 6);
-            }, 1400);
-          })(P),
-        });
-      })(view);
-      break;
-    case 27:
-      ((z) => {
-        var V = z.getInt32(1);
-        var l = z.getFloat32(5);
-        var D = z.getFloat32(9);
-        var v = new PIXI.Sprite(F.portal1);
-        v.width = kz * 2;
-        v.height = kz * 2;
-        v.anchor.set(0.5);
-        if (XV[V]) {
-          v.position.set(XV[V].position.x, XV[V].position.y);
-        } else {
-          v.position.set(-10000, -10000);
-        }
-        Z.addChildAt(v, 0);
-        var c = new PIXI.Sprite(F.portal2);
-        c.width = kz * 2;
-        c.height = kz * 2;
-        c.anchor.set(0.5);
-        c.position.set(l, D);
-        Z.addChildAt(c, 1);
-        var P = XV[V] ? XV[V].scale.x : 1;
-        var L = XV[V] ? XV[V].scale.y : 1;
-        anime({
-          targets: XV[V]
-            ? XV[V].scale
-            : {
-                x: 1,
-                y: 1,
-              },
-          x: 0,
-          y: 0,
-          easing: "easeInCubic",
-          duration: Dl[5] * 500,
-          complete: ((z, v) => () => {
-            Z.removeChild(z);
-            if (XV[V]) {
-              if (XV[V]) {
-                XV[V].position.set(l, D);
-              }
-              anime({
-                targets: XV[V]
-                  ? XV[V].scale
-                  : {
-                      x: 0,
-                      y: 0,
-                    },
-                x: P,
-                y: L,
-                easing: "easeOutCubic",
-                duration: Dl[5] * 500,
-                complete: ((z) => () => {
-                  Z.removeChild(z);
-                  if (XV[V]) {
-                    XV[V].scale.set(1, 1);
-                  }
-                })(v),
-              });
-            } else {
-              Z.removeChild(v);
-            }
-          })(v, c),
-        });
-      })(view);
-      break;
-    case 28:
-      ((z) => {
-        trackedPlayerId = z.getInt32(1);
-        if (gameMode != 2 || n) {
-          if (gameMode == 4 && trackedPlayerId != 0) {
-            if (XV[HV]) {
-              XV[HV].visible = false;
-            }
-            document.getElementById("gm-1v1-lobby").style.display = "none";
-            document.getElementById("chat-block").classList.remove("typing");
-            document
-              .getElementById("chat-block")
-              .classList.remove("gm-1v1-lobby");
-            document.getElementById("chat-input").blur();
-            document.getElementById("spectate-1v1-ui").style.display = "block";
-          }
-        } else {
-          if (!(n = XV[HV].position)) {
-            n = {
-              x: Oz / 2,
-              y: ez / 2,
-            };
-          }
-          f = -1000;
-          XV[HV].visible = false;
-          Xz = -1;
-          document.getElementById("buy-screen").style.display = "none";
-          showAlert("You are spectating until end of round", 10000);
-          Gv = setTimeout(() => {
-            if (JV == 2) {
-              showAlert(
-                (isMobile ? "Tap" : "Click") +
-                  " anywhere to spectate next teammate",
-                10000,
-              );
-            }
-            Gv = null;
-          }, 10000);
-        }
-        if (isTourneyOrganizer && hD && mc && trackedPlayerId == 0) {
-          setTimeout(() => {
-            hc(2);
-          }, 3000);
-        }
-      })(view);
-      break;
-    case 29:
-      ((z) => {
-        var V = z.getInt32(1);
-        var l = readString(z, 5);
-        var D = z.getInt32(6 + l.length * 2);
-        var v = -1;
-        if (z.byteLength >= 6 + l.length * 2 + 4 + 4 - 1) {
-          v = z.getInt32(6 + l.length * 2 + 4);
-        }
-        var c = 0;
-        if (z.byteLength >= 6 + l.length * 2 + 4 + 4 + 1) {
-          c = z.getUint8(6 + l.length * 2 + 4 + 4);
-          playerBadges[V] = c;
-        }
-        0;
-        players[V] = sanitizeText(l, " ").substring(0, 12);
-        if (V != HV || window.location.search !== "?skin-editor") {
-          cachedSkins[V] = D;
-          preloadSkin(D);
-        }
-        if (XV[V]) {
-          XV[V].usernameText.text = players[V];
-        }
-        if (v != -1) {
-          uV[V] = v;
-          if (V == HV) {
-            MV = v;
-          }
-        }
-        if (gameMode == 2) {
-          delete cl[V];
-          if (V == HV) {
-            playerLine.tint = generateColor(HV);
-            wz.tint = generateColor(HV);
-          }
-          if (XV[V]) {
-            zc(V);
-          }
-        }
-        if (c > 0 && V == HV && V > 0 && XV[HV]) {
-          zc(V);
-        }
-      })(view);
-      break;
-    case 31:
-      ((z) => {
-        var V = z.getInt32(1);
-        if (V > 0) {
-          var l =
-            gameMode == 1 || gameMode == 2
-              ? generateColorWithTeams(V)
-              : generateColor(V);
-          var D = (l & 16711680) >> 16;
-          var v = (l & 65280) >> 8;
-          var c = l & 255;
-          var P = 255;
-        } else {
-          var D = 0;
-          var v = 0;
-          var c = 0;
-          var P = 0;
-        }
-        var L = 5;
-        var W = [];
-        while (L + 3 <= z.byteLength) {
-          var g = z.getUint8(L);
-          var q = z.getUint8(L + 1);
-          var m = z.getUint8(L + 2);
-          W.push({
-            y: g,
-            x1: q,
-            x2: m,
-          });
-          L += 3;
-        }
-        var victimId = V < 0 ? -V : 0;
-        var isVictim =
-          victimId > 0 &&
-          (victimId == HV ||
-            ((gameMode == 1 || gameMode == 2) &&
-              typeof uV !== "undefined" &&
-              uV &&
-              uV[victimId] != null &&
-              typeof MV !== "undefined" &&
-              MV != null &&
-              uV[victimId] == MV));
-        var shouldFlash = isVictim && !mc;
-        if (shouldFlash) {
-          x.data.set(J.data);
-        }
-        ((z, V, l, D, v, c) => {
-          for (var P = 0; P < z.length; P++) {
-            for (var L = z[P].x1; L <= z[P].x2; L++) {
-              var W = (z[P].y * J.width + L) * 4;
-              if (
-                !c ||
-                J.data[W + 0] != 0 ||
-                J.data[W + 1] != 0 ||
-                J.data[W + 2] != 0 ||
-                J.data[W + 3] != 255
-              ) {
-                J.data[W + 0] = V;
-                J.data[W + 1] = l;
-                J.data[W + 2] = D;
-                J.data[W + 3] = v;
-              }
-            }
-          }
-        })(W, D, v, c, P, FV);
-        if (kv) {
-          clearTimeout(kv);
-        }
-        kv = setTimeout(() => {
-          minimapCanvasContext.putImageData(J, 0, 0);
-          if (Iv) {
-            clearInterval(Iv);
-          }
-          if (shouldFlash) {
-            var z = 0;
-            Iv = setInterval(() => {
-              z++;
-              minimapCanvasContext.putImageData(z % 2 == 0 ? J : x, 0, 0);
-              if (z >= 10) {
-                clearInterval(Iv);
-              }
-            }, 250);
-          }
-        }, 100);
-      })(view);
-      break;
-    case 34:
-      ((z) => {
-        z.getUint8(1);
-        var V = z.getFloat32(2);
-        var l = z.getFloat32(6);
-        // The rest was the coins of the player's account.
-        var v = (V * 100) / tD;
-        if (
-          gameMode == 1 &&
-          document.getElementById("respawn-max-control-label")
-        ) {
-          document.getElementById("respawn-max-control-label").innerHTML =
-            "Territory  built by you: ";
-        }
-        if (gameMode != 2) {
-          document.getElementById("respawn-max-control").innerHTML = rv(v);
-          document.getElementById("respawn-max-score").innerHTML =
-            Math.floor(l);
-        }
-        if (gameMode != 2) {
-          document.getElementById("respawn-panel-earnings").style.display =
-            "table-cell";
-        }
-      })(view);
-      break;
-    case 35:
-      ((z) => {
-        var V = mc && e == 1;
-        if (gameMode == 2) {
-          AV = defuseColors;
-          colorNamesNew = defuseColorNames;
-        }
-        var l = z.getUint8(1);
-        _V = z.getUint8(2);
-        var D = 3;
-        var v = {};
-        for (var c = 0; c < _V; c++) {
-          var P = z.getInt32(D);
-          if (gameMode != 2 && !Rv && c == 0 && P > 1) {
-            AV.splice(0, 0, 5066061);
-            colorNamesNew.splice(0, 0, "Walls");
-            Rv = true;
-          }
-          var L = z.getFloat32(D + 4);
-          if (L < 0) {
-            L = 0;
-          }
-          var W = z.getUint8(D + 8) == 1;
-          var g = z.getUint8(D + 9);
-          D += 10;
-          var q = [];
-          for (var m = 0; m < g; m++) {
-            var h = z.getInt32(D);
-            D += 4;
-            q.push(h);
-          }
-          v[P] = {
-            mapPercent: L,
-            members: q,
-            available: W,
-          };
-        }
-        var U = '<tr class="team-name">';
-        for (var t in v) {
-          var j = AV[t - 1];
-          if (j == 16252714) {
-            j = 13817893;
-          }
-          U +=
-            "<td" +
-            (V ? ' style="background-color: ' + HP(j) + ';"' : "") +
-            ">" +
-            colorNamesNew[t - 1] +
-            "</td>";
-        }
-        if (gameMode == 1) {
-          U += '</tr><tr class="map-percent">';
-          for (var t in v) {
-            var a = v[t];
-            U += "<td>" + rv(a.mapPercent ? a.mapPercent : 0) + "%</td>";
-          }
-        }
-        if (!V) {
-          U += '</tr><tr class="player-count">';
-          for (var t in v) {
-            if (!v[t].members) {
-              console.error(v, t, v[t]);
-            }
-            U += "<td>" + v[t].members.length + "/" + l + " players</td>";
-          }
-        }
-        U += '</tr><tr class="player-names">';
-        for (var t in v) {
-          var a = v[t];
-          U += "<td>";
-          if (isTourneyOrganizer && V && a.members.length > 6) {
-            var B = [];
-            for (var c = 0; c < 7; c++) {
-              var C;
-              do {
-                C = Math.floor(Math.random() * a.members.length);
-              } while (B.indexOf(C) !== -1);
-              B.push(C);
-            }
-            var p = [];
-            for (var c = 0; c < B.length; c++) {
-              p.push(a.members[B[c]]);
-            }
-            a.members = p;
-          }
-          for (var c = 0; c < Math.min(a.members.length, 6); c++) {
-            var Y = a.members[c];
-            var o = players[Y] ? players[Y] : "Unknown";
-            if (c > 0) {
-              U += "<br />";
-            }
-            U += escapeText(o);
-          }
-          if (a.members.length > 6) {
-            U += "<br />...";
-          }
-          U += "</td>";
-        }
-        U += "</tr><tr>";
-        if (!V) {
-          U += '<tr id="team-choice-buttons">';
-          for (var t in v) {
-            var j = AV[t - 1];
-            if (j == 16252714) {
-              j = 13817893;
-            }
-            if (v[t].available) {
-              U +=
-                '<td><button class="button" style="background-color: ' +
-                HP(j) +
-                '" onclick="defly.selectTeam(' +
-                t +
-                ');">Select</button></td>';
-            } else {
-              U +=
-                '<td><button class="button disabled" style="background-color: ' +
-                HP(j) +
-                '">Unavailable</button></td>';
-            }
-          }
-          U += "</tr>";
-        }
-        if (V) {
-          var Z = document.createElement("table");
-          Z.setAttribute("id", "admin-player-list");
-          Z.innerHTML = U;
-          document.body.appendChild(Z);
-        } else {
-          document.getElementById("team-choice-table").innerHTML = U;
-          document.getElementById("team-choice-loading").style.display = "none";
-          document.getElementById("choose-team-popup").style.display = "block";
-          clearTimeout(Sv);
-          Sv = setTimeout(Xv, CV ? 1000 : 10000);
-        }
-        if (isTourneyOrganizer && !hD) {
-          hD = setInterval(() => {
-            hc(5);
-          }, 60000);
-          UD = setInterval(() => {
-            hc(8);
-            setTimeout(() => {
-              document.body.removeChild(
-                document.getElementById("admin-player-list"),
-              );
-            }, 10000);
-          }, 60000);
-        }
-      })(view);
-      break;
-    case 36:
-      fv(view);
-      break;
-    case 37:
-      fv(view, true);
-      break;
-    case 38:
-      ((z) => {
-        var V = 1;
-        var l = Pz >= 1 ? 2 : 1;
-        while (V + 4 <= z.byteLength) {
-          var D = z.getFloat32(V);
-          if (gameMode == 1 && l == MV && !mc) {
-            document.getElementById("map-control-value").innerHTML = rv(
-              D > 99.9 ? 100 : D,
-            );
-            document.getElementById("map-control-bar-value").style.width =
-              D + "%";
-          }
-          V += 4;
-          var v = document.getElementById(
-            "map-control-bar-team-" + (l - (Pz >= 1 ? 0 : 1)),
-          );
-          if (v) {
-            v.style.width = D + "%";
-          }
-          l++;
-        }
-      })(view);
-      break;
-    case 39:
-      ((z) => {
-        if (WV) {
-          return;
-        }
-        var V = escapeText(sanitizeText(readString(z, 1), ""));
-        if (mc) {
-          var l = V.match(/^(.* joined the game in team )#([1-9])$/);
-          if (l) {
-            V = l[1] + colorNamesNew[parseInt(l[2]) - 1];
-          }
-        }
-        XD(V, PV ? "info-dark" : "info");
-      })(view);
-      break;
-    case 40:
-      ((z) => {
-        if (gameMode == 4) {
-          var V = z.getInt32(1);
-          var l = z.getInt32(5);
-          var D = z.byteLength >= 10 && z.getUint8(9) == 1;
-          document.getElementById("gm-1v1-result-title").innerHTML = D
-            ? "Match cancelled (opponent disconnected)"
-            : V == 0
-              ? "No winner, rematch?"
-              : V == HV
-                ? "You defeated " + escapeText(players[l])
-                : "You lost to " + escapeText(players[V]);
-        } else {
-          const banner = document.getElementById("user-info");
-          if (banner?.textContent === capturePrompt) {
-            clearTimeout(KD);
-            clearInterval(nD);
-            banner.remove();
-          }
-          if (document.getElementById("game-won")) {
-            document.body.removeChild(document.getElementById("game-won"));
-          }
-          var v = Math.round((z.getInt32(1) * 1) / 60);
-          var c = document.createElement("div");
-          c.setAttribute("id", "game-won");
-          if (PV) {
-            c.style.color = "white";
-          }
-          document.body.appendChild(c);
-          vv = true;
-          var P = c;
-          if (!n) {
-            P = document.createElement("div");
-            var L = document.createElement("div");
-            L.className = "table-container";
-            var W = document.createElement("table");
-            var g = document.getElementById("lb-player-points").innerHTML;
-            var q =
-              document.getElementById("map-control-value").innerHTML + "%";
-            var m = lz / 60;
-            gameTimeElapsed = m;
-            var h = Math.floor(m / 60);
-            var U = Math.floor(m % 60);
-            var t = (h > 0 ? h + " min. " : "") + U + " s";
-            W.innerHTML =
-              '<tr><td class="stat">Score:</td><td class="value" >' +
-              g +
-              '</td></tr><tr><td class="stat">Map controlled:</td><td class="value">' +
-              q +
-              '</td></tr><tr><td class="stat">Time Alive:</td><td class="value">' +
-              t +
-              '</td></tr><tr><td class="stat">Kills:</td><td class="value">' +
-              Rz +
-              "</td></tr>";
-            c.appendChild(P);
-            L.appendChild(W);
-            c.appendChild(L);
-            var j = document.createElement("div");
-            j.className = "buttons";
-            var a = document.createElement("button");
-            var B = document.createElement("button");
-            a.setAttribute("type", "button");
-            B.setAttribute("type", "button");
-            a.className = "back button";
-            B.className = "button homepage";
-            a.innerHTML = "Keep playing";
-            B.innerHTML = "Back to homepage";
-            j.appendChild(a);
-            j.appendChild(B);
-            c.appendChild(j);
-            a.addEventListener("click", () => {
-              L.style.display = "none";
-              j.style.display = "none";
-            });
-            B.addEventListener("click", backToHomepage);
-          }
-          anime({
-            targets: c,
-            delay: 1000,
-            opacity: [0, 1],
-            easing: "linear",
-            duration: 500,
-          });
-          setInterval(() => {
-            v--;
-            P.innerHTML =
-              (n
-                ? "Game has been won!"
-                : "Congratulations, You won the game !") +
-              '<div class="sub"> (server will restart in ' +
-              v +
-              " seconds...)</div>";
-          }, 1000);
-          if (!n) {
-            (() => {
-              eD = new PIXI.Container();
-              window.innerWidth;
-              window.innerHeight;
-              var z = window.innerWidth * 0.05;
-              var V = window.innerWidth * 0.12;
-              var l = -Math.PI / 2;
-              var D = l - Math.PI / 8;
-              var v = l + Math.PI / 8;
-              for (var c = 0; c < 300; c++) {
-                var P = new PIXI.Sprite(F.confetti);
-                var L =
-                  (window.innerHeight / 40) *
-                  ((m = 1.33), (q = 0.66) + Math.random() * (m - q));
-                P.size = L;
-                P.width = L;
-                P.height = L / 2;
-                P.x =
-                  c < 150 ? window.innerWidth * 0.25 : window.innerWidth * 0.75;
-                P.y = window.innerHeight;
-                var W =
-                  Math.random() * (v - D) +
-                  D +
-                  (c < 150 ? 0 : (-Math.PI * 0) / 2);
-                var g = Math.random() * (V - z) + z;
-                P.sx = Math.cos(W) * g;
-                P.sy = Math.sin(W) * g;
-                P.tint = (Dv(30, 255) << 16) + (Dv(30, 230) << 8) + Dv(30, 230);
-                P.r = L;
-                P.d = Math.random() * 300 + 11;
-                P.tilt = Math.floor(Math.random() * 33) - 11;
-                P.tiltAngleIncremental = Math.random() * 0.07 + 0.05;
-                P.tiltAngle = 0;
-                P.anchor.set(0.5);
-                eD.addChild(P);
-              }
-              var q;
-              var m;
-              clearInterval(ND);
-              ND = setInterval(() => {
-                for (var z = 0; z < eD.children.length; z++) {
-                  var V = eD.children[z];
-                  V.x += V.sx;
-                  V.y += V.sy;
-                  V.sx *= 0.9;
-                  V.sy *= 0.9;
-                  V.tiltAngle += V.tiltAngleIncremental;
-                  V.y += (Math.cos(V.d) + 3 + V.r / 2) / 2;
-                  V.tilt = Math.sin(V.tiltAngle - z / 3) * 15;
-                  V.rotation = V.tilt / 30 + Math.PI / 2;
-                  V.width =
-                    V.size * (Math.abs(Math.sin(V.tiltAngle)) * 0.8 + 0.2);
-                  V.height =
-                    (V.size / 2) *
-                    (Math.abs(Math.cos(V.tiltAngle)) * 0.8 + 0.2);
-                }
-              }, 20);
-            })();
-            setTimeout(() => {
-              clearInterval(ND);
-              eD = null;
-            }, 10000);
-          }
-        }
-      })(view);
-      break;
-    case 54:
-      ((z) => {
-        var V = z.getInt32(1);
-        if (V == HV) {
-          showAlert(capturePrompt, 20000, true);
-        } else if (V == 0 || V == HV || n) {
-          if (V == 0 && cv != 0 && !n) {
-            showAlert("Your position is no longer being shown!", 5000, true);
-          }
-        } else {
-          showAlert(
-            "A player reached 80%, your position is shown to them!",
-            20000,
-            true,
-          );
-        }
-        cv = V;
-      })(view);
-      break;
-    case 41:
-      ((z) => {
-        var V = z.getInt32(1);
-        var l = readString(z, 5);
-        if (V == -2) {
-          showAlert(l, 5000);
-          return;
-        }
-        if (gameMode == 4 && V == 0 && l.startsWith("1v1RESULT/")) {
-          var D = l.split("/");
-          var v = parseInt(D[1]) == 1;
-          var c = parseInt(D[1]) == 2;
-          var P = parseInt(D[2]);
-          var L = parseInt(D[3]);
-          var W = P == HV || L == HV;
-          XD(
-            c
-              ? P == HV || L == HV
-                ? "Your match was cancelled"
-                : "Match between " +
-                  escapeText(players[P]) +
-                  " and " +
-                  escapeText(players[L]) +
-                  " was cancelled"
-              : v
-                ? (P == HV ? "You" : escapeText(players[P])) +
-                  " and " +
-                  (L == HV ? "you" : escapeText(players[L])) +
-                  " stupidly collided"
-                : (L == HV ? "You are " : escapeText(players[L]) + " is ") +
-                  "victorious over " +
-                  (P == HV ? "you" : escapeText(players[P])),
-            W ? "bold" : PV ? "info-dark" : "info",
-          );
-          return;
-        }
-        if (V == 0) {
-          l = sanitizeText(l, "");
-        } else if (V != -1 && V != 0 && V != HV) {
-          l = sanitizeText(l, "$#&@%");
-        }
-        if (V != -1 && V != 0) {
-          l = escapeText(l);
-        }
-        if (V == -1) {
-          XD(l, "system");
-        } else if (V != 0 || WV) {
-          if (l.length > 0 && !LV) {
-            XD(
-              '<span class="name">' +
-                escapeText(players[V]) +
-                ": </span><span>" +
-                l +
-                "</span>",
-            );
-          }
-        } else {
-          XD(l, PV ? "info-dark" : "info");
-        }
-      })(view);
-      break;
-    case 42:
-      ((z) => {
-        var V = z.getInt32(1);
-        var l = z.getFloat32(5);
-        var D = z.getFloat32(9);
-        var v = z.getFloat32(13);
-        switch (V) {
-          case 0: {
-            var c = "capture-blue-A";
-            break;
-          }
-          case 1: {
-            var c = "capture-blue-B";
-          }
-        }
-        var P = new PIXI.Graphics();
-        P.position.set(l, D);
-        P.visible = false;
-        P.alpha = 0.5;
-        a.addChild(P);
-        var L = new PIXI.Sprite(F[c]);
-        L.position.set(l, D);
-        L.width = v * 2;
-        L.height = v * 2;
-        L.anchor.set(0.5);
-        a.addChild(L);
-        rD[V] = {
-          x: l,
-          y: D,
-          type: V,
-          radius: v,
-          progress: P,
-          sprite: L,
-        };
-        var W = document.getElementById("minimap-target-positions");
-        if (l >= -12 && D >= -12 && l <= Oz + 12 && D <= ez + 12) {
-          var g = document.createElement("div");
-          g.innerHTML = V == 0 ? "A" : "B";
-          g.style.left = (l / Oz) * 100 + "%";
-          g.style.top = (D / ez) * 100 + "%";
-          W.appendChild(g);
-        }
-      })(view);
-      break;
-    case 44:
-      ((z) => {
-        var V = JV;
-        JV = z.getUint8(1);
-        xV = z.getFloat32(2);
-        0;
-        document.getElementById("countdown").style.display = "block";
-        lv();
-        if (V != JV) {
-          if (JV == 1) {
-            showAlert("Round will start shortly", (xV - 1) * 1000);
-            if (!mc) {
-              n = null;
-              trackedPlayerId = 0;
-              if (XV[HV]) {
-                XV[HV].visible = true;
-              }
-              ownPlayer = null;
-              document.getElementById("respawn-gm2").style.display = "none";
-              document.getElementById("bs-kills").innerHTML = Rz;
-              document.getElementById("bs-deaths").innerHTML = yz;
-              document.getElementById("bs-rounds-won").innerHTML =
-                bz + "/" + Xz;
-              document.getElementById("buy-screen").style.display = "block";
-              Sc = [false, false, false, false];
-              Xc();
-            }
-          } else if (JV == 2) {
-            showAlert(
-              uV[HV] == 2
-                ? "Protect the blue bomb spots or kill every red player to win"
-                : "Plant the bomb at blue spots or kill every blue player to win",
-              10000,
-            );
-          } else if (JV == 3) {
-            var l = z.getUint8(6);
-            var D = z.getUint8(7);
-            if (D == 2) {
-              Hz = true;
-              rz = new Date().getTime();
-            }
-            showAlert(MD[(l == MV ? 0 : 4) + D], 5000);
-            if (l == MV) {
-              bz++;
-            }
-            Xz++;
-            document.getElementById("countdown-value").className = "";
-            document.getElementById("countdown-bomb-message").style.display =
-              "none";
-            document.getElementById("respawn-gm2").style.display = "none";
-          } else if (JV == 4) {
-            showAlert(
-              uV[HV] == 2
-                ? "The bomb has been planted! Defuse it by staying still inside the bomb spot"
-                : "Your team planted the bomb, defend it until the countdown reaches 0",
-              10000,
-            );
-            document.getElementById("countdown-value").className =
-              "animated pulse bigger";
-            document.getElementById("countdown-bomb-message").style.display =
-              "block";
-          }
-        }
-        if (Gv) {
-          clearTimeout(Gv);
-          Gv = null;
-        }
-      })(view);
-      break;
-    case 45:
-      ((z) => {
-        var V = z.getUint8(1);
-        var l = rD[z.getUint8(2)];
-        var D = z.getInt32(3);
-        var v = l.progress;
-        if (V == 0) {
-          v.clear();
-          v.visible = true;
-          if (v.animInterval) {
-            clearInterval(v.animInterval);
-          }
-          v.startTime = new Date().getTime();
-          v.animInterval = setInterval(() => {
-            var z = new Date().getTime() - v.startTime;
-            v.clear();
-            var V = Math.min(z, D) / D;
-            if (JV == 4) {
-              V = 1 - V;
-            }
-            if (V > 0) {
-              v.beginFill(AV[2]);
-              v.arc(
-                0,
-                0,
-                l.radius,
-                -Math.PI / 2,
-                -Math.PI / 2 + Math.PI * 2 * V,
-              );
-              v.lineTo(0, 0);
-              v.endFill();
-            }
-            if (z > D) {
-              clearInterval(v.animInterval);
-              delete v.animInterval;
-              delete v.startTime;
-            }
-          }, 20);
-        } else if (V == 1) {
-          l.progress.visible = false;
-        } else if (V == 2) {
-          if (v.animInterval) {
-            clearInterval(v.animInterval);
-          }
-          v.clear();
-          v.beginFill(AV[2]);
-          v.arc(0, 0, l.radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2);
-          v.lineTo(0, 0);
-          v.endFill();
-        }
-      })(view);
-      break;
-    case 46:
-      ((z) => {
-        var V = z.getFloat32(1);
-        document.getElementById("money-left-gm2").innerHTML = V;
-        var l = z.getFloat32(5);
-        document.getElementById("money-spent-gm2").innerHTML = l;
-        var D = z.getFloat32(9);
-        document.getElementById("money-earned-gm2").innerHTML = D;
-        var v = z.getUint8(13);
-        for (var c = 0; c <= 5; c++) {
-          document.getElementById("vehicule-" + c + "-gm2").className =
-            v == c ? "selected" : "";
-        }
-        document.getElementById("gear-100-gm2").innerHTML = z.getUint8(14);
-        document.getElementById("gear-101-gm2").innerHTML = z.getUint8(15);
-        document.getElementById("gear-102-gm2").innerHTML = z.getUint8(16);
-        document.getElementById("gear-103-gm2").innerHTML = z.getUint8(17);
-        document.getElementById("gear-104-gm2").innerHTML = z.getUint8(18);
-        dD();
-      })(view);
-      break;
-    case 47:
-      ((z) => {
-        var V = z.getInt32(1);
-        document.getElementById("respawn-button").innerHTML =
-          V > 0 ? "Respawn<div>at level " + V + "</div>" : "Respawn";
-      })(view);
-      break;
-    case 48:
-      ((z) => {
-        var V = z.getUint8(1);
-        uD = [];
-        var l = 2;
-        var D = "";
-        for (var v = 0; v < V; v++) {
-          var c = z.getUint8(l);
-          var P = readString(z, l + 1);
-          l += 2 + P.length * 2;
-          uD.push({
-            id: c,
-            name: P,
-          });
-          D += '<div onclick="defly.voteForMap(' + v + ');">' + P + "</div>";
-        }
-        document.getElementById("map-vote-candidates").innerHTML = D;
-        document.getElementById("map-vote").style.display = "block";
-      })(view);
-      break;
-    case 55:
-      document.getElementById("spawn-lose").style.display = "block";
-      document.getElementById("respawn-button").style.display = "none";
-      break;
-    case 56:
-      ((z) => {
-        kothCoordinates = {
-          x1: z.getFloat32(1),
-          y1: z.getFloat32(5),
-          x2: z.getFloat32(9),
-          y2: z.getFloat32(13),
-        };
-        tV = true;
-        F["tower-kh"] = PIXI.Texture.fromImage("img/tower-kh.png");
-      })(view);
-      break;
-    case 57:
-      ((z) => {
-        if (Rv) {
-          return;
-        }
-        for (
-          var V = readString(z, 1).replace(/ +/g, "").split("-"), l = 0;
-          l < V.length;
-          l++
-        ) {
-          var D = parseInt(V[l]);
-          if (isFinite(D) && D >= 1 && D <= colors2.length) {
-            AV[l] = colors2[D - 1];
-            if (!zl) {
-              colorNamesNew[l] = colorNames[D - 1];
-            }
-          }
-        }
-      })(view);
-      break;
-    case 58:
-      ((z) => {
-        var V = z.getInt32(1);
-        var l = z.getFloat32(5);
-        var D = z.getFloat32(9);
-        var v = z.getUint8(13) > 0;
-        var c = z.getFloat32(14);
-        var P = z.getFloat32(18);
-        if (XV[trackedPlayerId]) {
-          var L = new PIXI.Sprite(F.shoot);
-          L.anchor.set(0.5);
-          if (isFinite(c)) {
-            L.width = L.height = kz * 0.2;
-            L.tint = 255;
-            L.x = c;
-            L.y = P;
-          } else {
-            L.width = L.height = kz * 0.1;
-            L.tint = 16711680;
-            L.x = XV[trackedPlayerId].x + Math.cos(l) * D;
-            L.y = XV[trackedPlayerId].y + Math.sin(l) * D;
-          }
-          Z.addChild(L);
-          anime({
-            targets: L,
-            alpha: 0,
-            easing: "linear",
-            duration: 500,
-            complete: () => {
-              Z.removeChild(L);
-            },
-          });
-          var W =
-            XV[trackedPlayerId].filters &&
-            XV[trackedPlayerId].filters.length > 0
-              ? XV[trackedPlayerId].filters[0]
-              : null;
-          if (!W) {
-            W = new PIXI.filters.ColorMatrixFilter();
-            XV[trackedPlayerId].filters = [W];
-          }
-          if (v) {
-            W.brightness(2);
-          } else {
-            W.reset();
-          }
-        }
-      })(view);
-      break;
-    case 59:
-      ((z) => {
-        if (Rv) {
-          return;
-        }
-        for (var V = readString(z, 1).split(";"), l = 0; l < V.length; l++) {
-          colorNamesNew[l] = V[l];
-        }
-        zl = true;
-      })(view);
-      break;
-    case 60:
-      ((z) => {
-        var V = false;
-        if (!wD) {
-          document.getElementById("homepage").style.display = "none";
-          _D();
-          XD(
-            "Welcome to the 1v1 lobby. Click a player to challenge them." +
-              (LV || isMobile ? "" : " Press ENTER to chat."),
-            PV ? "info-dark" : "info",
-          );
-          V = true;
-          document
-            .getElementById("gm-1v1-button-continue")
-            .addEventListener("click", ED);
-          document
-            .getElementById("gm-1v1-button-back")
-            .addEventListener("click", backToHomepage);
-          document
-            .getElementById("gm-1v1-button-back2")
-            .addEventListener("click", backToHomepage);
-          document
-            .getElementById("back-to-1v1-lobby-button")
-            .addEventListener("click", () => {
-              Tc(-1);
-              _D();
-            });
-          document
-            .getElementById("spectate-1v1-previous-button")
-            .addEventListener("click", () => {
-              Tc(0, true);
-            });
-          document
-            .getElementById("spectate-1v1-next-button")
-            .addEventListener("click", () => {
-              Tc(0, false);
-            });
-          if (document.getElementById("gm-1v1-players-header")) {
-            const z = document
-              .getElementById("gm-1v1-players-header")
-              .getElementsByTagName("th");
-            for (let V = 0; V < z.length; V++) {
-              z[V].addEventListener("click", () => {
-                AD(V);
-              });
-            }
-          }
-          wD = true;
-        }
-        for (var l = z.getInt32(1), D = 5, v = 0; v < l; v++) {
-          var c = z.getInt32(D);
-          var P = z.getInt32(D + 4);
-          var L = z.getInt32(D + 8);
-          var W = z.getUint8(D + 12);
-          D += 13;
-          var g = players[c];
-          if (!V && !EV[c]) {
-            XD(escapeText(g) + " entered the lobby", PV ? "info-dark" : "info");
-          }
-          EV[c] = {
-            name: g,
-            kills: P,
-            deaths: L,
-            status: W,
-          };
-          if (zv == c && ((Vv && W == 1) || (!Vv && W == 0))) {
-            document.getElementById("gm-1v1-confirm-duel").style.visibility =
-              "hidden";
-          }
-        }
-        OD();
-      })(view);
-      break;
-    case 61:
-      ((z) => {
-        var V = z.getInt32(1);
-        XD(
-          escapeText(EV[V].name) + " left the lobby",
-          PV ? "info-dark" : "info",
-        );
-        delete EV[V];
-        OD();
-        delete cl[V];
-        delete players[V];
-        if (zv == V) {
-          document.getElementById("gm-1v1-confirm-duel").style.visibility =
-            "hidden";
-        }
-      })(view);
-      break;
-    case 62:
-      ((z) => {
-        var V = z.getInt32(1);
-        if (V) {
-          XD(escapeText(EV[V].name) + " is challenging you!", "bold");
-        }
-        var l = z.getInt32(5);
-        var D = "";
-        for (let V = 0; V < l; V++) {
-          const l = z.getInt32(9 + V * 4);
-          D +=
-            '<div><div class="duel-text">' +
-            escapeText(EV[l].name) +
-            ' is challenging you, accept?</div> <div onclick="if (event.isTrusted) defly.answerChallenge(' +
-            l +
-            ', true);" class="button accent">YES</div> <div onclick="if (event.isTrusted) defly.answerChallenge(' +
-            l +
-            ', false);" class="button">NO</div></div>';
-        }
-        document.getElementById("gm-1v1-duel-list").innerHTML = D;
-      })(view);
-      break;
-    case 63:
-      ((z) => {
-        var V = z.getInt32(1);
-        var l = z.getUint8(5);
-        if (l < 2) {
-          XD(
-            escapeText(EV[V].name) +
-              (l ? " accepted" : " rejected") +
-              " your challenge",
-            "bold",
-          );
-          EV[V].challenged = false;
-          OD();
-        }
-        if (l == 1 || l == 2) {
-          ZV = V;
-          for (var V in EV) {
-            EV[V].challenged = false;
-          }
-        }
-      })(view);
-      break;
-    case 64:
-      ((z) => {
-        var V = readString(z, 1)
-          .replace(/[ ,-]+/g, " ")
-          .split(" ");
-        Gz = [];
-        for (var l = 0; l < V.length; l++) {
-          var D = parseInt(V[l]);
-          if (defaultSkins[D]) {
-            Gz.push(D);
-          } else {
-            console.error("Skin id does not exists", D);
-          }
-        }
-      })(view);
-      break;
-    case 98:
-      xz = true;
-      console.log("Received: kicked for inactivity");
-      try {
-        q.close();
-      } catch (z) {}
-      if (n || vv) {
-        document.location.reload();
-      }
-      break;
-    case 99: {
-      var c = new Date().getTime() - P;
-      el(c);
-      0;
-      break;
-    }
-    default:
-      console.log("unhandled message code", opcode);
-  }
-}
-function el(z) {
-  new Date().getTime();
-  if (L) {
-    L = L * 0.9 + z * 0.1;
-    if (z > W) {
-      W = z;
-    }
-    if (z < g) {
-      g = z;
-    }
-  } else {
-    W = L = z;
-    g = L;
-  }
+	history.replaceState(
+		'',
+		document.title,
+		window.location.pathname + window.location.search,
+	);
+	window.location.reload();
 }
 
-function readString(z, V) {
-  for (var l = z.getUint8(V++), D = "", v = 0; v < l; v++) {
-    var c = z.getUint8(V + v * 2 + 1) | (z.getUint8(V + v * 2 + 0) << 8);
-    D += String.fromCharCode(c);
-  }
-  return D;
+// "1d 6h 0m 5s": no units in front that are zero
+function formatCountdown(milliseconds) {
+	const days = Math.floor(milliseconds / DAY);
+	const hours = Math.floor((milliseconds % DAY) / HOUR);
+	const minutes = Math.floor((milliseconds % HOUR) / MINUTE);
+	const seconds = Math.floor((milliseconds % MINUTE) / SECOND);
+	let text = '';
+	if (days > 0) {
+		text += `${days}d `;
+	}
+	if (days > 0 || hours > 0) {
+		text += `${hours}h `;
+	}
+	if (days > 0 || hours > 0 || minutes > 0) {
+		text += `${minutes}m `;
+	}
+	return `${text}${seconds}s`;
 }
 
-function writeString(z, V, l) {
-  z.setUint8(V, l.length);
-  for (var D = 0; D < l.length; D++) {
-    var v = l.charCodeAt(D);
-    z.setUint8(V + 1 + D * 2 + 1, v & 255);
-    z.setUint8(V + 1 + D * 2 + 0, v >>> 8);
-  }
+function startTourneyCountdown(startsAt, duration) {
+	const countdown = document.getElementById('tourney-countdown');
+	const updateCountdown = () => {
+		const remaining = startsAt - Date.now();
+		if (remaining >= 0) {
+			countdown.innerHTML = `<button class="button back disabled" onclick="defly.joinTourney()">Tourney starts in ${formatCountdown(remaining)}</button>`;
+		} else if (remaining >= -duration) {
+			clearInterval(tourneyCountdownInterval);
+			countdown.innerHTML =
+				'<button class="accent button animated pulse" onclick="defly.joinTourney()">Join the tournament</button>';
+		} else {
+			hideElement('tourney-countdown');
+		}
+	};
+	tourneyCountdownInterval = setInterval(updateCountdown, SECOND);
+	updateCountdown();
 }
 
-function VD(z, V) {
-  var l = new PIXI.Sprite(F["wall-line"]);
-  l.dot1 = z;
-  l.dot2 = V;
-  l.rotation = Math.atan2(V.y - z.y, V.x - z.x);
-  l.x = (z.x + V.x) / 2;
-  l.y = (z.y + V.y) / 2;
-  l.anchor.set(0.5);
-  l.height = dV;
-  l.width =
-    Math.sqrt((V.x - z.x) ** 2 + (V.y - z.y) ** 2) - (z.size + V.size) * 0.9;
-  z.lines.push(l);
-  V.lines.push(l);
-  return l;
+// The box about the next or last tournament on the home page
+function showTourneyEvent(event) {
+	tourneyEvent = event;
+	event.date ||= new Date(parseInt(event.ts)).toLocaleString([], {
+		weekday: 'short',
+		month: 'short',
+		day: 'numeric',
+		hour: 'numeric',
+		minute: '2-digit',
+	});
+	const startsAt = new Date(
+		event.ts ? parseInt(event.ts) : event.date,
+	).getTime();
+	const untilStart = startsAt - Date.now();
+	const duration = (event.duration || 1) * HOUR;
+	const placeholder = document.getElementById('event-placeholder');
+	if (!placeholder) {
+		return;
+	}
+
+	if (event.results || untilStart >= -DAY - duration) {
+		const title = escapeText(event.title);
+		const eventElement = document.createElement('div');
+		eventElement.className = 'event';
+		eventElement.innerHTML =
+			`<span class="name">${title}</span>` +
+			`<span class="date">${event.results ? 'Finished' : event.date}</span>` +
+			(event.results
+				? `<a href="${escapeText(event.results)}" target="_blank">Player stats</a>`
+				: "<a onclick=\"document.getElementById('event-popup').style.display='block';\">Details</a>");
+		placeholder.parentNode.replaceChild(eventElement, placeholder);
+		document.getElementById('event-title').innerHTML =
+			`${title}<span class="date">${event.date}</span>`;
+		document.getElementById('event-content').innerHTML = escapeText(
+			event.details,
+		);
+	}
+	if (event.results) {
+		if (event.code && isTourneyOrganizer) {
+			document.getElementById('tourney-countdown').innerHTML =
+				'<button class="accent button" onclick="defly.joinTourney()">Look around</button>';
+		}
+	} else if (untilStart >= -duration) {
+		startTourneyCountdown(startsAt, duration);
+	}
 }
 
-var lD;
-var defaultSkins = {
-  1: {
-    base: "player1",
-    notint: "player1-notint",
-    rotors: [
-      {
-        img: "rotor1",
-        x: 0,
-        y: 0,
-        speed: Math.PI * 4,
-        size: 0.6329729782327356,
-      },
-    ],
-    size: 1,
-  },
-  2: {
-    base: "player2",
-    notint: "player2-notint",
-    rotors: [
-      {
-        img: "rotor2",
-        x: -30.96 / 46.24,
-        y: -30.96 / 46.24,
-        speed: Math.PI * 8,
-        size: 19.593 / 65.333,
-      },
-      {
-        img: "rotor3",
-        x: -30.96 / 46.24,
-        y: 30.96 / 46.24,
-        speed: Math.PI * 8,
-        size: 19.593 / 65.333,
-      },
-      {
-        img: "rotor3",
-        x: 30.96 / 46.24,
-        y: -30.96 / 46.24,
-        speed: Math.PI * 8,
-        size: 19.593 / 65.333,
-      },
-      {
-        img: "rotor2",
-        x: 30.96 / 46.24,
-        y: 30.96 / 46.24,
-        speed: Math.PI * 8,
-        size: 19.593 / 65.333,
-      },
-    ],
-    size: 65.333 / 102.769,
-  },
-  3: {
-    base: "player3",
-    notint: "player3-notint",
-    rotors: [
-      {
-        img: "rotor1",
-        x: 0,
-        y: 0,
-        speed: Math.PI * 4,
-        size: 0.6329729782327356,
-      },
-    ],
-    size: 104.789 / 102.769,
-  },
-  4: {
-    base: "player4",
-    notint: "player4-notint",
-    rotors: [
-      {
-        img: "rotor1",
-        x: 0,
-        y: 0,
-        speed: Math.PI * 4,
-        size: 0.6329729782327356,
-      },
-    ],
-    size: 102.621 / 102.769,
-  },
-  5: {
-    base: "player5",
-    notint: "player5-notint",
-    rotors: [
-      {
-        img: "rotor1",
-        x: 0,
-        y: 0,
-        speed: Math.PI * 4,
-        size: 0.6329729782327356,
-      },
-    ],
-    size: 97.57 / 102.769,
-  },
-  6: {
-    base: "player6",
-    notint: "player6-notint",
-    rotors: [
-      {
-        img: "rotor1",
-        x: 0,
-        y: 0,
-        speed: Math.PI * 4,
-        size: 0.6329729782327356,
-      },
-    ],
-    size: 102.621 / 102.769,
-  },
-  7: {
-    base: "player7",
-    notint: "player7-notint",
-    rotors: [
-      {
-        img: "rotor2",
-        x: -21.97 / 38.3945,
-        y: -21.72 / 38.3945,
-        speed: Math.PI * 8,
-        size: 19.593 / 76.789,
-      },
-      {
-        img: "rotor3",
-        x: -21.72 / 38.3945,
-        y: 21.72 / 38.3945,
-        speed: Math.PI * 8,
-        size: 19.593 / 76.789,
-      },
-      {
-        img: "rotor3",
-        x: 21.97 / 38.3945,
-        y: -21.72 / 38.3945,
-        speed: Math.PI * 8,
-        size: 19.593 / 76.789,
-      },
-      {
-        img: "rotor2",
-        x: 21.97 / 38.3945,
-        y: 21.72 / 38.3945,
-        speed: Math.PI * 8,
-        size: 19.593 / 76.789,
-      },
-    ],
-    size: 76.789 / 102.769,
-  },
-  8: {
-    base: "player8",
-    notint: "player8-notint",
-    rotors: [
-      {
-        img: "rotor1",
-        x: 0,
-        y: (17.22 / 97.641) * 2,
-        speed: Math.PI * 4,
-        size: 16.545 / 97.641,
-      },
-      {
-        img: "rotor1",
-        x: 0,
-        y: (-17.22 / 97.641) * 2,
-        speed: Math.PI * 4,
-        size: 16.545 / 97.641,
-      },
-    ],
-    size: 97.641 / 102.769,
-  },
-  9: {
-    base: "player9",
-    notint: "player9-notint",
-    rotors: [
-      {
-        img: "rotor1",
-        x: 0,
-        y: 0,
-        speed: Math.PI * 4,
-        size: 51.183 / 64.879,
-      },
-    ],
-    size: 64.879 / 102.769,
-  },
-  10: {
-    base: "player10",
-    notint: "player10-notint",
-    rotors: [
-      {
-        img: "rotor1",
-        x: (-22.48 / 72.412) * 2,
-        y: 0,
-        speed: Math.PI * 4,
-        size: 33.953 / 72.412,
-      },
-      {
-        img: "rotor1",
-        x: (22.48 / 72.412) * 2,
-        y: 0,
-        speed: Math.PI * 4,
-        size: 33.953 / 72.412,
-      },
-    ],
-    size: 72.412 / 102.769,
-  },
-  11: {
-    base: "player11",
-    notint: "player11-notint",
-    rotors: [
-      {
-        img: "rotor1",
-        x: 0,
-        y: 0,
-        speed: Math.PI * 4,
-        size: 65.05 / 82.769,
-      },
-    ],
-    size: 82.769 / 102.769,
-  },
-  12: {
-    base: "player12",
-    notint: "player12-notint",
-    rotors: [
-      {
-        img: "rotor2",
-        x: -15.95 / 39.848,
-        y: -24.85 / 39.848,
-        speed: Math.PI * 8,
-        size: 15.577 / 79.696,
-      },
-      {
-        img: "rotor3",
-        x: -15.95 / 39.848,
-        y: 24.85 / 39.848,
-        speed: Math.PI * 8,
-        size: 15.577 / 79.696,
-      },
-      {
-        img: "rotor3",
-        x: 15.95 / 39.848,
-        y: -24.85 / 39.848,
-        speed: Math.PI * 8,
-        size: 15.577 / 79.696,
-      },
-      {
-        img: "rotor2",
-        x: 15.95 / 39.848,
-        y: 24.85 / 39.848,
-        speed: Math.PI * 8,
-        size: 15.577 / 79.696,
-      },
-    ],
-    size: 79.696 / 102.769,
-  },
-  13: {
-    base: "player13",
-    notint: "player13-notint",
-    rotors: [
-      {
-        img: "rotor1",
-        x: 0,
-        y: 0,
-        speed: Math.PI * 4,
-        size: 65.05 / 88.841,
-      },
-    ],
-    size: 88.841 / 102.769,
-  },
-  14: {
-    base: "player14",
-    notint: "player14-notint",
-    rotors: [
-      {
-        img: "rotor1",
-        x: 0,
-        y: 0,
-        speed: Math.PI * 4,
-        size: 34.038 / 88.841,
-      },
-    ],
-    size: 88.841 / 102.769,
-  },
-  15: {
-    base: "player15",
-    notint: "player15-notint",
-    rotors: [
-      {
-        img: "rotor4",
-        x: 0,
-        y: 0,
-        speed: Math.PI * 2,
-        size: 44.206 / 59.912,
-      },
-    ],
-    size: 0.6412750926835914,
-  },
-  16: {
-    base: "player16",
-    notint: "player16-notint",
-    rotors: [
-      {
-        img: "rotor1",
-        x: 0,
-        y: 0,
-        speed: Math.PI * 4,
-        size: 0.6329729782327356,
-      },
-    ],
-    size: 113.538 / 102.769,
-  },
-  17: {
-    base: "player17",
-    notint: "player17-notint",
-    rotors: [
-      {
-        img: "rotor3",
-        x: 0,
-        y: -22.05 / 37.365,
-        speed: Math.PI * 4,
-        size: 19.289 / 74.73,
-      },
-      {
-        img: "rotor3",
-        x: 0,
-        y: 22.05 / 37.365,
-        speed: Math.PI * 4,
-        size: 19.289 / 74.73,
-      },
-      {
-        img: "rotor3",
-        x: 21.82 / 37.365,
-        y: -22.83 / 37.365,
-        speed: Math.PI * 4,
-        size: 19.289 / 74.73,
-      },
-      {
-        img: "rotor3",
-        x: 21.82 / 37.365,
-        y: 22.83 / 37.365,
-        speed: Math.PI * 4,
-        size: 19.289 / 74.73,
-      },
-    ],
-    size: 74.73 / 102.769,
-  },
-  18: {
-    base: "player18",
-    notint: "player18-notint",
-    rotors: [
-      {
-        img: "rotor2",
-        x: -25.63 / 38.7155,
-        y: 0,
-        speed: Math.PI * 4,
-        size: 16.111 / 96.214,
-      },
-      {
-        img: "rotor2",
-        x: 11.5 / 38.7155,
-        y: 22.28 / 38.7155,
-        speed: Math.PI * 4,
-        size: 20.019 / 96.214,
-      },
-      {
-        img: "rotor2",
-        x: 11.5 / 38.7155,
-        y: -22.28 / 38.7155,
-        speed: Math.PI * 4,
-        size: 20.019 / 96.214,
-      },
-    ],
-    size: 96.214 / 102.769,
-  },
-  19: {
-    base: "player19",
-    notint: "player19-notint",
-    rotors: [
-      {
-        img: "rotor1",
-        x: -3.4 / 35.1875,
-        y: 16.14 / 35.1875,
-        speed: Math.PI * 4,
-        size: 9.354 / 70.375,
-      },
-      {
-        img: "rotor1",
-        x: -3.4 / 35.1875,
-        y: -16.14 / 35.1875,
-        speed: Math.PI * 4,
-        size: 9.354 / 70.375,
-      },
-    ],
-    size: 79.214 / 102.769,
-  },
-  20: {
-    base: "player20",
-    notint: "player20-notint",
-    rotors: [
-      {
-        img: "rotor3",
-        x: 0,
-        y: 23.61 / 35.6755,
-        speed: Math.PI * 8,
-        size: 42.767 / 71.351,
-      },
-      {
-        img: "rotor3",
-        x: 0,
-        y: -23.61 / 35.6755,
-        speed: Math.PI * 8,
-        size: 42.767 / 71.351,
-      },
-    ],
-    size: 71.351 / 102.769,
-  },
-  21: {
-    base: "player21",
-    notint: "player21-notint",
-    rotors: [
-      {
-        img: "rotor5",
-        x: 0,
-        y: 0,
-        speed: Math.PI * 4,
-        size: 68.192 / 100.233,
-      },
-    ],
-    size: 113.491 / 102.769,
-  },
-  22: {
-    base: "player22",
-    notint: "player22-notint",
-    rotors: [
-      {
-        img: "rotor6",
-        x: 0,
-        y: 0,
-        speed: Math.PI * 4,
-        size: 1,
-      },
-    ],
-    size: 225 / 256,
-  },
-  23: {
-    base: "player23",
-    notint: "player23-notint",
-    rotors: [
-      {
-        img: "rotor6",
-        x: 0,
-        y: 0,
-        speed: Math.PI * 4,
-        size: 1,
-      },
-    ],
-    size: 225 / 256,
-  },
-  24: {
-    base: "player24",
-    notint: "player24-notint",
-    rotors: [
-      {
-        img: "rotor7c",
-        x: 0,
-        y: 0,
-        speed: Math.PI * 2,
-        size: 1,
-        layer: 0,
-      },
-    ],
-    size: 0.6412750926835914,
-  },
-  25: {
-    base: "player25",
-    notint: "player25-notint",
-    rotors: [
-      {
-        img: "rotor8b",
-        x: 0,
-        y: 0,
-        speed: Math.PI * 2,
-        size: 1,
-        layer: 1,
-      },
-    ],
-    size: 0.6412750926835914,
-  },
+// The badges to choose from on the home page
+function loadBadges() {
+	const badgeSelect = document.getElementById('badge-select');
+	const currentBadge = parseInt(localStorage.getItem('badge')) || 0;
+
+	const addOption = (element, badge) => {
+		if (badge === currentBadge) {
+			element.classList.add('selected');
+		}
+		element.addEventListener('click', () => {
+			localStorage.setItem('badge', badge);
+			for (const selected of document.querySelectorAll(
+				'#badge-select .selected',
+			)) {
+				selected.classList.remove('selected');
+			}
+			element.classList.add('selected');
+			refreshHomepagePreview();
+		});
+		badgeSelect.appendChild(element);
+	};
+
+	const empty = document.createElement('span');
+	empty.classList.add('empty');
+	empty.textContent = 'NONE';
+	addOption(empty, 0);
+	for (let badge = 1; badge <= BADGE_COUNT; badge++) {
+		const image = document.createElement('img');
+		image.src = `img/badges/${badge}.png`;
+		addOption(image, badge);
+	}
+}
+
+function refreshHomepagePreview() {
+	playerSkins[-1] = selectedSkin;
+	const currentPreview = skinPreviews[0];
+	const updatedPreview = htmlSkinPreview(-1, 150, true);
+	if (currentPreview.parentNode !== null) {
+		currentPreview.parentNode.replaceChild(updatedPreview, currentPreview);
+		skinPreviews[0] = updatedPreview;
+	}
+}
+
+// The name of the player and their badge, below the skin on the home page.
+function createNameField() {
+	const input = document.createElement('input');
+	input.maxLength = 12;
+	input.placeholder = 'Player';
+	input.title = 'Click to change your name';
+	input.spellcheck = false;
+	input.id = 'username';
+	input.value = localStorage.getItem('username') || 'Player';
+	input.addEventListener('change', (event) => {
+		localStorage.setItem('username', event.target.value);
+	});
+
+	const badgeButton = document.createElement('div');
+	badgeButton.className = 'skin-badge';
+	badgeButton.title = 'Choose a badge';
+	badgeButton.addEventListener('click', () => {
+		defly.chooseBadge();
+	});
+	const badge = parseInt(localStorage.getItem('badge'));
+	if (badge) {
+		const image = document.createElement('img');
+		image.draggable = false;
+		badgeButton.appendChild(image);
+		if (badge > 0) {
+			whenBadgeLoaded(badge, (texture) => {
+				const canvas = document.createElement('canvas');
+				canvas.width = texture.width;
+				canvas.height = texture.height;
+				drawTexture(
+					canvas.getContext('2d'),
+					texture,
+					canvas.width,
+					canvas.height,
+				);
+				image.src = canvas.toDataURL('image/png');
+			});
+		}
+	} else {
+		const dot = document.createElement('div');
+		dot.className = 'no-badge';
+		badgeButton.appendChild(dot);
+	}
+
+	const wrapper = document.createElement('div');
+	wrapper.className = 'skin-name';
+	wrapper.appendChild(input);
+	wrapper.appendChild(badgeButton);
+	return wrapper;
+}
+
+// ---------------------------------------------------------------------------
+// Skins
+// ---------------------------------------------------------------------------
+
+const defaultSkins = {
+	1: {
+		base: 'player1',
+		notint: 'player1-notint',
+		rotors: [
+			{
+				img: 'rotor1',
+				x: 0,
+				y: 0,
+				speed: Math.PI * 4,
+				size: 0.6329729782327356,
+			},
+		],
+		size: 1,
+	},
+	2: {
+		base: 'player2',
+		notint: 'player2-notint',
+		rotors: [
+			{
+				img: 'rotor2',
+				x: -30.96 / 46.24,
+				y: -30.96 / 46.24,
+				speed: Math.PI * 8,
+				size: 19.593 / 65.333,
+			},
+			{
+				img: 'rotor3',
+				x: -30.96 / 46.24,
+				y: 30.96 / 46.24,
+				speed: Math.PI * 8,
+				size: 19.593 / 65.333,
+			},
+			{
+				img: 'rotor3',
+				x: 30.96 / 46.24,
+				y: -30.96 / 46.24,
+				speed: Math.PI * 8,
+				size: 19.593 / 65.333,
+			},
+			{
+				img: 'rotor2',
+				x: 30.96 / 46.24,
+				y: 30.96 / 46.24,
+				speed: Math.PI * 8,
+				size: 19.593 / 65.333,
+			},
+		],
+		size: 65.333 / 102.769,
+	},
+	3: {
+		base: 'player3',
+		notint: 'player3-notint',
+		rotors: [
+			{
+				img: 'rotor1',
+				x: 0,
+				y: 0,
+				speed: Math.PI * 4,
+				size: 0.6329729782327356,
+			},
+		],
+		size: 104.789 / 102.769,
+	},
+	4: {
+		base: 'player4',
+		notint: 'player4-notint',
+		rotors: [
+			{
+				img: 'rotor1',
+				x: 0,
+				y: 0,
+				speed: Math.PI * 4,
+				size: 0.6329729782327356,
+			},
+		],
+		size: 102.621 / 102.769,
+	},
+	5: {
+		base: 'player5',
+		notint: 'player5-notint',
+		rotors: [
+			{
+				img: 'rotor1',
+				x: 0,
+				y: 0,
+				speed: Math.PI * 4,
+				size: 0.6329729782327356,
+			},
+		],
+		size: 97.57 / 102.769,
+	},
+	6: {
+		base: 'player6',
+		notint: 'player6-notint',
+		rotors: [
+			{
+				img: 'rotor1',
+				x: 0,
+				y: 0,
+				speed: Math.PI * 4,
+				size: 0.6329729782327356,
+			},
+		],
+		size: 102.621 / 102.769,
+	},
+	7: {
+		base: 'player7',
+		notint: 'player7-notint',
+		rotors: [
+			{
+				img: 'rotor2',
+				x: -21.97 / 38.3945,
+				y: -21.72 / 38.3945,
+				speed: Math.PI * 8,
+				size: 19.593 / 76.789,
+			},
+			{
+				img: 'rotor3',
+				x: -21.72 / 38.3945,
+				y: 21.72 / 38.3945,
+				speed: Math.PI * 8,
+				size: 19.593 / 76.789,
+			},
+			{
+				img: 'rotor3',
+				x: 21.97 / 38.3945,
+				y: -21.72 / 38.3945,
+				speed: Math.PI * 8,
+				size: 19.593 / 76.789,
+			},
+			{
+				img: 'rotor2',
+				x: 21.97 / 38.3945,
+				y: 21.72 / 38.3945,
+				speed: Math.PI * 8,
+				size: 19.593 / 76.789,
+			},
+		],
+		size: 76.789 / 102.769,
+	},
+	8: {
+		base: 'player8',
+		notint: 'player8-notint',
+		rotors: [
+			{
+				img: 'rotor1',
+				x: 0,
+				y: (17.22 / 97.641) * 2,
+				speed: Math.PI * 4,
+				size: 16.545 / 97.641,
+			},
+			{
+				img: 'rotor1',
+				x: 0,
+				y: (-17.22 / 97.641) * 2,
+				speed: Math.PI * 4,
+				size: 16.545 / 97.641,
+			},
+		],
+		size: 97.641 / 102.769,
+	},
+	9: {
+		base: 'player9',
+		notint: 'player9-notint',
+		rotors: [
+			{
+				img: 'rotor1',
+				x: 0,
+				y: 0,
+				speed: Math.PI * 4,
+				size: 51.183 / 64.879,
+			},
+		],
+		size: 64.879 / 102.769,
+	},
+	10: {
+		base: 'player10',
+		notint: 'player10-notint',
+		rotors: [
+			{
+				img: 'rotor1',
+				x: (-22.48 / 72.412) * 2,
+				y: 0,
+				speed: Math.PI * 4,
+				size: 33.953 / 72.412,
+			},
+			{
+				img: 'rotor1',
+				x: (22.48 / 72.412) * 2,
+				y: 0,
+				speed: Math.PI * 4,
+				size: 33.953 / 72.412,
+			},
+		],
+		size: 72.412 / 102.769,
+	},
+	11: {
+		base: 'player11',
+		notint: 'player11-notint',
+		rotors: [
+			{
+				img: 'rotor1',
+				x: 0,
+				y: 0,
+				speed: Math.PI * 4,
+				size: 65.05 / 82.769,
+			},
+		],
+		size: 82.769 / 102.769,
+	},
+	12: {
+		base: 'player12',
+		notint: 'player12-notint',
+		rotors: [
+			{
+				img: 'rotor2',
+				x: -15.95 / 39.848,
+				y: -24.85 / 39.848,
+				speed: Math.PI * 8,
+				size: 15.577 / 79.696,
+			},
+			{
+				img: 'rotor3',
+				x: -15.95 / 39.848,
+				y: 24.85 / 39.848,
+				speed: Math.PI * 8,
+				size: 15.577 / 79.696,
+			},
+			{
+				img: 'rotor3',
+				x: 15.95 / 39.848,
+				y: -24.85 / 39.848,
+				speed: Math.PI * 8,
+				size: 15.577 / 79.696,
+			},
+			{
+				img: 'rotor2',
+				x: 15.95 / 39.848,
+				y: 24.85 / 39.848,
+				speed: Math.PI * 8,
+				size: 15.577 / 79.696,
+			},
+		],
+		size: 79.696 / 102.769,
+	},
+	13: {
+		base: 'player13',
+		notint: 'player13-notint',
+		rotors: [
+			{
+				img: 'rotor1',
+				x: 0,
+				y: 0,
+				speed: Math.PI * 4,
+				size: 65.05 / 88.841,
+			},
+		],
+		size: 88.841 / 102.769,
+	},
+	14: {
+		base: 'player14',
+		notint: 'player14-notint',
+		rotors: [
+			{
+				img: 'rotor1',
+				x: 0,
+				y: 0,
+				speed: Math.PI * 4,
+				size: 34.038 / 88.841,
+			},
+		],
+		size: 88.841 / 102.769,
+	},
+	15: {
+		base: 'player15',
+		notint: 'player15-notint',
+		rotors: [
+			{
+				img: 'rotor4',
+				x: 0,
+				y: 0,
+				speed: Math.PI * 2,
+				size: 44.206 / 59.912,
+			},
+		],
+		size: 0.6412750926835914,
+	},
+	16: {
+		base: 'player16',
+		notint: 'player16-notint',
+		rotors: [
+			{
+				img: 'rotor1',
+				x: 0,
+				y: 0,
+				speed: Math.PI * 4,
+				size: 0.6329729782327356,
+			},
+		],
+		size: 113.538 / 102.769,
+	},
+	17: {
+		base: 'player17',
+		notint: 'player17-notint',
+		rotors: [
+			{
+				img: 'rotor3',
+				x: 0,
+				y: -22.05 / 37.365,
+				speed: Math.PI * 4,
+				size: 19.289 / 74.73,
+			},
+			{
+				img: 'rotor3',
+				x: 0,
+				y: 22.05 / 37.365,
+				speed: Math.PI * 4,
+				size: 19.289 / 74.73,
+			},
+			{
+				img: 'rotor3',
+				x: 21.82 / 37.365,
+				y: -22.83 / 37.365,
+				speed: Math.PI * 4,
+				size: 19.289 / 74.73,
+			},
+			{
+				img: 'rotor3',
+				x: 21.82 / 37.365,
+				y: 22.83 / 37.365,
+				speed: Math.PI * 4,
+				size: 19.289 / 74.73,
+			},
+		],
+		size: 74.73 / 102.769,
+	},
+	18: {
+		base: 'player18',
+		notint: 'player18-notint',
+		rotors: [
+			{
+				img: 'rotor2',
+				x: -25.63 / 38.7155,
+				y: 0,
+				speed: Math.PI * 4,
+				size: 16.111 / 96.214,
+			},
+			{
+				img: 'rotor2',
+				x: 11.5 / 38.7155,
+				y: 22.28 / 38.7155,
+				speed: Math.PI * 4,
+				size: 20.019 / 96.214,
+			},
+			{
+				img: 'rotor2',
+				x: 11.5 / 38.7155,
+				y: -22.28 / 38.7155,
+				speed: Math.PI * 4,
+				size: 20.019 / 96.214,
+			},
+		],
+		size: 96.214 / 102.769,
+	},
+	19: {
+		base: 'player19',
+		notint: 'player19-notint',
+		rotors: [
+			{
+				img: 'rotor1',
+				x: -3.4 / 35.1875,
+				y: 16.14 / 35.1875,
+				speed: Math.PI * 4,
+				size: 9.354 / 70.375,
+			},
+			{
+				img: 'rotor1',
+				x: -3.4 / 35.1875,
+				y: -16.14 / 35.1875,
+				speed: Math.PI * 4,
+				size: 9.354 / 70.375,
+			},
+		],
+		size: 79.214 / 102.769,
+	},
+	20: {
+		base: 'player20',
+		notint: 'player20-notint',
+		rotors: [
+			{
+				img: 'rotor3',
+				x: 0,
+				y: 23.61 / 35.6755,
+				speed: Math.PI * 8,
+				size: 42.767 / 71.351,
+			},
+			{
+				img: 'rotor3',
+				x: 0,
+				y: -23.61 / 35.6755,
+				speed: Math.PI * 8,
+				size: 42.767 / 71.351,
+			},
+		],
+		size: 71.351 / 102.769,
+	},
+	21: {
+		base: 'player21',
+		notint: 'player21-notint',
+		rotors: [
+			{
+				img: 'rotor5',
+				x: 0,
+				y: 0,
+				speed: Math.PI * 4,
+				size: 68.192 / 100.233,
+			},
+		],
+		size: 113.491 / 102.769,
+	},
+	22: {
+		base: 'player22',
+		notint: 'player22-notint',
+		rotors: [
+			{
+				img: 'rotor6',
+				x: 0,
+				y: 0,
+				speed: Math.PI * 4,
+				size: 1,
+			},
+		],
+		size: 225 / 256,
+	},
+	23: {
+		base: 'player23',
+		notint: 'player23-notint',
+		rotors: [
+			{
+				img: 'rotor6',
+				x: 0,
+				y: 0,
+				speed: Math.PI * 4,
+				size: 1,
+			},
+		],
+		size: 225 / 256,
+	},
+	24: {
+		base: 'player24',
+		notint: 'player24-notint',
+		rotors: [
+			{
+				img: 'rotor7c',
+				x: 0,
+				y: 0,
+				speed: Math.PI * 2,
+				size: 1,
+				layer: 0,
+			},
+		],
+		size: 0.6412750926835914,
+	},
+	25: {
+		base: 'player25',
+		notint: 'player25-notint',
+		rotors: [
+			{
+				img: 'rotor8b',
+				x: 0,
+				y: 0,
+				speed: Math.PI * 2,
+				size: 1,
+				layer: 1,
+			},
+		],
+		size: 0.6412750926835914,
+	},
 };
-function vD(z, V) {
-  if (!lD || lD.width != z || lD.height != V) {
-    (lD = document.createElement("canvas")).width = z;
-    lD.height = V;
-  }
-  return lD;
-}
-/** The default skin from the sprite sheet, which is always there. */
-var plainHelicopter;
-/** Makes a skin picture available. It loads when something asks for it the first time. */
+
+// The default skin from the sprite sheet, which is always there.
+let plainHelicopter;
+
+// Makes a skin picture available. It loads when something asks for it the first time.
 function addSkinPicture(name, [file, width, height]) {
-  const set = (value) =>
-    Object.defineProperty(F, name, {
-      value,
-      configurable: true,
-      enumerable: true,
-      writable: true,
-    });
-  Object.defineProperty(F, name, {
-    configurable: true,
-    enumerable: true,
-    get() {
-      const url = `${import.meta.env.BASE_URL}assets/skins/${file}`;
-      // With its size known, sprites have the right shape before the picture arrives.
-      const texture = new PIXI.Texture(
-        PIXI.BaseTexture.fromImage(url),
-        new PIXI.Rectangle(0, 0, width, height),
-      );
-      PIXI.Texture.addToCache(texture, url);
-      set(texture);
-      return texture;
-    },
-    set,
-  });
+	const set = (value) =>
+		Object.defineProperty(textures, name, {
+			value,
+			configurable: true,
+			enumerable: true,
+			writable: true,
+		});
+	Object.defineProperty(textures, name, {
+		configurable: true,
+		enumerable: true,
+		get() {
+			const url = `${import.meta.env.BASE_URL}assets/skins/${file}`;
+			// With its size known, sprites have the right shape before the picture arrives.
+			const texture = new PIXI.Texture(
+				PIXI.BaseTexture.fromImage(url),
+				new PIXI.Rectangle(0, 0, width, height),
+			);
+			PIXI.Texture.addToCache(texture, url);
+			set(texture);
+			return texture;
+		},
+		set,
+	});
 }
-/** Calls back when all pictures of a skin are there, at once if they already are. */
+
+// The pictures of the first 25 skins are in the sprite sheets, the others are files.
+function addMoreSkins() {
+	plainHelicopter = textures[defaultSkins[1].base];
+	for (const [name, picture] of Object.entries(addSkins.images)) {
+		addSkinPicture(name, picture);
+	}
+	const addedSkinIds = Object.keys(addSkins.specs)
+		.map(Number)
+		.filter((skinId) => skinId >= 26);
+	for (const skinId of addedSkinIds) {
+		defaultSkins[skinId] = addSkins.specs[skinId];
+	}
+	showSkins(true);
+	for (const [playerId, helicopter] of Object.entries(helicopters)) {
+		if (addedSkinIds.includes(playerSkins[playerId])) {
+			const { sx, sy } = helicopter;
+			recreateHelicopter(playerId);
+			Object.assign(helicopters[playerId], { sx, sy });
+		}
+	}
+}
+
+// Calls back when all pictures of a skin are there, at once if they already are.
 function whenSkinLoaded(skin, done) {
-  const names = [skin.base, skin.notint, ...skin.rotors.map((r) => r.img)];
-  const missing = new Set(
-    names
-      .map((name) => F[name]?.baseTexture)
-      .filter((picture) => picture && !picture.hasLoaded),
-  );
-  if (missing.size === 0) {
-    done();
-    return true;
-  }
-  for (const picture of missing) {
-    const next = () => {
-      if (missing.delete(picture) && missing.size === 0) done();
-    };
-    picture.once("loaded", next);
-    picture.once("error", next);
-  }
-  return false;
+	const names = [skin.base, skin.notint, ...skin.rotors.map((r) => r.img)];
+	const missing = new Set(
+		names
+			.map((name) => textures[name]?.baseTexture)
+			.filter((picture) => picture && !picture.hasLoaded),
+	);
+	if (missing.size === 0) {
+		done();
+		return true;
+	}
+	for (const picture of missing) {
+		const next = () => {
+			if (missing.delete(picture) && missing.size === 0) {
+				done();
+			}
+		};
+		picture.once('loaded', next);
+		picture.once('error', next);
+	}
+	return false;
 }
-/** Loads the skins a player may appear with, so that they are there when needed. */
+
+// Loads the skins a player may appear with, so that they are there when needed.
 function preloadSkin(id) {
-  if (gameMode == 2) return; // Everybody looks like their vehicle.
-  const ids = Gz?.length > 0 ? Gz : SV ? [72, 73, 74, 75, 76, 77, 78] : [id];
-  for (const i of ids) {
-    if (defaultSkins[i]) whenSkinLoaded(defaultSkins[i], () => {});
-  }
+	if (gameMode == GameMode.DEFUSE) {
+		return; // Everybody looks like their vehicle.
+	}
+	let ids = [id];
+	if (forcedSkins?.length > 0) {
+		ids = forcedSkins;
+	} else if (isCreeperMode) {
+		ids = CREEPER_SKINS;
+	}
+	for (const skinId of ids) {
+		if (defaultSkins[skinId]) {
+			whenSkinLoaded(defaultSkins[skinId], () => {});
+		}
+	}
 }
-/** Pictures in the skin list load when they are scrolled into view. */
+
+// Calls back with the picture of a badge, at once if it is already there.
+function whenBadgeLoaded(badge, done) {
+	const key = `badge-${badge}`;
+	if (textures[key]) {
+		done(textures[key]);
+		return;
+	}
+	const loader = new PIXI.loaders.Loader();
+	loader.add(key, `img/badges/${badge}.png`);
+	loader.load((_loader, resources) => {
+		textures[key] = resources[key].texture;
+		done(textures[key]);
+	});
+}
+
+let scratchCanvas;
+
+function getScratchCanvas(width, height) {
+	if (scratchCanvas?.width != width || scratchCanvas?.height != height) {
+		scratchCanvas = document.createElement('canvas');
+		scratchCanvas.width = width;
+		scratchCanvas.height = height;
+	}
+	return scratchCanvas;
+}
+
+function drawTexture(context, texture, width, height) {
+	const { x, y, width: sourceWidth, height: sourceHeight } = texture.orig;
+	context.drawImage(
+		texture.baseTexture.source,
+		x,
+		y,
+		sourceWidth,
+		sourceHeight,
+		0,
+		0,
+		width,
+		height,
+	);
+}
+
+// A sprite that is placed by its center.
+function createSprite(texture, width, height = width) {
+	const sprite = new PIXI.Sprite(texture);
+	sprite.width = width;
+	sprite.height = height;
+	sprite.anchor.set(0.5);
+	return sprite;
+}
+
+function tintCanvas(context, color) {
+	const { width, height } = context.canvas;
+	const image = context.getImageData(0, 0, width, height);
+	const red = (color >> 16) & 0xff;
+	const green = (color >> 8) & 0xff;
+	const blue = color & 0xff;
+	for (let i = 0; i < image.data.length; i += 4) {
+		image.data[i] = (image.data[i] * red) / 255;
+		image.data[i + 1] = (image.data[i + 1] * green) / 255;
+		image.data[i + 2] = (image.data[i + 2] * blue) / 255;
+	}
+	context.putImageData(image, 0, 0);
+}
+
+const textureDataUrls = {};
+
+function textureToDataUrl(texture, size) {
+	const key = `${texture.textureCacheIds[0]}-${size}`;
+	if (!textureDataUrls[key]) {
+		let width = size;
+		let height = size;
+		if (texture.width > texture.height) {
+			height = (size / texture.width) * texture.height;
+		} else if (texture.width < texture.height) {
+			width = (size / texture.height) * texture.width;
+		}
+		const canvas = getScratchCanvas(width, height);
+		const context = canvas.getContext('2d');
+		context.clearRect(0, 0, width, height);
+		drawTexture(context, texture, width, height);
+		textureDataUrls[key] = canvas.toDataURL('image/png');
+	}
+	return textureDataUrls[key];
+}
+
+// Pictures in the skin list load when they are scrolled into view.
 const previewsToDraw = new WeakMap();
+
 const previewObserver = new IntersectionObserver((entries) => {
-  for (const { isIntersecting, target } of entries) {
-    if (isIntersecting) {
-      previewObserver.unobserve(target);
-      previewsToDraw.get(target)();
-    }
-  }
+	for (const { isIntersecting, target } of entries) {
+		if (isIntersecting) {
+			previewObserver.unobserve(target);
+			previewsToDraw.get(target)();
+		}
+	}
 });
-var cD = {};
-function PD(z, V) {
-  if (cD[z.textureCacheIds[0] + "-" + V]) {
-    var l = cD[z.textureCacheIds[0] + "-" + V];
-  } else {
-    var D = V;
-    var v = V;
-    if (z.width > z.height) {
-      v = (V / z.width) * z.height;
-    }
-    if (z.width < z.height) {
-      D = (V / z.height) * z.width;
-    }
-    var c = vD(D, v);
-    var P = c.getContext("2d");
-    P.clearRect(0, 0, D, v);
-    P.drawImage(
-      z.baseTexture.source,
-      z.orig.x,
-      z.orig.y,
-      z.orig.width,
-      z.orig.height,
-      0,
-      0,
-      D,
-      v,
-    );
-    l = c.toDataURL("image/png");
-    cD[z.textureCacheIds[0] + "-" + V] = l;
-  }
-  return l;
-}
-function LD(z, V) {
-  for (
-    var l = z.getImageData(0, 0, z.canvas.width, z.canvas.height),
-      D = (V & 16711680) >> 16,
-      v = (V & 65280) >> 8,
-      c = V & 255,
-      P = 0;
-    P < l.data.length;
-    P += 4
-  ) {
-    var L = l.data[P + 0];
-    var W = l.data[P + 1];
-    var g = l.data[P + 2];
-    l.data[P + 0] = (L * D) / 255;
-    l.data[P + 1] = (W * v) / 255;
-    l.data[P + 2] = (g * c) / 255;
-  }
-  z.putImageData(l, 0, 0);
-}
-function drawSkinPreview(container, skinData, skinId, size, color) {
-  const canvas = vD(256, 256);
-  const ctx = canvas.getContext("2d", {
-    willReadFrequently: true,
-  });
-  ctx.clearRect(0, 0, 256, 256);
-  ctx.globalCompositeOperation = "source-over";
-  const baseImage = document.createElement("img");
-  baseImage.style.position = "absolute";
-  baseImage.style.top = `${(size * 0.09999999999999998) / 2}px`;
-  baseImage.style.left = `${(size * 0.09999999999999998) / 2}px`;
-  baseImage.style.width = `${size * 0.9}px`;
-  baseImage.style.height = `${size * 0.9}px`;
-  baseImage.draggable = false;
-  baseImage.style.cursor = "pointer";
-  baseImage.addEventListener("click", () => {
-    defly.chooseSkin();
-  });
-  if (F[skinData.base]?.baseTexture.hasLoaded) {
-    const base = F[skinData.base];
-    ctx.drawImage(
-      base.baseTexture.source,
-      base.orig.x,
-      base.orig.y,
-      base.orig.width,
-      base.orig.height,
-      0,
-      0,
-      256,
-      256,
-    );
-    LD(ctx, color);
-  }
-  if (F[skinData.notint]?.baseTexture.hasLoaded) {
-    const overlay = F[skinData.notint];
-    ctx.drawImage(
-      overlay.baseTexture.source,
-      overlay.orig.x,
-      overlay.orig.y,
-      overlay.orig.width,
-      overlay.orig.height,
-      0,
-      0,
-      256,
-      256,
-    );
-  }
-  baseImage.src = canvas.toDataURL("image/png");
-  // The name may already be there.
-  const name = container.firstChild;
-  container.insertBefore(baseImage, name);
 
-  // Rotor logic (unchanged)...
-  const visibilityGroup = [
-    81, 82, 83, 84, 85, 86, 87, 88, 90, 95, 57, 62, 63, 70,
-  ];
-  const visibility = visibilityGroup.includes(skinId) ? 1 : 2;
-  container.rotors = [];
-  for (const rotor of skinData.rotors) {
-    if (
-      !F[rotor.img]?.baseTexture.hasLoaded ||
-      parseInt(rotor.visibility) === visibility
-    ) {
-      continue;
-    }
-    const rotorImg = document.createElement("img");
-    rotorImg.draggable = false;
-    rotorImg.style.cursor = "pointer";
-    rotorImg.addEventListener("click", () => {
-      defly.chooseSkin();
-    });
-    const tex = F[rotor.img];
-    const scale = size * 0.9 * Math.abs(rotor.size);
-    const height = (scale / tex.orig.width) * tex.orig.height;
-    rotorImg.style.position = "absolute";
-    rotorImg.style.left =
-      (size * 0.09999999999999998) / 2 -
-      (-rotor.x * 0.9 * size) / 2 -
-      scale / 2 +
-      (size * 0.9) / 2 +
-      "px";
-    rotorImg.style.top =
-      (size * 0.09999999999999998) / 2 -
-      (-rotor.y * 0.9 * size) / 2 -
-      height / 2 +
-      (size * 0.9) / 2 +
-      "px";
-    rotorImg.style.width = `${scale}px`;
-    rotorImg.style.height = `${height}px`;
-    let rotorSrc;
-    if (rotor.tinted) {
-      ctx.clearRect(0, 0, 256, 256);
-      ctx.save();
-      if (rotor.size < 0) {
-        ctx.translate(256, 0);
-        ctx.scale(-1, 1);
-      }
-      ctx.drawImage(
-        tex.baseTexture.source,
-        tex.orig.x,
-        tex.orig.y,
-        tex.orig.width,
-        tex.orig.height,
-        0,
-        0,
-        256,
-        256,
-      );
-      ctx.restore();
-      LD(ctx, color);
-      rotorSrc = canvas.toDataURL("image/png");
-    } else {
-      rotorSrc = PD(tex, 256);
-    }
-    rotorImg.src = rotorSrc;
-    if (rotor.speed > 0) {
-      rotorImg.style.animation = `spinInverse ${(Math.PI * 2) / rotor.speed}s linear infinite`;
-    } else if (rotor.speed < 0) {
-      rotorImg.style.animation = `spin ${(Math.PI * 2) / -rotor.speed}s linear infinite`;
-    }
-    if (rotor.layer !== undefined) {
-      container.insertBefore(
-        rotorImg,
-        container.childNodes[rotor.layer] || name,
-      );
-    } else {
-      container.insertBefore(rotorImg, name);
-    }
-  }
-}
-function htmlSkinPreview(z, size, showName) {
-  const skinId = parseInt(cachedSkins[z]) || 1;
-  let skinData = defaultSkins[skinId];
-  if (!skinData && window.location.search === "?skin-editor") {
-    skinData = defaultSkins[1];
-  }
-  const container = document.createElement("div");
-  container.skinId = skinId;
-  container.style.position = "relative";
-  container.style.display = "inline-block";
-  container.style.width = `${size}px`;
-  container.style.height = `${size + (showName ? 40 : 0)}px`; // leave space for name
-  container.previewSize = size;
-  container.showName = Boolean(showName);
-  if (!skinData) {
-    container.className = "loading";
-    return container;
-  }
-  const color = generateColor(z);
-  const pictures = [skinData.base, skinData.notint].concat(
-    skinData.rotors.map((rotor) => rotor.img),
-  );
-  // Asking for a picture loads it, so look only at those that were asked for.
-  const known = pictures.every(
-    (name) => Object.getOwnPropertyDescriptor(F, name)?.get === undefined,
-  );
-  if (known && whenSkinLoaded(skinData, () => {})) {
-    drawSkinPreview(container, skinData, skinId, size, color);
-  } else {
-    container.className = "loading";
-    previewsToDraw.set(container, () =>
-      whenSkinLoaded(skinData, () => {
-        container.className = "";
-        drawSkinPreview(container, skinData, skinId, size, color);
-      }),
-    );
-    previewObserver.observe(container);
-  }
-  if (!showName) {
-    return container;
-  }
-
-  // Create wrapper below the container
-  const nameWrapper = document.createElement("div");
-  nameWrapper.className = "skin-name";
-
-  // Create editable name field
-  const nameInput = document.createElement("input");
-  nameInput.maxLength = 12;
-  nameInput.placeholder = "Player";
-  nameInput.title = "Click to change your name";
-  nameInput.spellcheck = false;
-  nameInput.id = "username";
-  nameInput.addEventListener("change", (event) => {
-    localStorage.setItem("username", event.target.value);
-  });
-  if (localStorage.getItem("username")) {
-    nameInput.value = localStorage.getItem("username");
-  } else {
-    nameInput.value = "Player";
-  }
-
-  // Badge image placeholder
-  const badgeNumber = parseInt(localStorage.getItem("badge") || 0);
-  const badgeKey = `badge-${badgeNumber}`;
-
-  // Badge wrapper for vertical alignment
-  const badgeWrapper = document.createElement("div");
-  badgeWrapper.className = "skin-badge";
-  badgeWrapper.title = "Choose a badge";
-
-  // Create either badge image or black dot
-  let badgeElement;
-  if (!badgeNumber) {
-    badgeElement = document.createElement("div");
-    badgeElement.className = "no-badge";
-  } else {
-    badgeElement = document.createElement("img");
-    badgeElement.draggable = false;
-  }
-  badgeWrapper.addEventListener("click", () => {
-    defly.chooseBadge();
-  });
-  badgeWrapper.appendChild(badgeElement);
-
-  // Append name input and badge to wrapper
-  nameWrapper.appendChild(nameInput);
-  nameWrapper.appendChild(badgeWrapper);
-  container.appendChild(nameWrapper);
-  if (badgeNumber && badgeNumber > 0 && badgeElement.tagName === "IMG") {
-    if (F[badgeKey]) {
-      const texture = F[badgeKey];
-      const badgeCanvas = document.createElement("canvas");
-      badgeCanvas.width = texture.width;
-      badgeCanvas.height = texture.height;
-      const badgeCtx = badgeCanvas.getContext("2d");
-      badgeCtx.drawImage(
-        texture.baseTexture.source,
-        texture.orig.x,
-        texture.orig.y,
-        texture.orig.width,
-        texture.orig.height,
-        0,
-        0,
-        badgeCanvas.width,
-        badgeCanvas.height,
-      );
-      badgeElement.src = badgeCanvas.toDataURL("image/png");
-    } else {
-      const loader = new PIXI.loaders.Loader();
-      loader.add(badgeKey, `img/badges/${badgeNumber}.png`);
-      loader.load((_loader, res) => {
-        const texture = res[badgeKey].texture;
-        F[badgeKey] = texture;
-        const badgeCanvas = document.createElement("canvas");
-        badgeCanvas.width = texture.width;
-        badgeCanvas.height = texture.height;
-        const badgeCtx = badgeCanvas.getContext("2d");
-        badgeCtx.drawImage(
-          texture.baseTexture.source,
-          texture.orig.x,
-          texture.orig.y,
-          texture.orig.width,
-          texture.orig.height,
-          0,
-          0,
-          badgeCanvas.width,
-          badgeCanvas.height,
-        );
-        badgeElement.src = badgeCanvas.toDataURL("image/png");
-      });
-    }
-  }
-  return container;
-}
-function gD(z) {
-  if (gameMode != 2) {
-    if (SV) {
-      cachedSkins[z] = Math.floor(Math.random() * 7) + 72;
-    }
-    if (Gz && Gz.length > 0) {
-      cachedSkins[z] = Gz[Math.floor(Math.random() * Gz.length)];
-    }
-  }
-  var V = defaultSkins[cachedSkins[z] ? cachedSkins[z] : 1];
-  V ||= defaultSkins[1];
-  var l = new PIXI.Container();
-  var D = new PIXI.Sprite(F[V.base]);
-  D.width = kz * 2 * V.size;
-  D.height = kz * 2 * V.size;
-  D.anchor.set(0.5);
-  D.tint = generateColor(z);
-  l.addChild(D);
-  var v = new PIXI.Sprite(F[V.notint]);
-  v.width = kz * 2 * V.size;
-  v.height = kz * 2 * V.size;
-  v.anchor.set(0.5);
-  l.addChild(v);
-  l.rotors = [];
-  for (var c = 0; c < V.rotors.length; c++) {
-    var P = V.rotors[c];
-    var L = new PIXI.Sprite(F[P.img]);
-    L.width = kz * 2 * V.size * P.size;
-    L.height = (L.width / L.texture.width) * L.texture.height;
-    L.anchor.set(0.5);
-    L.baseRotation = 0;
-    L.x = P.x * kz * V.size;
-    L.y = P.y * kz * V.size;
-    if (P.layer !== undefined && P.layer <= l.children.length) {
-      l.addChildAt(L, P.layer);
-    } else {
-      l.addChild(L);
-    }
-    if (P.tinted !== undefined && P.tinted) {
-      L.tint = generateColor(z);
-    }
-    l.rotors.push({
-      sprite: L,
-      speed: P.speed,
-      visibility: P.visibility !== undefined ? P.visibility : 0,
-      fixedRotation: P.fixedRotation !== undefined && P.fixedRotation,
-      noRotation: P.noRotation !== undefined && P.noRotation,
-    });
-  }
-  // Shows the plain helicopter until the pictures of the skin are here, and for good
-  // if they cannot be loaded: nobody may be invisible.
-  let plain = null;
-  const loaded = whenSkinLoaded(V, () => {
-    // Some skins have no body, only moving parts.
-    const body = [V.base, V.notint].filter((name) => F[name]);
-    const needed = body.length > 0 ? body : V.rotors.map((r) => r.img);
-    if (needed.every((name) => F[name]?.baseTexture.hasLoaded)) {
-      plain?.destroy();
-    }
-  });
-  if (!loaded) {
-    plain = new PIXI.Sprite(plainHelicopter);
-    plain.width = plain.height = kz * 2;
-    plain.anchor.set(0.5);
-    plain.tint = generateColor(z);
-    l.addChild(plain);
-  }
-  var W = new PIXI.Sprite(F.shield);
-  W.width = kz * 2;
-  W.height = kz * 2;
-  W.anchor.set(0.5);
-  W.tint = generateColor(z);
-  W.visible = false;
-  var g = new PIXI.Text(players[z] ? players[z] : "", {
-    fontFamily: "Arial",
-    fontSize: Math.round(window.innerHeight / 60),
-    fill: PV ? 16777215 : 0,
-    align: "center",
-  });
-  g.anchor.set(0.5);
-  g.scale.set(1 / U.scale.x);
-  l.sx = 0;
-  l.sy = 0;
-  l.name = name;
-  l.playerId = z;
-  XV[z] = l;
-  Z.addChild(l);
-  l.shield = W;
-  Z.addChild(W);
-  l.usernameText = g;
-  Y.addChild(g);
-  if (n && z == HV) {
-    l.visible = false;
-    g.visible = false;
-  }
-  if (playerBadges[z]) {
-    if (F["badge-" + playerBadges[z]]) {
-      var q = new PIXI.Sprite(F["badge-" + playerBadges[z]]);
-      q.height = kz * 0.6;
-      q.width = (q.height / q.texture.height) * q.texture.width;
-      Y.addChild(q);
-      q.anchor.set(0.5);
-      l.badge = q;
-    } else {
-      var m = new PIXI.loaders.Loader();
-      m.add(
-        "badge-" + playerBadges[z],
-        "img/badges/" + playerBadges[z] + ".png",
-      );
-      m.load((_V, D) => {
-        F["badge-" + playerBadges[z]] = D["badge-" + playerBadges[z]].texture;
-        if (l.parent) {
-          var v = new PIXI.Sprite(F["badge-" + playerBadges[z]]);
-          v.height = kz * 0.6;
-          v.width = (v.height / v.texture.height) * v.texture.width;
-          Y.addChild(v);
-          v.anchor.set(0.5);
-          l.badge = v;
-        }
-      });
-    }
-  }
-  return l;
-}
-var qD;
-var mD;
-var hD;
-var UD;
-var tD = 0;
-function jD() {
-  tD =
-    iV == 1
-      ? ((Math.sqrt(3) * 3) / 2) * (Oz / 2) ** 2
-      : iV == 2
-        ? (((Math.PI * Oz) / 2) * ez) / 2
-        : Oz * ez;
-  mD = [
-    0 -
-      (((qD = [
-        (ez / Oz) * 2,
-        (ez / -Oz) * 2,
-        (ez / -Oz) * 2,
-        (ez / Oz) * 2,
-      ])[0] *
-        3) /
-        4) *
-        Oz,
-    ez - ((qD[1] * 3) / 4) * Oz,
-    0 - ((qD[2] * 1) / 4) * Oz,
-    ez - ((qD[3] * 1) / 4) * Oz,
-  ];
-}
-function aD(z) {
-  if (iV == 0) {
-    if (z.x < 0) {
-      z.x = 0;
-    }
-    if (z.x > Oz) {
-      z.x = Oz;
-    }
-    if (z.y < 0) {
-      z.y = 0;
-    }
-    if (z.y > ez) {
-      z.y = ez;
-    }
-  } else if (iV == 1) {
-    if (z.x < 0) {
-      z.x = 0;
-    }
-    if (z.x > Oz) {
-      z.x = Oz;
-    }
-    if (z.y < 0) {
-      z.y = 0;
-    }
-    if (z.y > ez) {
-      z.y = ez;
-    }
-    if (z.x > (Oz * 3) / 4) {
-      var V = qD[z.y < ez / 2 ? 0 : 1];
-      var l = mD[z.y < ez / 2 ? 0 : 1];
-      var D = (z.y - l) / V;
-      if (z.x > D) {
-        z.x = D;
-      }
-    } else if (z.x < (Oz * 1) / 4) {
-      V = qD[z.y < ez / 2 ? 2 : 3];
-      l = mD[z.y < ez / 2 ? 2 : 3];
-      var v = (z.y - l) / V;
-      if (z.x < v) {
-        z.x = v;
-      }
-    }
-  } else if (iV == 2) {
-    if (z.dst2XY(Oz / 2, Oz / 2) > (Oz / 2) ** 2) {
-      var c = Math.atan2(z.y - ez / 2, z.x - Oz / 2);
-      z.x = Oz / 2 + (Math.cos(c) * Oz) / 2;
-      z.y = ez / 2 + (Math.sin(c) * ez) / 2;
-    }
-  }
-}
-function BD(z) {
-  if (z) {
-    var V = changedUpgradeIndices.slice();
-    changedUpgradeIndices = [];
-    for (var l = 0; l < V.length; l++) {
-      upgrade(V[l], true);
-    }
-  } else {
-    changedUpgradeIndices = [];
-    if (upgradePointsToSpend > 0) {
-      for (l = 0; l < upgrades.length; l++) {
-        document.getElementById("skill-plus-" + l).style.display =
-          upgrades[l] >= possibleUpgrades[l] ? "none" : "block";
-        document.getElementById("skill-bar-" + l).innerHTML =
-          wv('<span class="full"></span>', upgrades[l]) +
-          wv("<span></span>", possibleUpgrades[l] - upgrades[l]);
-      }
-    }
-  }
-  document.getElementById("upgrade-block").classList.remove("ask-redo");
-}
-/** Escape closes the popup on top. While a key is being assigned, it never gets here. */
-function closePopup(event) {
-  if (event.key !== "Escape") {
-    return;
-  }
-  // One that was just closed still fades out for a moment.
-  const dialogs = document.querySelectorAll(
-    ".alert-popup:not([data-closed]), .confirm-popup:not([data-closed])",
-  );
-  const open = (id) => {
-    const popup = document.getElementById(id);
-    return popup && popup.offsetHeight > 0 && getComputedStyle(popup).display !== "none";
-  };
-  if (dialogs.length > 0) {
-    const top = dialogs[dialogs.length - 1];
-    top.dataset.closed = "";
-    top.querySelector(".close-button, .no-button").click();
-  } else if (document.getElementById("skin-popup").style.display === "block") {
-    defly.closeSkinSelector();
-  } else if (document.getElementById("badge-popup").style.display === "block") {
-    defly.closeBadgeSelector();
-  } else if (open("event-popup")) {
-    document.getElementById("event-popup").style.display = "none";
-  } else if (open("settings-popup")) {
-    document.getElementById("settings-popup").style.display = "none";
-  } else if (document.querySelector("#upgrade-block.ask-redo")) {
-    BD(false);
-  } else {
-    return;
-  }
-  event.preventDefault();
-}
-function CD() {
-  document.getElementById("respawn").style.color = PV ? "white" : "";
-  document.getElementById("respawn").style.backgroundColor = PV
-    ? "rgba(255, 255, 255, 0.2)"
-    : "";
-  document.getElementById("respawn-gm2").style.color = PV ? "white" : "";
-  document.getElementById("respawn-gm2").style.backgroundColor = PV
-    ? "rgba(255, 255, 255, 0.2)"
-    : "";
-  document.getElementById("chat-input").style.color = PV ? "white" : "";
-  document.getElementById("chat-history").style.color = PV ? "white" : "";
-  document.getElementById("chat-history-full").style.color = PV ? "white" : "";
-  document.getElementById("fps").style.color = PV ? "white" : "";
-  document.getElementById("choose-superpower").style.color = PV ? "white" : "";
-  document.getElementById("upgrade-block").style.color = PV ? "white" : "";
-  document.getElementById("countdown").style.color = PV ? "white" : "";
-  for (
-    var z = document.getElementsByClassName("bars-bg"), V = 0;
-    V < z.length;
-    V++
-  ) {
-    z[V].style.backgroundColor = PV ? "rgba(84, 84, 84, 0.7)" : "";
-  }
-  z = document.getElementsByClassName("score-bar");
-  V = 0;
-  for (; V < z.length; V++) {
-    z[V].style.backgroundColor = PV ? "rgba(255, 255, 255, 0.5)" : "";
-  }
-  z = document.getElementsByClassName("xp-bar");
-  V = 0;
-  for (; V < z.length; V++) {
-    z[V].style.backgroundColor = PV ? "rgba(255, 255, 255, 0.5)" : "";
-  }
-  if (PV) {
-    document.body.classList.add("dark-theme");
-  } else {
-    document.body.classList.remove("dark-theme");
-  }
-}
-function pD(z, V, l) {
-  var D = (l.x - z) ** 2 + (l.y - V) ** 2;
-  if (D < 0.01 || D > 1) {
-    l.x = z;
-    l.y = V;
-  } else {
-    var v = 0.01 / D;
-    l.x = v * l.x + (1 - v) * z;
-    l.y = v * l.y + (1 - v) * V;
-  }
-}
-function YD(z) {
-  var V = 5;
-  var l = z.getInt16(V);
-  V += 2;
-  var D = {};
-  for (var v = 0; v < l; v++) {
-    var c = z.getInt32(V);
-    var P = z.getFloat32(V + 4);
-    var L = z.getFloat32(V + 8);
-    var W = z.getFloat32(V + 12);
-    var g = z.getFloat32(V + 16);
-    var q = z.getFloat32(V + 20);
-    var m = z.getUint8(V + 24);
-    V += 25;
-    if (!XV[c]) {
-      gD(c);
-    }
-    D[c] = true;
-    if (c != HV) {
-      XV[c].x = P;
-      XV[c].y = L;
-      XV[c].sx = W;
-      XV[c].sy = g;
-      XV[c].rotation = q;
-      XV[c].superpower = m == 255 ? -1 : m;
-      XV[c].shield.visible = m == 3;
-      if (XV[c].shield.visible) {
-        XV[c].shield.position.set(P, L);
-      }
-    } else {
-      XV[c].sx = W;
-      XV[c].sy = g;
-      XV[c].shield.visible = m == 3;
-    }
-    pD(P, L, XV[c]);
-  }
-  for (var c in XV) {
-    if (c != "ghost" && !D[c]) {
-      var h = XV[c];
-      delete XV[c];
-      Z.removeChild(h);
-      Y.removeChild(h.usernameText);
-      if (h.shield) {
-        Z.removeChild(h.shield);
-      }
-      if (h.badge) {
-        Y.removeChild(h.badge);
-      }
-    }
-  }
-  var localTarget = XV[HV] || (trackedPlayerId ? XV[trackedPlayerId] : null);
-  var U = document.getElementById("minimap-position");
-  if (U) {
-    if (localTarget) {
-      U.style.display = "block";
-      U.style.left = (localTarget.x / Oz) * 100 + "%";
-      U.style.top = (localTarget.y / ez) * 100 + "%";
-    } else {
-      U.style.display = "none";
-    }
-  }
-  var teamPositionsElem = document.getElementById("minimap-team-positions");
-  if (teamPositionsElem) {
-    if (!oV) {
-      var now = Date.now();
-      if (!teamPositionsElem._lastUpdate || now - teamPositionsElem._lastUpdate >= 50) {
-        teamPositionsElem._lastUpdate = now;
-        var t = "";
-        var isDominantRadar = cv != 0 && cv == HV;
-        var CLOSE_PLAYER_MINIMAP_DISTANCE = 68.0;
-        for (var c in XV) {
-          if (c == "ghost" || c == HV || c == trackedPlayerId || clones.has(+c)) {
-            continue;
-          }
-          var otherPlayer = XV[c];
-          if (
-            !otherPlayer ||
-            typeof otherPlayer.x !== "number" ||
-            typeof otherPlayer.y !== "number"
-          ) {
-            continue;
-          }
-          var isTeammate =
-            (gameMode == 1 || gameMode == 2) &&
-            typeof uV !== "undefined" &&
-            uV &&
-            uV[c] != null &&
-            typeof MV !== "undefined" &&
-            MV != null &&
-            uV[c] == MV;
-          var isClose = false;
-          if (localTarget) {
-            var dist = Math.hypot(
-              otherPlayer.x - localTarget.x,
-              otherPlayer.y - localTarget.y,
-            );
-            isClose = dist <= CLOSE_PLAYER_MINIMAP_DISTANCE;
-          }
-          if (isTeammate || isDominantRadar || isClose || mc) {
-            var dotColor = "gray";
-            if (isDominantRadar) {
-              dotColor = HP(generateColor(c));
-            } else if (gameMode != 0 && !isTeammate) {
-              dotColor = HP(generateColor(c));
-            }
-            t +=
-              '<div class="minimap-position" style="left: ' +
-              (otherPlayer.x / Oz) * 100 +
-              "%; top: " +
-              (otherPlayer.y / ez) * 100 +
-              "%; background-color: " +
-              dotColor +
-              ' !important;"></div>';
-          }
-        }
-        if (t !== teamPositionsElem._lastHTML) {
-          teamPositionsElem.innerHTML = t;
-          teamPositionsElem._lastHTML = t;
-        }
-      }
-    } else {
-      if (teamPositionsElem.innerHTML !== "") {
-        teamPositionsElem.innerHTML = "";
-        teamPositionsElem._lastHTML = "";
-      }
-    }
-  }
-}
-
-var oD = 0;
-var ZD;
-var FD;
-var KD;
-var nD;
-var fD = [
-  "Can't cross enemy lines",
-  "Can't build: too close from existing dot",
-  "Can't build line so long",
-  "Can't build line on existing dot",
-  "Can't build dot on existing line",
+// The pictures in the list show these skins standing still, all others moving.
+const skinsShownStanding = [
+	57, 62, 63, 70, 81, 82, 83, 84, 85, 86, 87, 88, 90, 95,
 ];
-var TD = 0;
-function showAlert(z, V, l) {
-  var D = document.getElementById("user-info");
-  if (D && l) {
-    window.document.body.removeChild(D);
-    D = null;
-  }
-  if (!D) {
-    (D = document.createElement("div")).setAttribute("class", "user-info");
-    D.setAttribute("id", "user-info");
-    window.document.body.appendChild(D);
-  }
-  D.innerHTML = z;
-  if (PV) {
-    D.style.color = "white";
-  }
-  D.style.opacity = 1;
-  clearTimeout(KD);
-  clearInterval(nD);
-  KD = setTimeout(() => {
-    var z = new Date().getTime();
-    nD = setInterval(() => {
-      var V = new Date().getTime() - z;
-      if (V > 500) {
-        clearInterval(nD);
-        window.document.body.removeChild(D);
-      } else {
-        D.style.opacity = 1 - V / 500;
-      }
-    }, 20);
-  }, V);
-}
-function QD(z) {
-  var V = document.getElementById("fade-screen");
-  if (!V) {
-    (V = document.createElement("div")).setAttribute("id", "fade-screen");
-    window.document.body.appendChild(V);
-  }
-  anime({
-    targets: V,
-    opacity: [0, 1],
-    easing: "linear",
-    duration: 500,
-    complete: z,
-  });
-}
-function dD(z) {
-  var V = document.getElementById("fade-screen");
-  if (V) {
-    anime({
-      targets: V,
-      opacity: [1, 0],
-      easing: "linear",
-      duration: 500,
-      complete: () => {
-        window.document.body.removeChild(V);
-        if (typeof z == "function") {
-          z();
-        }
-      },
-    });
-  }
-}
-var sD = [];
-function JD() {
-  var z = document.getElementById("toasts");
-  var V = "";
-  var l = new Date().getTime();
-  for (var D = sD.length - 1; D >= 0; D--) {
-    if (l - sD[D].t >= 9900) {
-      sD.splice(D, 1);
-    } else {
-      V =
-        "<div" +
-        (sD[D].c ? " class=" + sD[D].c : "") +
-        ">" +
-        sD[D].s +
-        "</div>" +
-        V;
-    }
-  }
-  z.innerHTML = V;
-}
-function xD(z, V) {
-  sD.push({
-    t: new Date().getTime(),
-    s: z,
-    c: V,
-  });
-  JD();
-  setTimeout(JD, 10000);
-}
-var SD = [];
-var RD = [];
-function yD() {
-  var z = document.getElementById("chat-history");
-  var V = "";
-  var l = new Date().getTime();
-  for (var D = SD.length - 1; D >= 0; D--) {
-    if (l - SD[D].t >= 20000) {
-      SD.splice(D, 1);
-    } else {
-      V =
-        "<div" +
-        (SD[D].c ? " class=" + SD[D].c : "") +
-        ">" +
-        SD[D].s +
-        "</div>" +
-        V;
-    }
-  }
-  z.innerHTML = V;
-}
-function bD(z) {
-  var V =
-    document.getElementById("chat-history-full").scrollHeight -
-      document.getElementById("chat-history-full").scrollTop -
-      document.getElementById("chat-history-full").offsetHeight <=
-    1;
-  var l = document.getElementById("chat-history-full");
-  var D = "";
-  for (var v = 0; v < RD.length; v++) {
-    D +=
-      "<div" + (RD[v].c ? " class=" + RD[v].c : "") + ">" + RD[v].s + "</div>";
-  }
-  l.innerHTML = D;
-  if (z && V) {
-    document.getElementById("chat-history-full").scrollTop =
-      document.getElementById("chat-history-full").scrollHeight;
-  }
-}
-function XD(z, V) {
-  for (
-    SD.push({
-      t: new Date().getTime(),
-      s: z,
-      c: V,
-    });
-    SD.length > 10;
-  ) {
-    SD.splice(0, 1);
-  }
-  yD();
-  setTimeout(yD, 20000);
-  RD.push({
-    s: z,
-    c: V,
-  });
-  while (RD.length > 100) {
-    RD.splice(0, 1);
-  }
-  if (document.getElementById("chat-block").classList.contains("typing")) {
-    bD(true);
-  }
-}
-function HD(z) {
-  z = z.substring(0, 255);
-  var V = new DataView(new ArrayBuffer(2 + z.length * 2));
-  V.setUint8(0, 10);
-  V.setUint8(1, z.length);
-  for (var l = 0; l < z.length; l++) {
-    var D = z.charCodeAt(l);
-    V.setUint8(2 + l * 2 + 1, D & 255);
-    V.setUint8(2 + l * 2 + 0, D >>> 8);
-  }
-  q.send(V.buffer);
-}
-var rD = [];
-var MD = [
-  "You win! You protected your bomb spots until the end",
-  "You win! All enemies have been killed!",
-  "You win! The bomb exploded",
-  "You win! You defused the bomb",
-  "You lose! You failed to plant the bomb before the countdown",
-  "You lose! All your teammates have been killed",
-  "You lose! You failed to defuse the bomb",
-  "You lose! The enemy defused the bomb",
-];
-var uD = [];
-function ED() {
-  document.getElementById("gm-1v1-continue-spinner").style.display =
-    "inline-block";
-  document.getElementById("gm-1v1-button-continue").style.display = "none";
-  Ml = iD;
-  iD();
-}
-function _D() {
-  document.getElementById("gm-1v1-lobby").style.display = "block";
-  document.getElementById("chat-block").classList.add("typing");
-  document.getElementById("chat-block").classList.add("gm-1v1-lobby");
-  document.getElementById("spectate-1v1-ui").style.display = "none";
-}
-function iD() {
-  var z = document.getElementById("gm-1v1-main");
-  var V = {
-    v: 1,
-  };
-  anime({
-    targets: V,
-    v: 0,
-    easing: "easeOutQuad",
-    duration: 500,
-    update: () => {
-      z.style.gridTemplateRows = `${50 + V.v * 50}% 50%`;
-    },
-    complete: () => {
-      z.style.gridTemplateRows = "50% 50%";
-      document.getElementById("gm-1v1-continue-spinner").style.display = "none";
-      document.getElementById("gm-1v1-button-continue").style.display = "none";
-      document.getElementById("gm-1v1-button-back").style.display =
-        "inline-block";
-    },
-  });
-}
-var wD = false;
-let GD = 0;
-let kD = 0;
-let ID = ["name", "kills", "deaths", "statusText"];
-function AD(z) {
-  if (GD == z) {
-    kD = (kD + 1) % 3;
-  } else {
-    GD = z;
-    kD = 1;
-  }
-  OD();
-}
-function OD() {
-  const z = [];
-  for (var V in EV) {
-    z.push(V);
-    var l = EV[V];
-    EV[V].statusText = l.challenged
-      ? "Asked"
-      : l.status == 0
-        ? "Lobby"
-        : "Arena";
-  }
-  if (kD != 0) {
-    ((z, V, l) => {
-      z.sort((z, D) =>
-        typeof EV[z][V] == "string"
-          ? EV[z][V].localeCompare(EV[D][V]) * (l ? 1 : -1)
-          : (EV[z][V] - EV[D][V]) * (l ? 1 : -1),
-      );
-    })(z, ID[GD], kD == 1);
-  }
-  const D = document
-    .getElementById("gm-1v1-players-header")
-    .getElementsByTagName("th");
-  for (let z = 0; z < D.length; z++) {
-    D[z].classList = GD == z && kD != 0 ? (kD == 1 ? "sortA" : "sortD") : "";
-  }
-  var v = "";
-  for (var c = 0; c < z.length; c++) {
-    const V = z[c];
-    l = EV[V];
-    v +=
-      '<tr id="gm1-player-"+id ' +
-      (V == HV ? 'class="is-local-player" ' : "") +
-      'onclick="defly.select1v1Player(' +
-      V +
-      ');"><td>' +
-      escapeText(l.name) +
-      "</td><td>" +
-      l.kills +
-      "</td><td>" +
-      l.deaths +
-      "</td><td>" +
-      l.statusText +
-      "</td></tr>";
-  }
-  document.getElementById("gm-1v1-players").innerHTML = v;
-}
-var eD;
-var ND;
-var zv = 0;
-var Vv = false;
-function lv() {
-  var z = Math.floor(xV / 60);
-  var V = Math.ceil(xV % 60);
-  if (V == 60) {
-    V = 0;
-    z++;
-  }
-  document.getElementById("countdown-value").textContent =
-    (z > 0 ? "0" + z + ":" : "00:") + (V > 9 ? V : "0" + V);
-}
-function Dv(z, V) {
-  return z + Math.floor(Math.random() * (V - z));
-}
-var vv = false;
-var cv = 0;
-function Pv(z) {
-  var V = z.getInt32(1);
-  var l = z.getInt32(5);
-  var D = z.getFloat32(9);
-  var v = z.getFloat32(13);
-  var c = z.getUint8(17);
-  var P = z.getUint8(18);
-  var L = z.getFloat32(19);
-  var W = z.getInt32(23);
-  var g = Iz;
-  if (dots[V]) {
-    0;
-  } else {
-    var q = new PIXI.Sprite(F.dot1);
-    q.x = D;
-    q.y = v;
-    q.width = g * 2;
-    q.height = g * 2;
-    q.size = g;
-    q.anchor.set(0.5);
-    q.owner = l;
-    q.hp = c;
-    q.maxHP = P;
-    q.creationTurn = W;
-    q.alpha = 1;
-    q.tint =
-      gameMode == 1 || gameMode == 2
-        ? generateColorWithTeams(l)
-        : generateColor(l);
-    if (
-      tV &&
-      l == 1 &&
-      D >= kothCoordinates.x1 &&
-      D <= kothCoordinates.x2 &&
-      v >= kothCoordinates.y1 &&
-      v <= kothCoordinates.y2 &&
-      F["tower-kh"]
-    ) {
-      q.texture = F["tower-kh"];
-      q.tint = 15642415;
-    }
-    q.lines = [];
-    q.dotId = V;
-    a.addChild(q);
-    dots[V] = q;
-    if (q.hp != q.maxHP) {
-      q.healthBar = Zv(q);
-      p.addChild(q.healthBar);
-      q.healthBar.outer.width = (q.healthBar.width * q.hp) / q.maxHP;
-    }
-    if (L > 0) {
-      Lv(q, L);
-    }
-    if (gameMode == 0 && l == HV) {
-      jP = true;
-    }
-  }
-}
-function Lv(z, V) {
-  var l = new PIXI.Sprite(F.shield);
-  l.x = z.x;
-  l.y = z.y;
-  l.width = z.width * 1.709089011247097;
-  l.height = z.height * 1.709089011247097;
-  l.anchor.set(0.5);
-  l.tint =
-    gameMode == 1 || gameMode == 2
-      ? generateColorWithTeams(z.owner)
-      : generateColor(z.owner);
-  l.lastAppearTurn = -1000;
-  l.appearPercent = V;
-  l.state = 0;
-  l.alpha = 0;
-  a.addChild(l);
-  z.shield = l;
-}
-function Wv(z) {
-  if (SV || !aV || (gameMode != 1 && gameMode != 2) || z == MV) {
-    if (!SV && aV && gameMode == 0 && z != HV) {
-      return "dot1-enemy";
-    } else {
-      return "dot1";
-    }
-  } else {
-    return "dot1-enemy";
-  }
-}
-function gv(z) {
-  var V = z.getInt32(1);
-  var l = z.getInt32(5);
-  var D = z.getInt32(9);
-  var v = z.getInt32(13);
-  var c = z.getInt32(17);
-  var P = z.getInt32(21);
-  var L = dots[D];
-  var W = dots[v];
-  if (!L) {
-    console.error("could not find dot", D);
-  }
-  if (!W) {
-    console.error("could not find dot", v);
-  }
-  if (lines[V]) {
-    0;
-  } else {
-    var g = VD(L, W);
-    g.lineId = V;
-    g.owner = l;
-    g.tint =
-      gameMode == 1 || gameMode == 2
-        ? generateColorWithTeams(l)
-        : generateColor(l);
-    if (tV && L.tint == 15642415) {
-      g.tint = 15642415;
-    }
-    g.dot1 = L;
-    g.dot2 = W;
-    g.leftZoneId = c;
-    g.rightZoneId = P;
-    B.addChild(g);
-    lines[V] = g;
-    if (_) {
-      _.addLine(g, L.position, W.position);
-    }
-    g.alpha = 0;
-    anime({
-      targets: g,
-      alpha: 1,
-      duration: 250,
-      easing: "linear",
-    });
-  }
-}
-function qv(z, V, l, D, v, c) {
-  return z >= l && z <= D && V >= v && V <= c;
+
+function createSkinImage(src, left, top, width, height) {
+	const image = document.createElement('img');
+	image.src = src;
+	image.draggable = false;
+	image.style.position = 'absolute';
+	image.style.left = `${left}px`;
+	image.style.top = `${top}px`;
+	image.style.width = `${width}px`;
+	image.style.height = `${height}px`;
+	image.style.cursor = 'pointer';
+	image.addEventListener('click', () => {
+		defly.chooseSkin();
+	});
+	return image;
 }
 
-function mv(z, V, l, D, v, c, P, L) {
-  if (z > c) {
-    var W = (c - l) / (z - l);
-    z = c;
-    V = (V - D) * W + D;
-  } else if (z < v) {
-    W = (v - l) / (z - l);
-    z = v;
-    V = (V - D) * W + D;
-  }
-  if (V > L) {
-    W = (L - D) / (V - D);
-    V = L;
-    z = (z - l) * W + l;
-  } else if (V < P) {
-    W = (P - D) / (V - D);
-    V = P;
-    z = (z - l) * W + l;
-  }
-  return {
-    x: z,
-    y: V,
-  };
+function drawSkinPreview(container, skin, skinId, size, color) {
+	const isLoaded = (name) => textures[name]?.baseTexture.hasLoaded;
+	const canvas = getScratchCanvas(256, 256);
+	const context = canvas.getContext('2d', { willReadFrequently: true });
+	context.clearRect(0, 0, 256, 256);
+	context.globalCompositeOperation = 'source-over';
+	if (isLoaded(skin.base)) {
+		drawTexture(context, textures[skin.base], 256, 256);
+		tintCanvas(context, color);
+	}
+	if (isLoaded(skin.notint)) {
+		drawTexture(context, textures[skin.notint], 256, 256);
+	}
+	const bodySize = size * 0.9;
+	const margin = (size * (1 - 0.9)) / 2;
+	// The name may already be there.
+	const name = container.firstChild;
+	container.insertBefore(
+		createSkinImage(
+			canvas.toDataURL('image/png'),
+			margin,
+			margin,
+			bodySize,
+			bodySize,
+		),
+		name,
+	);
+
+	const hiddenRotors = skinsShownStanding.includes(skinId)
+		? RotorVisibility.MOVING
+		: RotorVisibility.STANDING;
+	for (const rotor of skin.rotors) {
+		if (!isLoaded(rotor.img) || parseInt(rotor.visibility) === hiddenRotors) {
+			continue;
+		}
+		const texture = textures[rotor.img];
+		let src;
+		if (rotor.tinted) {
+			context.clearRect(0, 0, 256, 256);
+			context.save();
+			if (rotor.size < 0) {
+				context.translate(256, 0);
+				context.scale(-1, 1);
+			}
+			drawTexture(context, texture, 256, 256);
+			context.restore();
+			tintCanvas(context, color);
+			src = canvas.toDataURL('image/png');
+		} else {
+			src = textureToDataUrl(texture, 256);
+		}
+		const width = bodySize * Math.abs(rotor.size);
+		const height = (width / texture.orig.width) * texture.orig.height;
+		const image = createSkinImage(
+			src,
+			margin + (rotor.x * 0.9 * size) / 2 - width / 2 + bodySize / 2,
+			margin + (rotor.y * 0.9 * size) / 2 - height / 2 + bodySize / 2,
+			width,
+			height,
+		);
+		if (rotor.speed > 0) {
+			image.style.animation = `spinInverse ${(Math.PI * 2) / rotor.speed}s linear infinite`;
+		} else if (rotor.speed < 0) {
+			image.style.animation = `spin ${(Math.PI * 2) / -rotor.speed}s linear infinite`;
+		}
+		const nextImage =
+			rotor.layer !== undefined && container.childNodes[rotor.layer];
+		container.insertBefore(image, nextImage || name);
+	}
 }
 
-function updateZones(data, isUpdate) {
-  var l = data.getInt32(1);
-  var D = data.getInt32(5);
-  var v = data.getFloat32(9);
-  var c = data.getInt16(13);
-  var P = data.byteLength > 15 + c * 5;
-  if (P && zones[l]) {
-    for (var L = zones[l], W = 0; W < L.linePath.length; W++) {
-      if (L.linePath[W].leftZoneId == l) {
-        L.linePath[W].leftZoneId = 0;
-      }
-      if (L.linePath[W].rightZoneId == l) {
-        L.linePath[W].rightZoneId = 0;
-      }
-    }
-    C.removeChild(L);
-    delete zones[l];
-  }
-  if (zones[l]) {
-    0;
-  } else {
-    var g;
-    var q;
-    var m = [];
-    var h = [];
-    for (W = 0; W < c; W++) {
-      var U = data.getInt32(15 + W * 5);
-      var t = data.getUint8(15 + W * 5 + 4) == 0;
-      if (!lines[U]) {
-        console.error("new zone: line not found: " + U);
-      }
-      var j = lines[U];
-      if (j) {
-        m.push(j);
-        if (t) {
-          j.leftZoneId = l;
-        } else {
-          j.rightZoneId = l;
-        }
-      }
-      if (W == 1 && j && g) {
-        var a;
-        if (j.dot1 == g.dot1 || j.dot1 == g.dot2) {
-          a = j.dot1;
-        } else if (j.dot2 == g.dot1 || j.dot2 == g.dot2) {
-          a = j.dot2;
-        }
-        var B = g.dot1 == a ? g.dot2 : g.dot1;
-        if (!P && B && a) {
-          h.push(B.x, B.y);
-          h.push(a.x, a.y);
-        }
-        q = j.dot1 == a ? j.dot2 : j.dot1;
-      } else if (W > 1 && j) {
-        if (!P && q) {
-          h.push(q.x, q.y);
-        }
-        q = j.dot1 != q ? j.dot1 : j.dot2;
-      }
-      g = j;
-    }
-    if (P) {
-      var p = 15 + c * 5;
-      var Y = data.getInt16(p);
-      var o = [];
-      for (W = 0; W < Y; W++) {
-        var Z = data.getInt32(p + 2 + W * 4);
-        if (!dots[Z]) {
-          console.error("new simplified zone: dot not found: " + Z);
-        } else {
-          var F = dots[Z].x;
-          var K = dots[Z].y;
-          h.push(F, K);
-          o.push(dots[Z]);
-        }
-      }
-      var n = 0;
-      var f = 0;
-      var T = Oz;
-      var $ = ez;
-      if (data.byteLength >= p + 2 + Y * 4 + 16) {
-        n = data.getFloat32(p + 2 + Y * 4);
-        T = data.getFloat32(p + 2 + Y * 4 + 4);
-        f = data.getFloat32(p + 2 + Y * 4 + 8);
-        $ = data.getFloat32(p + 2 + Y * 4 + 12);
-        var Q = [];
-        var d = h[h.length - 2];
-        var s = h[h.length - 1];
-        var J = h[0];
-        var x = h[1];
-        for (W = 0; W < h.length / 2; W++) {
-          F = J;
-          K = x;
-          if (W < h.length / 2 - 1) {
-            J = h[(W + 1) * 2 + 0];
-            x = h[(W + 1) * 2 + 1];
-          } else {
-            J = h[0];
-            x = h[1];
-          }
-          var S = qv(d, s, n, T, f, $);
-          var R = qv(F, K, n, T, f, $);
-          var y = qv(J, x, n, T, f, $);
-          if (R) {
-            Q.push(F, K);
-          } else if (S || R || y) {
-            if (S) {
-              var b = mv(F, K, d, s, n, T, f, $);
-              Q.push(b.x, b.y);
-            }
-            if (y) {
-              b = mv(F, K, J, x, n, T, f, $);
-              Q.push(b.x, b.y);
-            }
-          } else {
-            Q.push(Math.max(n, Math.min(T, F)), Math.max(f, Math.min($, K)));
-          }
-          d = F;
-          s = K;
-        }
-        h = Q;
-      }
-    }
-    (L = new PIXI.Graphics()).simplified = P;
-    if (P) {
-      L.simplifiedDotPath = o;
-    }
-    L.zoneId = l;
-    L.owner = D;
-    L.linePath = m;
-    L.areaScore = v;
-    L.beginFill(
-      gameMode == 1 || gameMode == 2
-        ? generateColorWithTeams(D)
-        : generateColor(D),
-      0.5,
-    );
-    if (tV && m.length > 0 && m[0].tint == 15642415) {
-      L.beginFill(15642415, 0.5);
-    }
-    L.drawPolygon(h);
-    L.endFill();
-    L.polygon = h;
-    C.addChild(L);
-    zones[l] = L;
-    if (isUpdate && D == HV) {
-      pz++;
-      Oc(L.areaScore / 4);
-      var X = Math.ceil(L.areaScore / 4);
-      if (pz <= 5 || X >= 50) {
-        var H = {
-          x: (L.linePath[0].dot1.x + L.linePath[0].dot2.x) / 2,
-          y: (L.linePath[0].dot1.y + L.linePath[0].dot2.y) / 2,
-        };
-        Ic(H.x, H.y, "+" + X);
-      }
-    }
-    if (isUpdate) {
-      L.alpha = 0;
-      anime({
-        targets: L,
-        alpha: 1,
-        duration: 250,
-        easing: "linear",
-      });
-    }
-    if (gameMode == 0 && D == HV) {
-      aP = true;
-    }
-  }
+function htmlSkinPreview(ownerId, size, showName = false) {
+	const skinId = parseInt(playerSkins[ownerId]) || 1;
+	let skin = defaultSkins[skinId];
+	if (!skin && window.location.search === '?skin-editor') {
+		skin = defaultSkins[1];
+	}
+	const container = document.createElement('div');
+	container.skinId = skinId;
+	container.previewSize = size;
+	container.showName = showName;
+	container.style.position = 'relative';
+	container.style.display = 'inline-block';
+	container.style.width = `${size}px`;
+	container.style.height = `${size + (showName ? 40 : 0)}px`; // leave space for name
+	if (!skin) {
+		container.className = 'loading';
+		return container;
+	}
+	const color = getPlayerColor(ownerId);
+	const pictures = [skin.base, skin.notint].concat(
+		skin.rotors.map((rotor) => rotor.img),
+	);
+	// Asking for a picture loads it, so look only at those that were asked for.
+	const known = pictures.every(
+		(name) =>
+			Object.getOwnPropertyDescriptor(textures, name)?.get === undefined,
+	);
+	if (known && whenSkinLoaded(skin, () => {})) {
+		drawSkinPreview(container, skin, skinId, size, color);
+	} else {
+		container.className = 'loading';
+		previewsToDraw.set(container, () =>
+			whenSkinLoaded(skin, () => {
+				container.className = '';
+				drawSkinPreview(container, skin, skinId, size, color);
+			}),
+		);
+		previewObserver.observe(container);
+	}
+	if (showName) {
+		container.appendChild(createNameField());
+	}
+	return container;
 }
 
-function Uv(z, V, l, D) {
-  var v = z.getInt32(V);
-  var c = z.getInt32(V + 4);
-  var P = z.getFloat32(V + 8);
-  var L = z.getInt16(V + 12);
-  V += 14;
-  if (l && zones[v]) {
-    for (var W = zones[v], g = 0; g < W.linePath.length; g++) {
-      if (W.linePath[g].leftZoneId == v) {
-        W.linePath[g].leftZoneId = 0;
-      }
-      if (W.linePath[g].rightZoneId == v) {
-        W.linePath[g].rightZoneId = 0;
-      }
-    }
-    C.removeChild(W);
-    delete zones[v];
-  }
+// ---------------------------------------------------------------------------
+// Skin selector
+// ---------------------------------------------------------------------------
 
-  if (zones[v]) {
-    V += L * 5;
-  } else {
-    var q;
-    var m;
-    var h = [];
-    var U = [];
-    for (g = 0; g < L; g++) {
-      var t = z.getInt32(V);
-      var j = z.getUint8(V + 4) == 0;
-      V += 5;
-      if (!lines[t]) {
-        console.error("new zone: line not found: " + t);
-      }
-      var a = lines[t];
-      h.push(a);
-      if (j) {
-        a.leftZoneId = v;
-      } else {
-        a.rightZoneId = v;
-      }
-      if (g == 1) {
-        var B;
-        if (a.dot1 == q.dot1 || a.dot1 == q.dot2) {
-          B = a.dot1;
-        } else if (a.dot2 == q.dot1 || a.dot2 == q.dot2) {
-          B = a.dot2;
-        }
-        var p = q.dot1 == B ? q.dot2 : q.dot1;
-        if (!l) {
-          U.push(p.x, p.y);
-          U.push(B.x, B.y);
-        }
-        m = a.dot1 == B ? a.dot2 : a.dot1;
-      } else if (g > 1) {
-        if (!l) {
-          U.push(m.x, m.y);
-        }
-        m = a.dot1 != m ? a.dot1 : a.dot2;
-      }
-      q = a;
-    }
+const skinCategories = skinCategoriesImport.categories;
 
-    if (l) {
-      var Y = z.getInt16(V);
-      V += 2;
-      var o = [];
-      for (g = 0; g < Y; g++) {
-        var Z = z.getInt32(V);
-        V += 4;
+// In the home page, in the popup, and then those of the list
+let skinPreviews = [];
+let selectedSkinTab = -1;
 
-        if (!dots[Z]) {
-          console.error("new simplified zone: dot not found: " + Z);
-        }
-
-        var F = dots[Z].x;
-        var K = dots[Z].y;
-        U.push(F, K);
-        o.push(dots[Z]);
-      }
-
-      var n = z.getFloat32(V);
-      var f = z.getFloat32(V + 4);
-      var T = z.getFloat32(V + 8);
-      var $ = z.getFloat32(V + 12);
-      V += 16;
-      var Q = [];
-      var d = U[U.length - 2];
-      var s = U[U.length - 1];
-      var J = U[0];
-      var x = U[1];
-      for (g = 0; g < U.length / 2; g++) {
-        F = J;
-        K = x;
-        if (g < U.length / 2 - 1) {
-          J = U[(g + 1) * 2 + 0];
-          x = U[(g + 1) * 2 + 1];
-        } else {
-          J = U[0];
-          x = U[1];
-        }
-        var S = qv(d, s, n, f, T, $);
-        var R = qv(F, K, n, f, T, $);
-        var y = qv(J, x, n, f, T, $);
-        if (R) {
-          Q.push(F, K);
-        } else if (S || R || y) {
-          if (S) {
-            var b = mv(F, K, d, s, n, f, T, $);
-            Q.push(b.x, b.y);
-          }
-          if (y) {
-            b = mv(F, K, J, x, n, f, T, $);
-            Q.push(b.x, b.y);
-          }
-        } else {
-          Q.push(Math.max(n, Math.min(f, F)), Math.max(T, Math.min($, K)));
-        }
-        d = F;
-        s = K;
-      }
-      U = Q;
-    }
-    (W = new PIXI.Graphics()).simplified = l;
-    if (l) {
-      W.simplifiedDotPath = o;
-    }
-    W.zoneId = v;
-    W.owner = c;
-    W.linePath = h;
-    W.areaScore = P;
-    W.beginFill(
-      gameMode == 1 || gameMode == 2
-        ? generateColorWithTeams(c)
-        : generateColor(c),
-      0.5,
-    );
-    if (tV && h.length > 0 && h[0].tint == 15642415) {
-      W.beginFill(15642415, 0.5);
-    }
-    W.drawPolygon(U);
-    W.endFill();
-    W.polygon = U;
-    C.addChild(W);
-    zones[v] = W;
-    if (D && c == HV) {
-      pz++;
-      Oc(W.areaScore / 4);
-      var X = Math.floor(W.areaScore / 4);
-      if (pz <= 10 || X >= 200) {
-        var H = {
-          x: (W.linePath[0].dot1.x + W.linePath[0].dot2.x) / 2,
-          y: (W.linePath[0].dot1.y + W.linePath[0].dot2.y) / 2,
-        };
-        Ic(H.x, H.y, "+" + X);
-      }
-    }
-    if (D) {
-      W.alpha = 0;
-      anime({
-        targets: W,
-        alpha: 1,
-        duration: 250,
-        easing: "linear",
-      });
-    }
-    if (gameMode == 0 && c == HV) {
-      aP = true;
-    }
-  }
-  return V;
+function showSkins(isRefresh) {
+	const homepageCanvas = document.getElementById('skin-homepage-canvas');
+	const popupCanvas = document.getElementById('skin-popup-canvas');
+	const skinList = document.getElementById('skin-list');
+	if (isRefresh) {
+		homepageCanvas.innerHTML = '';
+		popupCanvas.innerHTML = '';
+		skinList.innerHTML = '';
+	}
+	assignedColors[-1] = getSelectedColor();
+	skinPreviews = [
+		createSkinPreview(selectedSkin, 150, true),
+		createSkinPreview(selectedSkin, 100),
+	];
+	homepageCanvas.appendChild(skinPreviews[0]);
+	popupCanvas.appendChild(skinPreviews[1]);
+	document
+		.getElementById('skin-tabs')
+		.replaceChildren(
+			createSkinTab(-1, 'All'),
+			...skinCategories.map(({ name }, i) => createSkinTab(i, name)),
+		);
+	const skinIds =
+		selectedSkinTab == -1
+			? [
+					...skinCategoriesImport.single,
+					...skinCategories.find(({ name }) => name === 'Harp').list,
+				]
+			: skinCategories[selectedSkinTab].list;
+	for (const skinId of skinIds) {
+		const preview = defaultSkins[skinId]
+			? createSkinPreview(skinId, 64)
+			: createUnknownSkinPreview();
+		skinPreviews.push(preview);
+		const card = document.createElement('div');
+		card.className = 'card';
+		card.dataset.skin = skinId;
+		card.appendChild(preview);
+		card.addEventListener('click', () => {
+			changeSkin(skinId);
+		});
+		skinList.appendChild(card);
+	}
+	if (!isRefresh) {
+		showColors();
+	}
+	markSelection();
 }
 
-function pv(z) {
-  var V = XV[HV] || XV[trackedPlayerId] || n;
-  if (!V) {
-    console.log(
-      "Unkown current position in isDotOutOfView",
-      HV,
-      trackedPlayerId,
-    );
-    return true;
-  }
-  var l = Math.floor(V.x / wV);
-  var D = Math.floor(V.y / wV);
-  var v = Math.floor(z.x / wV);
-  var c = Math.floor(z.y / wV);
-  var P = Math.ceil(Nz / 2 / wV);
-  var L = Math.ceil(zV / 2 / wV);
-  return v < l - P || v > l + P || c < D - L || c > D + L;
-}
-function Yv(z) {
-  if (z.shieldAppearAnim) {
-    try {
-      z.shieldAppearAnim.pause();
-    } catch (z) {}
-    z.shieldAppearAnim = null;
-  }
-  z.shield.alpha = 1;
-  var V = z.shield.width;
-  z.dotBlastAnim = anime({
-    targets: z.shield,
-    width: [V, V * 1.5],
-    height: [V, V * 1.5],
-    alpha: 0,
-    duration: 300,
-    easing: "linear",
-    complete: () => {
-      z.shield.width = V;
-      z.shield.height = V;
-      z.dotBlastAnim = null;
-    },
-  });
-}
-function ov(z, V, l) {
-  delete zones[z.zoneId];
-  if (V) {
-    anime({
-      targets: z,
-      alpha: 0,
-      duration: 250,
-      easing: "linear",
-      complete: ((z) => () => {
-        C.removeChild(z);
-      })(z),
-    });
-  } else {
-    C.removeChild(z);
-  }
-  if (z.owner == HV && V && !l) {
-    Oc(-z.areaScore / 4);
-  }
-  var D = {};
-  for (var v = 0; v < z.linePath.length; v++) {
-    var c = z.linePath[v];
-    if (c.leftZoneId == z.zoneId) {
-      c.leftZoneId = 0;
-    }
-    if (c.rightZoneId == z.zoneId) {
-      c.rightZoneId = 0;
-    }
-    if (V && !l) {
-      if (!c.leftZoneId && !c.rightZoneId) {
-        if (c.dot1.shield && !gP(c.dot1)) {
-          D[c.dot1.dotId] = true;
-          c.dot1.shield.state = 0;
-          c.dot1.shield.alpha = 0;
-        }
-        if (c.dot2.shield && !gP(c.dot2)) {
-          D[c.dot2.dotId] = true;
-          c.dot2.shield.state = 0;
-          c.dot2.shield.alpha = 0;
-        }
-      }
-    }
-    if (!zones[c.leftZoneId] && !zones[c.rightZoneId] && !isMapEditor) {
-      if (pv(c.dot1) && pv(c.dot2)) {
-        B.removeChild(c);
-        delete lines[c.lineId];
-        if (_) {
-          _.removeLine(c, c.dot1.position, c.dot2.position);
-        }
-        c.dot1.lines.splice(c.dot1.lines.indexOf(c), 1);
-        c.dot2.lines.splice(c.dot2.lines.indexOf(c), 1);
-        Fv(c.dot1);
-        Fv(c.dot2);
-      }
-    }
-  }
-  for (var P in D) {
-    var L = dots[P];
-    if (L) {
-      Yv(L);
-    }
-  }
-}
-function Zv(z) {
-  var V = new PIXI.Container();
-  var l = new PIXI.Graphics();
-  l.beginFill(32768);
-  l.drawRoundedRect(0, 0, Iz * 4, Iz, Iz / 4);
-  l.endFill();
-  V.addChild(l);
-  var D = new PIXI.Graphics();
-  D.beginFill(65280);
-  D.drawRoundedRect(0, 0, Iz * 4, Iz, Iz / 4);
-  D.endFill();
-  V.addChild(D);
-  V.outer = D;
-  V.position.set(z.position.x - V.width / 2, z.position.y + Iz * 1.5);
-  return V;
-}
-function Fv(z) {
-  if (z.lines.length == 0 && pv(z)) {
-    a.removeChild(z);
-    delete dots[z.dotId];
-    if (E) {
-      E.remove(z, z.position);
-    }
-    if (z.healthBar) {
-      p.removeChild(z.healthBar);
-    }
-    if (z.shield) {
-      a.removeChild(z.shield);
-    }
-    if (z.text) {
-      a.removeChild(z.text);
-    }
-  }
-}
-function Kv(z, V, l, D, v, c, P) {
-  if (z < 0) {
-    z = 0;
-  }
-  if (V >= J.width) {
-    V = J.width - 1;
-  }
-  var L = (l * J.width + z) * 4;
-  for (var W = (l * J.width + V) * 4, g = L; g <= W; g += 4) {
-    J.data[g + 0] = D;
-    J.data[g + 1] = v;
-    J.data[g + 2] = c;
-    J.data[g + 3] = P;
-  }
-}
-function nv() {
-  J = minimapCanvasContext.createImageData(
-    minimapCanvas.width,
-    minimapCanvas.height,
-  );
-  x = minimapCanvasContext.createImageData(
-    minimapCanvas.width,
-    minimapCanvas.height,
-  );
-  minimapCanvasContext.putImageData(J, 0, 0);
-}
-function fv(z, V) {
-  if (mc && V && BV) {
-    if (Oz > ez) {
-      var l = Math.ceil((256 / Oz) * ez);
-      minimapCanvas.width = 256;
-      minimapCanvas.height = l;
-    } else if (ez > Oz) {
-      var D = Math.ceil((256 / ez) * Oz);
-      document.getElementById("minimap").style.width = D + "px";
-      minimapCanvas.width = D;
-      minimapCanvas.height = 256;
-    } else {
-      minimapCanvas.width = 256;
-      minimapCanvas.height = 256;
-    }
-    minimapCanvas.style.transformOrigin = "top left";
-    if (document.getElementById("minimap").style.width != "256px") {
-      minimapCanvas.style.transform = "scale(0.375)";
-    }
-  }
-  nv();
-  var v = generateColor(HV);
-  var c = (v & 16711680) >> 16;
-  var P = (v & 65280) >> 8;
-  var L = v & 255;
-  for (var W = 1, g = V ? 7 : 3; W + g <= z.byteLength;) {
-    if (V) {
-      var q = z.getInt32(W);
-      c =
-        ((v =
-          (Pz >= 1 || gameMode == 2) && q == 1
-            ? 0
-            : gameMode == 1 || gameMode == 2
-              ? generateColorWithTeams(q)
-              : generateColor(q)) &
-          16711680) >>
-        16;
-      P = (v & 65280) >> 8;
-      L = v & 255;
-      W += 4;
-    }
-    var m = z.getUint8(W);
-    var h = z.getUint8(W + 1);
-    var U = z.getUint8(W + 2);
-    W += 3;
-    Kv(h, U, m, c, P, L, 255);
-  }
-  if (kv) {
-    clearTimeout(kv);
-  }
-  kv = setTimeout(() => {
-    minimapCanvasContext.putImageData(J, 0, 0);
-  }, 100);
-}
-function Tv(z) {
-  var V = z.getInt32(1);
-  var l = z.getInt32(5);
-  var D = bullets[l];
-  if (dots[V]) {
-    var v = dots[V];
-    delete dots[V];
-    if (E) {
-      E.remove(v, v.position);
-    }
-    a.removeChild(v);
-    Hv(
-      gameMode == 1 || gameMode == 2
-        ? generateColorWithTeams(v.owner)
-        : generateColor(v.owner),
-      v.x,
-      v.y,
-      6,
-      Iz,
-      2,
-      D
-        ? {
-            x: D.sx * 0.25,
-            y: D.sy * 0.25,
-          }
-        : undefined,
-      1,
-    );
-    if (v.healthBar) {
-      p.removeChild(v.healthBar);
-    }
-    if (v.shield) {
-      a.removeChild(v.shield);
-    }
-    if (v.text) {
-      a.removeChild(v.text);
-    }
-    for (var c = 0; c < v.lines.length; c++) {
-      var P = v.lines[c];
-      delete lines[P.lineId];
-      if (_) {
-        _.removeLine(P, P.dot1.position, P.dot2.position);
-      }
-      anime({
-        targets: P,
-        alpha: 0,
-        duration: 250,
-        easing: "linear",
-        complete: ((z) => () => {
-          B.removeChild(z);
-        })(P),
-      });
-      if (P.leftZoneId && zones[P.leftZoneId]) {
-        ov(zones[P.leftZoneId], true);
-      }
-      if (P.rightZoneId && zones[P.rightZoneId]) {
-        ov(zones[P.rightZoneId], true);
-      }
-      var L = P.dot1 == v ? P.dot2 : P.dot1;
-      L.lines.splice(L.lines.indexOf(P), 1);
-      Fv(L);
-    }
-  } else if (z.byteLength >= 21) {
-    const V = z.getInt32(9);
-    const l = z.getFloat32(13);
-    const v = z.getFloat32(17);
-    Hv(
-      gameMode == 1 || gameMode == 2
-        ? generateColorWithTeams(V)
-        : generateColor(V),
-      l,
-      v,
-      6,
-      Iz,
-      2,
-      D
-        ? {
-            x: D.sx * 0.25,
-            y: D.sy * 0.25,
-          }
-        : undefined,
-      1,
-    );
-  }
-  if (D) {
-    delete bullets[l];
-    o.removeChild(D);
-    if (D.creator == HV && qz < 3 && v && ++Yz <= 10) {
-      Ic(v.x, v.y, "+10");
-    }
-  }
-}
-function $v(z, V, l) {
-  var D = new PIXI.Sprite(F["death-blast"] ? F["death-blast"] : F.shoot);
-  D.x = z;
-  D.y = V;
-  D.anchor.set(0.5);
-  D.tint = 16739353;
-  p.addChild(D);
-  anime({
-    targets: D,
-    alpha: [1, 0],
-    width: [0, l * 2 * 1.2],
-    height: [0, l * 2 * 1.2],
-    duration: 500,
-    easing: "linear",
-    complete: ((z) => () => {
-      p.removeChild(z);
-    })(D),
-  });
-}
-var Qv = false;
-function dv(z, V, l) {
-  var D = new PIXI.Text(z, {
-    fontFamily: "Arial",
-    fontWeight: "bold",
-    fontSize: Math.round(Math.min(window.innerHeight, window.innerWidth) / 30),
-    fill: V || 56576,
-    align: "center",
-  });
-  D.anchor.set(0.5);
-  D.position.set(window.innerWidth / 2, window.innerHeight * 0.1);
-  S.addChild(D);
-  anime({
-    targets: D,
-    easing: "linear",
-    alpha: [1, 0],
-    y: window.innerHeight * 0.02,
-    duration: 2000,
-    complete: () => {
-      S.removeChild(D);
-    },
-  });
-  if (l) {
-    anime({
-      targets: D.scale,
-      x: [0.5, 1],
-      y: [0.5, 1],
-      easing: "easeOutBack",
-      duration: 500,
-    });
-  }
-}
-function sv(z) {
-  var V = {};
-  var l = {};
-  var D = {};
-  for (var v in zones) {
-    if (zones[v].owner == z) {
-      V[v] = true;
-    }
-  }
-  for (var v in lines) {
-    if (lines[v].owner == z) {
-      l[v] = true;
-    }
-  }
-  for (var v in dots) {
-    if (dots[v].owner == z) {
-      D[v] = true;
-    }
-  }
-  for (var v in V) {
-    anime({
-      targets: zones[v],
-      alpha: 0,
-      duration: 250,
-      easing: "linear",
-      complete: ((z) => () => {
-        C.removeChild(z);
-      })(zones[v]),
-    });
-    var c = zones[v];
-    delete zones[v];
-  }
-  for (var v in l) {
-    var P = lines[v];
-    anime({
-      targets: P,
-      alpha: 0,
-      duration: 250,
-      easing: "linear",
-      complete: ((z) => () => {
-        B.removeChild(z);
-      })(P),
-    });
-    delete lines[v];
-    if (_) {
-      _.removeLine(P, P.dot1.position, P.dot2.position);
-    }
-  }
-  for (var v in D) {
-    if (dots[v].healthBar) {
-      p.removeChild(dots[v].healthBar);
-    }
-    if (dots[v].shield) {
-      a.removeChild(dots[v].shield);
-    }
-    if (dots[v].text) {
-      a.removeChild(dots[v].text);
-    }
-    anime({
-      targets: dots[v],
-      alpha: 0,
-      duration: 250,
-      easing: "linear",
-      complete: ((z) => () => {
-        a.removeChild(z);
-      })(dots[v]),
-    });
-    var L = dots[v];
-    delete dots[v];
-    if (E) {
-      E.remove(L, L.position);
-    }
-  }
-}
-function Jv(z) {
-  return (
-    '<span style="font-weight:700;color:' +
-    HP(generateColor(z)) +
-    '">' +
-    escapeText(players[z]) +
-    (aV ? " (" + colorNamesNew[uV[z] - 1] + ")" : "") +
-    "</span>"
-  );
-}
-function xv(z) {
-  var V = z.getInt32(1);
-  var l = z.getUint8(5);
-  var D = z.getInt32(6);
-  var v = 50;
-  if (z.byteLength >= 14) {
-    v = z.getFloat32(10);
-  }
-  var c = 0;
-  if (z.byteLength >= 18) {
-    c = z.getInt32(14);
-  }
-  if (V == HV) {
-    yz++;
-  }
-  if (
-    (l == 1 && D == HV) ||
-    (l == 2 && c == HV) ||
-    (l == 5 && D == HV) ||
-    D == rV
-  ) {
-    Rz++;
-  }
-  if (gameMode != 1 && gameMode != 2) {
-    sv(V);
-    if (V != HV && XV[V]) {
-      if (l == 1) {
-        if (D == HV) {
-          dv(
-            "You killed " + players[V] + "!",
-            PV ? 16777215 : Bl(generateColor(HV), -0.7),
-            true,
-          );
-          XD(
-            "<span>You killed </span><span>" +
-              escapeText(players[V]) +
-              "</span><span> (kills: " +
-              Rz +
-              ")</span>",
-            PV ? "info-dark" : "info",
-          );
-        } else if (!WV) {
-          XD(
-            "<span>" +
-              escapeText(players[V]) +
-              "</span><span> has been killed</span>",
-            PV ? "info-dark" : "info",
-          );
-        }
-      } else if (l == 2) {
-        if (!WV) {
-          XD(
-            "<span>" +
-              escapeText(players[V]) +
-              "</span><span> crashed into a wall</span>" +
-              (c == HV ? "<span> (you get the kill)</span>" : ""),
-            PV ? "info-dark" : "info",
-          );
-        }
-        if (c == HV) {
-          dv(
-            "You killed " + players[V] + "!",
-            PV ? 16777215 : Bl(generateColor(HV), -0.7),
-            true,
-          );
-        }
-      } else if (l == 3) {
-        if (!WV) {
-          XD(
-            "<span>" +
-              escapeText(players[V]) +
-              "</span><span> died in a collision</span>",
-            PV ? "info-dark" : "info",
-          );
-        }
-      } else if (l == 5) {
-        if (D == HV) {
-          dv(
-            "You exploded " + players[V] + "!",
-            PV ? 16777215 : Bl(generateColor(HV), -0.7),
-            true,
-          );
-          XD(
-            "<span>You exploded </span><span>" +
-              escapeText(players[V]) +
-              "</span><span> (kills: " +
-              Rz +
-              ")</span>",
-            PV ? "info-dark" : "info",
-          );
-        } else if (!WV) {
-          XD(
-            "<span>" +
-              escapeText(players[V]) +
-              "</span><span> has been exploded</span>",
-            PV ? "info-dark" : "info",
-          );
-        }
-      }
-    }
-  } else {
-    try {
-      if (l == 1 && (uV[V] == MV || uV[D] == MV || (BV && mc))) {
-        if (D == HV) {
-          dv(
-            "You killed " + players[V] + "!",
-            PV ? 16777215 : Bl(generateColor(HV), -0.7),
-            true,
-          );
-          XD(
-            "<span>You killed </span>" +
-              Jv(V) +
-              "<span> (kills: " +
-              Rz +
-              ")</span>",
-            PV ? "info-dark" : "info",
-          );
-        } else if (!WV) {
-          XD(
-            Jv(V) + "<span> has been killed by </span>" + Jv(D),
-            PV ? "info-dark" : "info",
-          );
-        }
-      } else if (l == 2 && (uV[V] == MV || c == HV || (BV && mc))) {
-        if (!WV) {
-          XD(
-            Jv(V) +
-              "<span> crashed into a wall</span>" +
-              (c == HV ? "<span> (you get the kill)</span>" : ""),
-            PV ? "info-dark" : "info",
-          );
-        }
-        if (c == HV) {
-          dv(
-            "You killed " + players[V] + "!",
-            PV ? 16777215 : Bl(generateColor(HV), -0.7),
-            true,
-          );
-        }
-      } else if (l == 3 && (uV[V] == MV || (BV && mc))) {
-        if (!WV) {
-          XD(
-            Jv(V) + "<span> died colliding with </span>" + Jv(D),
-            PV ? "info-dark" : "info",
-          );
-        }
-      }
-    } catch (z) {}
-  }
-  if (!!XV[V] && l != 0 && (gameMode == 1 || gameMode == 2)) {
-    $v(XV[V].x, XV[V].y, v);
-  }
-  if (V == HV) {
-    qz++;
-    if (typeof Storage != "undefined") {
-      try {
-        localStorage.setItem("gamesPlayed", qz);
-      } catch (z) {
-        console.log(z);
-      }
-    }
-    playerLine.visible = false;
-    wz.visible = false;
-    n = XV[HV]
-      ? XV[HV].position
-      : {
-          x: Oz / 2,
-          y: ez / 2,
-        };
-    f = lz;
-    if (!!XV[HV] && (gameMode != 4 || l != 4)) {
-      XV[HV].visible = false;
-    }
-    switch (l) {
-      case 0: {
-        var P = "The connection with the server has been lost";
-        break;
-      }
-      case 1:
-        P =
-          "You were killed by " +
-          (players[D] ? escapeText(players[D]) : " an unknown player");
-        break;
-      case 2: {
-        var L = players[D] ? escapeText(players[D]) : "somebody";
-        if (gameMode == 1 || gameMode == 2) {
-          L = "Team " + colorNamesNew[D - 1];
-        }
-        P = "You crashed into " + L + "'s wall";
-        break;
-      }
-      case 3:
-        P =
-          "You collided with " +
-          (players[D] ? escapeText(players[D]) : " an unknown player");
-        break;
-      case 5:
-        P =
-          "You were exploded by " +
-          (players[D] ? escapeText(players[D]) : " an unknown player");
-    }
-    if (gameMode == 4) {
-      pendingInputs = [];
-      K.moving = false;
-      XV[HV].moving = false;
-      Sc[0] = false;
-      Sc[1] = false;
-      Sc[2] = false;
-      Sc[3] = false;
-      gameTimeElapsed = q = lz / 60;
-      var W = Math.floor(q / 60);
-      var g = Math.floor(q % 60);
-      document.getElementById("gm-1v1-fight-duration").innerHTML =
-        (W > 0 ? W + " min. " : "") + g + " s";
-      ZV = 0;
-    } else if (gameMode == 2) {
-      document.getElementById("respawn-kill-reason-gm2").innerHTML = P;
-      document.getElementById("respawn-score-gm2").innerHTML =
-        document.getElementById("lb-player-points").innerHTML;
-      document.getElementById("respawn-kills-gm2").innerHTML = Rz;
-      Rz = 0;
-      document.getElementById("respawn-deaths-gm2").innerHTML = yz;
-      document.getElementById("respawn-rounds-won-gm2").innerHTML =
-        bz + "/" + Xz;
-    } else {
-      var q;
-      document.getElementById("respawn-kill-reason").innerHTML = P;
-      document.getElementById("respawn-score").innerHTML =
-        document.getElementById("lb-player-points").innerHTML;
-      document.getElementById("respawn-map").innerHTML =
-        document.getElementById("map-control-value").innerHTML + "%";
-      gameTimeElapsed = q = lz / 60;
-      W = Math.floor(q / 60);
-      g = Math.floor(q % 60);
-      document.getElementById("respawn-alive").innerHTML =
-        (W > 0 ? W + " min. " : "") + g + " s";
-      document.getElementById("respawn-level").innerHTML =
-        document.getElementById("level-value").innerHTML;
-    }
-    document.getElementById("choose-superpower").style.display = "none";
-    document.getElementById("xp-block").style.display = "none";
-    document.getElementById("upgrade-block").style.display = "none";
-    Qv = true;
-    setTimeout(() => {
-      if (mc || gameMode != 4) {
-        if (!mc && (gameMode != 2 || JV != 3)) {
-          document.getElementById(
-            "respawn" + (gameMode == 2 ? "-gm2" : ""),
-          ).style.display = "block";
-        }
-      } else {
-        QD(() => {
-          document.getElementById("gm-1v1-button-back").style.display = "none";
-          document.getElementById("gm-1v1-button-continue").style.display =
-            "inline-block";
-          document.getElementById("gm-1v1-main").style.gridTemplateRows =
-            "100% 50%";
-          _D();
-          document.getElementById("gm-1v1-result").style.display = "block";
-          document.getElementById("gm-1v1-noresult").style.display = "none";
-          bD();
-          document.getElementById("chat-history-full").scrollTop =
-            document.getElementById("chat-history-full").scrollHeight;
-          dD();
-        });
-      }
-      Qv = false;
-    }, 1500);
-    playerLine.visible = false;
-    wz.visible = false;
-    ownPlayer = null;
-    document.getElementById("respawn-panel-earnings").style.display = "none";
-    document.getElementById("buy-screen").style.display = "none";
-    if (document.getElementById("game-won")) {
-      document.body.removeChild(document.getElementById("game-won"));
-    }
-  } else if (V == trackedPlayerId && XV[V]) {
-    n = XV[V].position;
-  }
-  if (gameMode == 4 && XV[V]) {
-    if (l != 4) {
-      XV[V].visible = false;
-      XV[V].usernameText.visible = false;
-      if (XV[V].badge) {
-        XV[V].badge.visible = false;
-      }
-    }
-    XV[V].moving = false;
-    XV[V].sx = 0;
-    XV[V].sy = 0;
-  }
-  if (!!XV[V] && (gameMode != 4 || l != 4)) {
-    Hv(generateColor(V), XV[V].x, XV[V].y, 10, kz * 0.5, 6);
-  }
-  if (gameMode != 4) {
-    delete cl[V];
-  }
-  if (gameMode != 4 && (l == 1 || l == 5) && D == HV && !!XV[V]) {
-    Ic(XV[V].x, XV[V].y, gameMode == 2 ? "+1000" : "+500");
-    Oc(500);
-  }
-}
-var Sv;
-var Rv = false;
-var yv = -1;
-function bv(z) {
-  clearTimeout(Sv);
-  yv = z;
-  var V = new DataView(new ArrayBuffer(5));
-  V.setUint8(0, 8);
-  V.setInt32(1, z);
-  q.send(V.buffer);
-  if (document.getElementById("team-choice-buttons")) {
-    document.getElementById("team-choice-buttons").style.display = "none";
-  }
-  document.getElementById("team-choice-loading").style.display = "block";
-}
-function Xv() {
-  var z = new DataView(new ArrayBuffer(1));
-  z.setUint8(0, 9);
-  q.send(z.buffer);
-}
-function Hv(z, V, l, D, v, c, P, L = 1) {
-  var W = P ? Math.atan2(P.y, P.x) : null;
-  for (var g = 0; g < D; g++) {
-    var q = new PIXI.Sprite(F.debris);
-    q.tint = z;
-    q.alpha = L;
-    q.width = v;
-    q.height = (v / q.texture.width) * q.texture.height;
-    var m = W
-      ? W + Math.random() * Math.PI - Math.PI / 2
-      : Math.random() * Math.PI * 2;
-    var h = Math.random() * kz * c;
-    var U = (Math.random() * Math.PI) / 4;
-    q.x = V + Math.cos(m) * kz * 0.25;
-    q.y = l + Math.sin(m) * kz * 0.25;
-    q.rotation = Math.random() * Math.PI * 2;
-    Z.addChild(q);
-    anime({
-      targets: q,
-      x: V + Math.cos(m) * h + (P ? P.x : 0),
-      y: l + Math.sin(m) * h + (P ? P.y : 0),
-      rotation: q.rotation + U,
-      alpha: 0,
-      duration: 2000,
-      easing: "easeOutQuart",
-      complete: ((z) => () => {
-        Z.removeChild(z);
-      })(q),
-    });
-  }
-}
-function rv(z) {
-  return z.toFixed(2).replace(/[.]?0+$/, "");
-}
-var Mv = 0;
-const capturePrompt = "You reached 80%, now kill everyone to win!";
-function uv(z) {
-  for (var V in bullets) {
-    Ev(bullets[V], z);
-  }
-}
-function Ev(z, V) {
-  if (lz + V <= z.initialTurn) {
-    z.x = z.initialX;
-    z.y = z.initialY;
-    return;
-  }
-  z.lifetime -= V;
-  z.x += ((z.sx * 1) / 60) * V;
-  z.y += ((z.sy * 1) / 60) * V;
-}
-function _v(z, V) {
-  var l = z.getInt32(1);
-  if (zones[l]) {
-    ov(zones[l], true, V);
-  }
-}
-function iv(z, V, l) {
-  var D = z.getFloat32(1);
-  var v = (z) => (V ? (l ? z.x >= D : z.x < D) : l ? z.y >= D : z.y < D);
-  var c = {};
-  var P = {};
-  var L = {};
-  for (var W in zones) {
-    var g = true;
-    if ((m = zones[W]).simplified) {
-      for (var q = 0; q < m.simplifiedDotPath.length; q++) {
-        if (!v((t = m.simplifiedDotPath[q]))) {
-          g = false;
-          break;
-        }
-      }
-    } else {
-      for (q = 0; q < m.linePath.length; q++) {
-        if (!v((h = m.linePath[q]).dot1) || !v(h.dot2)) {
-          g = false;
-          break;
-        }
-      }
-    }
-    if (g) {
-      c[W] = true;
-    }
-  }
-  for (var W in c) {
-    var m = zones[W];
-    0;
-    delete zones[W];
-    C.removeChild(m);
-    for (q = 0; q < m.linePath.length; q++) {
-      if ((h = m.linePath[q]).leftZoneId == m.zoneId) {
-        h.leftZoneId = 0;
-      }
-      if (h.rightZoneId == m.zoneId) {
-        h.rightZoneId = 0;
-      }
-      if (!h.leftZoneId && !h.rightZoneId) {
-        if (h.dot1.shield && !gP(h.dot1)) {
-          h.dot1.shield.state = 0;
-          h.dot1.shield.alpha = 0;
-        }
-        if (h.dot2.shield && !gP(h.dot2)) {
-          h.dot2.shield.state = 0;
-          h.dot2.shield.alpha = 0;
-        }
-      }
-    }
-  }
-  for (var W in lines) {
-    var h = lines[W];
-    if (!zones[h.leftZoneId] && !zones[h.rightZoneId]) {
-      if (v(h.dot1) && v(h.dot2)) {
-        P[h.lineId] = true;
-      }
-    }
-  }
-  for (var W in P) {
-    if (!lines[W]) {
-      console.error("could not find line ", W);
-    }
-    h = lines[W];
-    delete lines[W];
-    if (_) {
-      _.removeLine(h, h.dot1.position, h.dot2.position);
-    }
-    B.removeChild(h);
-    h.dot1.lines.splice(h.dot1.lines.indexOf(h), 1);
-    h.dot2.lines.splice(h.dot2.lines.indexOf(h), 1);
-  }
-  for (var W in dots) {
-    if ((t = dots[W]).lines.length == 0) {
-      if (v(t)) {
-        L[W] = true;
-      }
-    } else {
-      for (var U = 0; U < t.lines.length; U++) {
-        if (!lines[t.lines[U].lineId]) {
-          console.error("dot has removed line", W, t, t.lines[U].lineId);
-        }
-      }
-    }
-  }
-  for (var W in L) {
-    var t = dots[W];
-    delete dots[W];
-    if (E) {
-      E.remove(t, t.position);
-    }
-    a.removeChild(t);
-    if (t.healthBar) {
-      p.removeChild(t.healthBar);
-    }
-    if (t.shield) {
-      a.removeChild(t.shield);
-    }
-    if (t.text) {
-      a.removeChild(t.text);
-    }
-  }
-}
-function wv(z, V) {
-  var l = "";
-  for (var D = 0; D < V; D++) {
-    l += z;
-  }
-  return l;
-}
-var Gv;
-var kv;
-var Iv;
-var Av = 0;
-function Ov() {
-  var z = "";
-  if (
-    customKeyboardCommands.SUPERPOWER.length >= 1 &&
-    customKeyboardCommands.SUPERPOWER[0] &&
-    Object.keys(customKeyboardCommands.SUPERPOWER[0]).length > 0
-  ) {
-    z = oL(customKeyboardCommands.SUPERPOWER[0]);
-  }
-  if (
-    customKeyboardCommands.SUPERPOWER.length >= 2 &&
-    customKeyboardCommands.SUPERPOWER[1] &&
-    Object.keys(customKeyboardCommands.SUPERPOWER[1]).length > 0
-  ) {
-    z +=
-      (z.length > 0 ? " or " : "") + oL(customKeyboardCommands.SUPERPOWER[1]);
-  }
-  var V = isSuperpowerActive
-    ? superpowerNames[selectedSuperpowerId] + " active"
-    : superpowerCharge >= 100
-      ? superpowerNames[selectedSuperpowerId] +
-        " ready, " +
-        (isMobile ? "double-tap" : "press " + z)
-      : "Recharging " + superpowerNames[selectedSuperpowerId] + "...";
-  if (document.getElementById("superpower-label").textContent != V) {
-    document.getElementById("superpower-label").textContent = V;
-  }
-  var l = Math.min(100, superpowerCharge) + "%";
-  if (document.getElementById("superpower-fuel-value").style.width != l) {
-    document.getElementById("superpower-fuel-value").style.width = l;
-  }
-}
-function useSuperpower() {
-  var z = new DataView(new ArrayBuffer(9));
-  z.setUint8(0, 7);
-  z.setFloat32(1, K.aimDirection);
-  z.setFloat32(5, K.aimDistance);
-  q.send(z.buffer);
-}
-function snapToGrid(z) {
-  if (gridSnapEnabled) {
-    return Math.round(z / nV) * nV + (nV / 2) * 0;
-  } else {
-    return z;
-  }
-}
-function zc(z) {
-  XV[z].parent.removeChild(XV[z]);
-  XV[z].usernameText.parent.removeChild(XV[z].usernameText);
-  if (XV[z].shield) {
-    XV[z].shield.parent.removeChild(XV[z].shield);
-  }
-  if (XV[z].badge) {
-    XV[z].badge.parent.removeChild(XV[z].badge);
-  }
-  var V = XV[z];
-  delete XV[z];
-  gD(z);
-  XV[z].position.set(V.x, V.y);
-  XV[z].rotation = V.rotation;
-}
-anime.easings.flashbangCurve = (z) =>
-  z < 0.5
-    ? anime.easings.easeInQuad(z * 2) / 2
-    : anime.easings.easeInQuad((0.5 - (z - 0.5)) * 2) + 0.5;
-var Vc = [];
-var lc = false;
-function Dc() {
-  for (var z = 0; z < Vc.length; z++) {
-    p.removeChild(Vc[z].playerText);
-    p.removeChild(Vc[z]);
-  }
-  Vc = [];
-  lc = false;
-}
-function vc(z) {
-  var V = window.innerWidth / 2;
-  var l = window.innerHeight / 2;
-  var D = (z.y - l) / (z.x - V);
-  var v = D * V;
-  var c = l / D;
-  if (-l <= v && v <= l) {
-    if (z.x > V) {
-      return {
-        x: window.innerWidth,
-        y: l + D * V,
-        s: 0,
-      };
-    } else {
-      return {
-        x: 0,
-        y: l - D * V,
-        s: 2,
-      };
-    }
-  } else if (-V <= c && c <= V) {
-    if (z.y > l) {
-      return {
-        x: V + l / D,
-        y: window.innerHeight,
-        s: 3,
-      };
-    } else {
-      return {
-        x: V - l / D,
-        y: 0,
-        s: 1,
-      };
-    }
-  } else {
-    return null;
-  }
-}
-function getLocationWithBuildDistance(z) {
-  if (n) {
-    return n;
-  }
-  var V = upgrades[4] / 2;
-  if (!isMobile && K.aimDistance > 0) {
-    V = Math.min(K.aimDistance, V);
-  }
-  var l = new PIXI.Point(
-    (z ? z.x : XV[HV].x) + V * Math.cos(K.aimDirection),
-    (z ? z.y : XV[HV].y) + V * Math.sin(K.aimDirection),
-  );
-  aD(l);
-  return l;
-}
-function Pc() {
-  if (!n) {
-    var z = getLocationWithBuildDistance();
-    if (isMapEditor) {
-      for (var V in dots) {
-        var l = dots[V];
-        if (l.owner == MV) {
-          (z = getLocationWithBuildDistance()).x = snapToGrid(z.x);
-          z.y = snapToGrid(z.y);
-          if (l.position.dst(z) < Iz) {
-            if (ownPlayer && ownPlayer != l) {
-              if (!EL(l, ownPlayer)) {
-                (D = new DataView(new ArrayBuffer(25))).setInt32(1, RL++);
-                D.setInt32(5, l.owner);
-                D.setInt32(9, ownPlayer.dotId);
-                D.setInt32(13, l.dotId);
-                D.setInt32(17, 0);
-                D.setInt32(21, 0);
-                gv(D);
-              }
-            }
-            ownPlayer = l;
-            playerLine.visible = true;
-            return;
-          }
-        }
-      }
-      var D = new DataView(new ArrayBuffer(27));
-      var v = RL++;
-      D.setInt32(1, v);
-      D.setInt32(5, MV);
-      D.setFloat32(9, snapToGrid(z.x));
-      D.setFloat32(13, snapToGrid(z.y));
-      D.setUint8(17, 1);
-      D.setUint8(18, 1);
-      D.setFloat32(19, 0);
-      D.setInt32(23, 0);
-      Pv(D);
-      if (ownPlayer != null) {
-        (D = new DataView(new ArrayBuffer(25))).setInt32(1, RL++);
-        D.setInt32(5, MV);
-        D.setInt32(9, ownPlayer.dotId);
-        D.setInt32(13, v);
-        D.setInt32(17, 0);
-        D.setInt32(21, 0);
-        gv(D);
-      }
-      ownPlayer = dots[v];
-      playerLine.visible = true;
-      sc = false;
-    } else {
-      (D = new DataView(new ArrayBuffer(1))).setUint8(0, 16);
-      q.send(D.buffer);
-      sc = false;
-    }
-  }
-}
-function upgrade(z, V) {
-  if (
-    document.getElementById("upgrade-block").classList.contains("ask-redo") &&
-    !V
-  ) {
-    BD(false);
-  }
-  if (upgradePointsToSpend <= 0) {
-    setTimeout(() => {
-      document.getElementById("upgrade-block").style.left = "-264px";
-      document.getElementById("upgrade-block").style.display = "none";
-    }, 300);
-  } else {
-    var l = new DataView(new ArrayBuffer(2));
-    l.setUint8(0, 5);
-    l.setUint8(1, z);
-    q.send(l.buffer);
-    if (upgrades[z] < possibleUpgrades[z] && --upgradePointsToSpend <= 0) {
-      anime({
-        targets: "#upgrade-block",
-        easing: "easeInQuad",
-        left: "-264px",
-        duration: 250,
-        complete: () => {
-          if (upgradePointsToSpend <= 0) {
-            document.getElementById("upgrade-block").style.left = "-264px";
-            document.getElementById("upgrade-block").style.display = "none";
-          }
-        },
-      });
-    }
-    if (window.event) {
-      window.event.preventDefault();
-    }
-  }
+function changeSkinTab(tab) {
+	document.getElementById(`skin-tab-${selectedSkinTab}`).className = 'skin-tab';
+	document.getElementById(`skin-tab-${tab}`).className = 'skin-tab selected';
+	selectedSkinTab = tab;
+	showSkins(true);
 }
 
-function Wc() {
-  var z = new DataView(new ArrayBuffer(5));
-  z.setUint8(0, 4);
-  z.setInt32(1, selectedSkin);
-  q.send(z.buffer);
+function createSkinTab(tab, label) {
+	const element = document.createElement('div');
+	element.id = `skin-tab-${tab}`;
+	element.className = `skin-tab${tab == selectedSkinTab ? ' selected' : ''}`;
+	element.innerHTML = label;
+	element.addEventListener('click', () => {
+		changeSkinTab(tab);
+	});
+	return element;
 }
 
-function gc() {
-  document.getElementById("respawn-gm2").style.display = "none";
-  showAlert(
-    (isMobile ? "Tap" : "Click") + " anywhere to spectate next player",
-    10000,
-  );
+// Player -1 is the one in the home page.
+function createSkinPreview(skinId, size, showName = false) {
+	playerSkins[-1] = skinId;
+	return htmlSkinPreview(-1, size, showName);
 }
 
-var tourneyOrganizerCode;
-var mc = false;
-function hc(z, V) {
-  if (q && q.readyState == 1) {
-    V ||= "";
-    var l = new DataView(new ArrayBuffer(3 + V.length * 2));
-    l.setUint8(0, 128);
-    l.setUint8(1, z);
-    writeString(l, 2, V);
-    q.send(l.buffer);
-    mc = true;
-  }
+function createUnknownSkinPreview() {
+	const preview = document.createElement('div');
+	preview.innerHTML = '?';
+	Object.assign(preview.style, {
+		width: '64px',
+		height: '64px',
+		position: 'relative',
+		display: 'inline-block',
+		lineHeight: '64px',
+		fontSize: '24px',
+	});
+	return preview;
 }
 
-var lastPingSentAtMs = 0;
+function replaceSkinPreview(index, skinId) {
+	const preview = skinPreviews[index];
+	const newPreview = createSkinPreview(
+		skinId,
+		preview.previewSize,
+		preview.showName,
+	);
+	if (preview.parentNode) {
+		preview.parentNode.replaceChild(newPreview, preview);
+		skinPreviews[index] = newPreview;
+	}
+}
 
-function tc() {
-  if (q && q.readyState === 1 && ((XV[HV] && !n) || mc)) {
-    const buffer = new ArrayBuffer(20);
-    const view = new DataView(buffer);
-    view.setUint8(0, 2);
+function getSelectedColor() {
+	return playerColors[selectedColor >= 0 ? selectedColor : 0];
+}
 
-    // Compose flags:
-    // shooting: 1, moving: 2, sV === 1: 4
-    const flags =
-      (K.shooting ? 1 : 0) + (K.moving ? 2 : 0) + (sV === 1 ? 4 : 0);
-    view.setUint8(1, flags);
-    view.setFloat32(2, K.moveDirection);
-    view.setFloat32(6, K.aimDirection);
-    view.setInt16(10, L || 0);
-    view.setFloat32(12, K.aimDistance);
-    q.send(buffer);
-    lastPingSentAtMs = Date.now();
-    pingSendTimes.push(lastPingSentAtMs);
-    pendingInputs.push({
-      turn: lz + ((L || 0) * 60) / 1000,
-      input: {
-        shooting: K.shooting,
-        moving: K.moving,
-        aimDirection: K.aimDirection,
-        moveDirection: K.moveDirection,
-      },
-    });
-    Fc = false;
-  }
-  if (isMapEditor) {
-    pendingInputs.push({
-      turn: lz,
-      input: {
-        shooting: K.shooting,
-        moving: K.moving,
-        aimDirection: K.aimDirection,
-        moveDirection: K.moveDirection,
-      },
-    });
-  }
+function showColors() {
+	playerColors.forEach((color, i) => {
+		const swatch = document.createElement('div');
+		swatch.className = 'color';
+		swatch.dataset.color = i;
+		swatch.style.backgroundColor = toCssColor(color);
+		swatch.addEventListener('click', () => {
+			changeSkinColor(i);
+		});
+		document.getElementById('color-list').appendChild(swatch);
+	});
 }
-var jc;
-var ac;
-var Bc;
-var Cc;
-var pc;
-var Yc;
-var oc;
-var Zc = 0;
-var Fc = false;
-function Kc(z) {
-  if ((e != 0 || isMapEditor) && (gameMode != 4 || !n)) {
-    vz = z.clientX;
-    cz = z.clientY;
-    if (XV[HV]) {
-      var V = Math.atan2(
-        cz - window.innerHeight / 2,
-        vz - window.innerWidth / 2,
-      );
-      XV[HV].rotation = V;
-      K.aimDirection = V;
-      K.aimDistance =
-        Math.sqrt(
-          (cz - window.innerHeight / 2) ** 2 +
-            (vz - window.innerWidth / 2) ** 2,
-        ) / U.scale.x;
-      if (gz == 1) {
-        K.moveDirection = V + (Rc ? Math.PI : 0);
-        K.moving = true;
-      }
-      if (cV) {
-        K.moveDirection = K.aimDirection;
-        K.moving = K.aimDistance > kz * 4;
-      }
-      var l = new Date().getTime();
-      if (l - Zc > 20) {
-        tc();
-        Zc = l;
-      } else {
-        Fc = true;
-      }
-    }
-    if (isMapEditor) {
-      var D = getLocationWithBuildDistance();
-      document.getElementById("defuse-editor-position").innerHTML =
-        snapToGrid(D.x).toFixed(2) + " " + snapToGrid(D.y).toFixed(2);
-    }
-  }
-}
-function nc(z) {
-  return (z.clientX - M.x) ** 2 + (z.clientY - M.y) ** 2 <= M.width ** 2;
-}
-function fc(z) {
-  if (e != 0) {
-    var isSpectating = !XV[HV] || !!n || !!trackedPlayerId;
-    if (isSpectating && gameMode != 2 && gameMode != 4) {
-      document.getElementById(
-        "respawn" + (gameMode == 2 ? "-gm2" : ""),
-      ).style.display = "block";
-    }
-    if (gameMode != 4 || !n) {
-      if (isSpectating) {
-        if (gameMode == 2 || mc || !trackedPlayerId) {
-          Tc();
-        }
-      } else {
-        var V = new Date().getTime();
-        var l = jl * 1;
-        if (z.type === "touchend" || z.type === "touchcancel") {
-          for (var D = 0; D < z.changedTouches.length; D++) {
-            var v = z.changedTouches[D];
-            if (jc && jc.identifier == v.identifier) {
-              K.moving = false;
-              tc();
-              b.visible = false;
-              X.visible = false;
-              jc = null;
-            } else if (Cc && Cc.identifier == v.identifier) {
-              K.shooting = false;
-              tc();
-              H.visible = false;
-              r.visible = false;
-              Cc = null;
-            } else if (Bc && Bc.identifier == v.identifier) {
-              sc = false;
-              Bc = null;
-            }
-            if (Yc && v.identifier == Yc.identifier && V - Yc.time < 250) {
-              if (
-                (W = Math.sqrt(
-                  (Yc.clientX - v.clientX) ** 2 + (Yc.clientY - v.clientY) ** 2,
-                )) <
-                jl * 0.2
-              ) {
-                if (oc && V - oc.time < 250) {
-                  if (
-                    (W = Math.sqrt(
-                      (oc.clientX - v.clientX) ** 2 +
-                        (oc.clientY - v.clientY) ** 2,
-                    )) <
-                    jl * 0.2
-                  ) {
-                    var c = K.aimDirection;
-                    var P = K.aimDistance;
-                    K.aimDirection = Math.atan2(
-                      v.clientY - window.innerHeight / 2,
-                      v.clientX - window.innerWidth / 2,
-                    );
-                    K.aimDistance =
-                      Math.sqrt(
-                        (window.innerWidth / 2 - v.clientX) ** 2 +
-                          (window.innerHeight / 2 - v.clientY) ** 2,
-                      ) / U.scale.x;
-                    useSuperpower();
-                    c = K.aimDirection = c;
-                    P = K.aimDistance = P;
-                  }
-                }
-                (oc = {
-                  clientX: v.clientX,
-                  clientY: v.clientY,
-                  identifier: v.identifier,
-                }).time = V;
-              }
-            }
-          }
-        } else if (z.type === "touchstart") {
-          for (D = 0; D < z.changedTouches.length; D++) {
-            v = z.changedTouches[D];
-            (Yc = {
-              clientX: v.clientX,
-              clientY: v.clientY,
-              identifier: v.identifier,
-            }).time = V;
-            if (nc(v) && !K.shooting) {
-              if ((V = new Date().getTime()) - dc > 200) {
-                Pc();
-                dc = V;
-              } else {
-                sc = true;
-              }
-              Yc = null;
-            } else if (v.clientX <= window.innerWidth / 2) {
-              jc = {
-                clientX: v.clientX,
-                clientY: v.clientY,
-                identifier: v.identifier,
-              };
-              b.width = l;
-              b.height = l;
-              b.x = jc.clientX;
-              b.y = jc.clientY;
-              X.width = l / 2;
-              X.height = l / 2;
-              X.x = jc.clientX;
-              X.y = jc.clientY;
-              b.visible = true;
-              X.visible = true;
-            } else {
-              Cc = {
-                clientX: v.clientX,
-                clientY: v.clientY,
-                identifier: v.identifier,
-              };
-              H.width = l;
-              H.height = l;
-              H.x = Cc.clientX;
-              H.y = Cc.clientY;
-              r.width = l / 2;
-              r.height = l / 2;
-              r.x = Cc.clientX;
-              r.y = Cc.clientY;
-              H.visible = true;
-              r.visible = true;
-            }
-          }
-        } else if (z.type === "touchmove") {
-          for (D = 0; D < z.changedTouches.length; D++) {
-            v = z.changedTouches[D];
-            if (jc && v.identifier == jc.identifier && XV[HV]) {
-              ac = {
-                clientX: v.clientX,
-                clientY: v.clientY,
-                identifier: v.identifier,
-              };
-              X.x = ac.clientX;
-              X.y = ac.clientY;
-              if (
-                (W = Math.sqrt(
-                  (ac.clientX - jc.clientX) ** 2 +
-                    (ac.clientY - jc.clientY) ** 2,
-                )) >=
-                l * 0.2
-              ) {
-                var L = Math.atan2(
-                  ac.clientY - jc.clientY,
-                  ac.clientX - jc.clientX,
-                );
-                K.moveDirection = L;
-                K.moving = true;
-                if ((V = new Date().getTime()) - Zc > 20) {
-                  tc();
-                  Zc = V;
-                } else {
-                  Fc = true;
-                }
-                if (W >= l * 0.4) {
-                  X.x = b.x + Math.cos(L) * l * 0.4;
-                  X.y = b.y + Math.sin(L) * l * 0.4;
-                  jc.clientX =
-                    v.clientX + Math.cos(L + Math.PI) * Math.min(W, l);
-                  jc.clientY =
-                    v.clientY + Math.sin(L + Math.PI) * Math.min(W, l);
-                  b.x = jc.clientX;
-                  b.y = jc.clientY;
-                }
-              }
-            } else if (Cc && v.identifier == Cc.identifier && XV[HV]) {
-              pc = {
-                clientX: v.clientX,
-                clientY: v.clientY,
-                identifier: v.identifier,
-              };
-              r.x = pc.clientX;
-              r.y = pc.clientY;
-              var W = Math.sqrt(
-                (pc.clientX - Cc.clientX) ** 2 + (pc.clientY - Cc.clientY) ** 2,
-              );
-              L = Math.atan2(pc.clientY - Cc.clientY, pc.clientX - Cc.clientX);
-              K.aimDirection = L;
-              XV[HV].rotation = L;
-              K.shooting = true;
-              if ((V = new Date().getTime()) - Zc > 20) {
-                tc();
-                Zc = V;
-              } else {
-                Fc = true;
-              }
-              if (W >= l * 0.4) {
-                r.x = H.x + Math.cos(L) * l * 0.4;
-                r.y = H.y + Math.sin(L) * l * 0.4;
-              }
-            }
-          }
-        }
-        z.preventDefault();
-      }
-    }
-  }
-}
-function Tc(z, V) {
-  var l = new DataView(new ArrayBuffer(2 + (z ? 4 : 0)));
-  l.setUint8(0, 12);
-  l.setUint8(1, V ? 1 : 0);
-  if (z) {
-    l.setInt32(2, z);
-  }
-  q.send(l.buffer);
-}
-var dc = 0;
-var sc = false;
-function Jc(z) {
-  var isSpectating = !XV[HV] || !!n || !!trackedPlayerId;
-  if (!mc && isSpectating && !Qv && gameMode != 2 && gameMode != 4) {
-    document.getElementById("respawn").style.display = "block";
-  }
-  if ((e != 0 || isMapEditor) && (gameMode != 4 || !n)) {
-    if (isSpectating) {
-      if (gameMode == 2 || mc || !trackedPlayerId) {
-        Tc();
-      }
-    } else {
-      if (JL[z.button] !== undefined) {
-        rc(JL[z.button]);
-        z.preventDefault();
-      }
-      window.focus();
-      var V = document.getElementById("chat-input");
-      if (V && document.activeElement == V) {
-        document.getElementById("chat-block").classList.remove("typing");
-        V.blur();
-      }
-    }
-  }
-}
-function xc(z) {
-  if (e != 0 || isMapEditor) {
-    if (
-      (!isMapEditor ||
-        !z.target.parentElement ||
-        z.target.parentElement.id != "defuse-help-content") &&
-      (gameMode != 4 || !n)
-    ) {
-      if (JL[z.button] !== undefined) {
-        Mc(JL[z.button]);
-      }
-    }
-  }
-}
-var Sc = [false, false, false, false];
-var Rc = false;
-var yc = false;
-var bc = false;
-function Xc() {
-  if ((mc || XV[HV]) && gz != 1) {
-    if (Sc[0] || Sc[1] || Sc[2] || Sc[3]) {
-      var z = 0;
-      var V = 0;
-      if (Sc[0]) {
-        V -= 1;
-      } else if (Sc[1]) {
-        V += 1;
-      }
-      if (Sc[2]) {
-        z -= 1;
-      } else if (Sc[3]) {
-        z += 1;
-      }
-      var l = Math.atan2(V, z);
-      if (!K.moving || K.moveDirection != l) {
-        K.moving = true;
-        K.moveDirection = l;
-        tc();
-      }
-      if (mc) {
-        trackedPlayerId = 0;
-      }
-    } else {
-      K.moving = false;
-      tc();
-    }
-  }
-}
-var Hc = false;
-function rc(z) {
-  switch (z) {
-    case "MUP":
-      Sc[0] = true;
-      Xc();
-      break;
-    case "MDOWN":
-      Sc[1] = true;
-      Xc();
-      break;
-    case "MLEFT":
-      Sc[2] = true;
-      Xc();
-      break;
-    case "MRIGHT":
-      Sc[3] = true;
-      Xc();
-      break;
-    case "TLEFT":
-      yc = true;
-      break;
-    case "TRIGHT":
-      bc = true;
-      break;
-    case "SHOOT":
-      K.shooting = true;
-      tc();
-      playerLine.visible = false;
-      break;
-    case "BUILD":
-      if (!Hc && !K.shooting) {
-        Hc = true;
-        const now = Date.now();
-        if (now - dc > 200) {
-          Pc();
-          dc = now;
-        } else {
-          sc = true;
-        }
-      }
-      break;
-    case "SUPERPOWER":
-      if (!isSuperpowerActive) {
-        useSuperpower();
-      }
-  }
-}
-function Mc(z) {
-  switch (z) {
-    case "MUP":
-      Sc[0] = false;
-      Xc();
-      break;
-    case "MDOWN":
-      Sc[1] = false;
-      Xc();
-      break;
-    case "MLEFT":
-      Sc[2] = false;
-      Xc();
-      break;
-    case "MRIGHT":
-      Sc[3] = false;
-      Xc();
-      break;
-    case "TLEFT":
-      yc = false;
-      break;
-    case "TRIGHT":
-      bc = false;
-      break;
-    case "SHOOT":
-      K.shooting = false;
-      tc();
-      playerLine.visible = !!ownPlayer;
-      if (isMapEditor) {
-        ownPlayer = null;
-        playerLine.visible = false;
-        for (var V in dots) {
-          var l = dots[V];
-          var D = getLocationWithBuildDistance();
-          D.x = snapToGrid(D.x);
-          D.y = snapToGrid(D.y);
-          if (l.position.dst(D) < Iz) {
-            var v = new DataView(new ArrayBuffer(9));
-            v.setInt32(1, l.dotId);
-            v.setInt32(5, 0);
-            Tv(v);
-            return;
-          }
-        }
-      }
-      break;
-    case "BUILD":
-      Hc = false;
-      break;
-    case "MOVEWMOUSE":
-      if (vV) {
-        Ec++;
-        cV = !cV;
-        kc();
-        K.moving = false;
-        tc();
-        if (Ec < 4) {
-          showAlert(
-            "Move with mouse " +
-              (cV ? "ENABLED" : "DISABLED") +
-              (customKeyboardCommands.MOVEWMOUSE.length > 0 &&
-              customKeyboardCommands.MOVEWMOUSE[0] &&
-              Object.keys(customKeyboardCommands.MOVEWMOUSE[0]).length > 0
-                ? " (shortcut: " +
-                  oL(customKeyboardCommands.MOVEWMOUSE[0]) +
-                  ")"
-                : ""),
-            2000,
-          );
-        }
-      }
-      break;
-    case "TEAMMATES":
-      if (gameMode == 1 || gameMode == 2) {
-        if (lc) {
-          Dc();
-        } else {
-          Dc();
-          lc = true;
-        }
-      }
-  }
-}
-function uc(z) {
-  if (
-    z.isTrusted &&
-    z instanceof KeyboardEvent &&
-    (e != 0 || isMapEditor) &&
-    (gameMode != 4 || !n)
-  ) {
-    var V = typeof z.code === "string" && z.code.length > 0;
-    var l = document.getElementById("chat-input");
-    if (!l || document.activeElement != l) {
-      if (z.metaKey) {
-        return;
-      }
-      if (V && dL[z.code]) {
-        rc(dL[z.code]);
-      } else if ((V && z.code == "Digit1") || (!V && z.keyCode == 49)) {
-        upgrade(0);
-      } else if ((V && z.code == "Digit2") || (!V && z.keyCode == 50)) {
-        upgrade(1);
-      } else if ((V && z.code == "Digit3") || (!V && z.keyCode == 51)) {
-        upgrade(2);
-      } else if ((V && z.code == "Digit4") || (!V && z.keyCode == 52)) {
-        upgrade(3);
-      } else if ((V && z.code == "Digit5") || (!V && z.keyCode == 53)) {
-        upgrade(4);
-      } else if ((V && z.code == "Digit6") || (!V && z.keyCode == 54)) {
-        upgrade(5);
-      } else if ((V && z.code == "Digit7") || (!V && z.keyCode == 55)) {
-        upgrade(6);
-      } else if (z.keyCode == 66) {
-        if (
-          (D = document.getElementById("xp-block")).style.opacity &&
-          D.style.opacity != 1
-        ) {
-          if (D.style.opacity == 0) {
-            D.style.opacity = 1;
-          } else if (D.style.opacity == 0.5) {
-            D.style.opacity = 0;
-          }
-        } else {
-          D.style.opacity = 0.5;
-        }
-      } else if (z.keyCode == 76) {
-        var D;
-        if (
-          (D = document.getElementById("leaderboard-block")).style.opacity &&
-          D.style.opacity != 1
-        ) {
-          if (D.style.opacity == 0) {
-            D.style.opacity = 1;
-          } else if (D.style.opacity == 0.5) {
-            D.style.opacity = 0;
-          }
-        } else {
-          D.style.opacity = 0.5;
-        }
-      } else if (z.keyCode == 73) {
-        document.getElementById("settings-popup").style.display =
-          document.getElementById("settings-popup").style.display == "block"
-            ? "none"
-            : "block";
-      } else if (
-        z.keyCode != 9 &&
-        (!(z.keyCode >= 65) || !(z.keyCode <= 90)) &&
-        z.keyCode != 60
-      ) {
-        return;
-      }
-    }
-  }
-}
-var Ec = 0;
-function _c(z) {
-  if (z.isTrusted && z instanceof KeyboardEvent) {
-    var V = gameMode == 4 && !!n;
-    if (e != 0 || isMapEditor || V) {
-      var l = document.getElementById("chat-input");
-      var D = l && document.activeElement == l;
-      var v = typeof z.code === "string" && z.code.length > 0;
-      if (V) {
-        if (z.keyCode == 13) {
-          if (D) {
-            if (l.value.length > 0) {
-              HD(l.value);
-            }
-            l.value = "";
-            l.blur();
-          } else {
-            showChatInput();
-          }
-        }
-      } else if (D) {
-        if (z.keyCode == 13) {
-          if (l.value.length > 0) {
-            HD(l.value);
-          }
-          l.value = "";
-          l.blur();
-          document.getElementById("chat-block").classList.remove("typing");
-        }
-      } else if (v && dL[z.code]) {
-        Mc(dL[z.code]);
-      } else if (mc && ((v && z.code == "KeyJ") || (!v && z.keyCode == 74))) {
-        var c = document.getElementById("xp-block");
-        c.style.display = c.style.display == "block" ? "none" : "block";
-        c.getElementsByClassName("xp-bar")[0].style.display = "none";
-        c.getElementsByClassName("text")[1].style.display = "none";
-        var P = "";
-        for (var L = 0; L < _V; L++) {
-          var W = AV[L + (Pz >= 1 ? 1 : 0)];
-          if (W == 16252714) {
-            W = 13817893;
-          }
-          var g = Bl(W, 0.2);
-          P +=
-            '<div class="bar" id="map-control-bar-team-' +
-            ((Pz >= 1 ? 1 : 0) + L) +
-            '" style="background: linear-gradient(to bottom, ' +
-            HP(W) +
-            ", " +
-            HP(g) +
-            ');"></div>';
-        }
-        document.getElementById("score-bars").innerHTML = P;
-      } else if (mc && ((v && z.code == "KeyI") || (!v && z.keyCode == 73))) {
-        var q = document.getElementById("fps");
-        q.style.display = q.style.display == "block" ? "none" : "block";
-      } else if (mc && ((v && z.code == "KeyO") || (!v && z.keyCode == 79))) {
-        hc(2);
-      } else if (mc && ((v && z.code == "KeyR") || (!v && z.keyCode == 82))) {
-        hc(5);
-      } else if (mc && ((v && z.code == "KeyT") || (!v && z.keyCode == 84))) {
-        clearInterval(hD);
-        hD = null;
-      } else if (mc && ((v && z.code == "KeyY") || (!v && z.keyCode == 89))) {
-        clearInterval(UD);
-      } else if (mc && ((v && z.code == "KeyN") || (!v && z.keyCode == 78))) {
-        hc(6);
-      } else if (mc && ((v && z.keyCode == 77) || (!v && z.keyCode == 77))) {
-        if (minimapCanvas.style.transform == "none") {
-          document.getElementById("minimap").style.width =
-            minimapCanvas.width * 0.375 + "px";
-          document.getElementById("minimap").style.height =
-            minimapCanvas.height * 0.375 + "px";
-          minimapCanvas.style.transform = "scale(0.375)";
-        } else {
-          document.getElementById("minimap").style.width =
-            minimapCanvas.width + "px";
-          document.getElementById("minimap").style.height =
-            minimapCanvas.height + "px";
-          minimapCanvas.style.transform = "none";
-        }
-      } else if (mc && ((v && z.keyCode == 70) || (!v && z.keyCode == 70))) {
-        var m = Math.min(window.innerWidth, window.innerHeight) - 32;
-        document.getElementById("minimap").style.width = m + "px";
-        document.getElementById("minimap").style.height =
-          `${(m / minimapCanvas.width) * minimapCanvas.height}px`;
-        minimapCanvas.style.transform = `scale(${m / 256})`;
-      } else if (mc && ((v && z.code == "KeyH") || (!v && z.keyCode == 72))) {
-        var adminList = document.getElementById("admin-player-list");
-        if (adminList) {
-          document.body.removeChild(adminList);
-        } else {
-          hc(8);
-        }
-      } else if (z.keyCode == 13) {
-        showChatInput();
-      } else if (z.code == "KeyP") {
-        showAlert(`grid version = ${(Gc = (Gc + 1) % 2)}`, 3000);
-        kc();
-      } else if (z.code == "KeyO" && !isMapEditor) {
-        showAlert(`interpolation = ${(CP = !CP)}`, 3000);
-      }
-    }
-  }
-}
-function showChatInput() {
-  var z = document.getElementById("chat-input");
-  if (!LV && (gameMode == 1 || gameMode == 2 || gameMode == 4 || mc)) {
-    bD();
-    document.getElementById("chat-block").classList.add("typing");
-    document.getElementById("chat-history-full").scrollTop =
-      document.getElementById("chat-history-full").scrollHeight;
-    z.focus();
-    Sc = [false, false, false, false];
-    Xc();
-  }
-}
-function wc(z) {}
-var Gc = 1; // The second grid. The live client starts with 0.
-function kc() {
-  h.resize(window.innerWidth, window.innerHeight);
-  lV = Nz;
-  DV = zV;
-  var z = window.innerWidth / window.innerHeight;
-  if (lV < DV * z) {
-    DV = lV / z;
-  } else {
-    lV = DV * z;
-  }
-  if (isMobile) {
-    jl = Math.min(tl().dpcm(), window.innerHeight / 6);
-    lV *= 0.75;
-    DV *= 0.75;
-    if (M) {
-      M.width = jl * 1;
-      M.height = jl * 1;
-      M.x = window.innerWidth - jl * 0.75;
-      M.y = window.innerHeight - jl * 0.75;
-      M.visible = true;
-    }
-  }
-  if (e != 0 || isMapEditor) {
-    var V = XV[HV] || XV[trackedPlayerId] || n;
-    if (V) {
-      var l = V.x - lV / 2;
-      var D = V.y - DV / 2;
-      var v = window.innerWidth / lV;
-      var c = window.innerHeight / DV;
-      U.setTransform(-l * v, -D * c, v, c, 0, 0, 0, 0, 0);
-    }
-    t.removeChildren();
-    var P = 1 / v;
-    if (P <= 1) {
-      var L = Math.round(nV / P) * P;
-      if (L <= 0) {
-        L = 0.000001;
-      }
-      var W = Math.floor(window.innerWidth / L / v) + 2;
-      var g = Math.floor(window.innerHeight / L / c) + 2;
-      if (Gc == 0) {
-        for (var q = 0; q <= W; q++) {
-          (m = new PIXI.Sprite(F.gridpixel)).width = 1 / v;
-          m.height = Math.min(ez, g * L);
-          m.x = q * L;
-          m.y = 0;
-          if (m.x <= Oz) {
-            t.addChild(m);
-          }
-          if (iV != 0 || (q != 0 && q != W && m.x != Oz)) {
-            m.tint = PV ? 2236962 : 14540253;
-          } else {
-            m.tint = 4473924;
-          }
-        }
-        for (q = 0; q <= g; q++) {
-          var m;
-          (m = new PIXI.Sprite(F.gridpixel)).width = Math.min(Oz, W * L);
-          m.height = 1 / c;
-          m.x = 0;
-          m.y = q * L;
-          if (m.y <= ez) {
-            t.addChild(m);
-          }
-          if (iV != 0 || (q != 0 && q != g && m.y != ez)) {
-            m.tint = PV ? 2236962 : 14540253;
-          } else {
-            m.tint = 4473924;
-          }
-        }
-        var a = t.children[0];
-        t.removeChild(a);
-        t.addChild(a);
-      } else if (Gc == 1) {
-        var B = new PIXI.Graphics();
-        for (q = 0; q <= W; q++) {
-          if (iV != 0 || (q != 0 && q != W)) {
-            B.lineStyle(1 / v / 2 / 2, PV ? 4473924 : 8947848);
-          } else {
-            B.lineStyle(1 / v, PV ? 8947848 : 4473924);
-          }
-          B.moveTo(q * L, 0).lineTo(q * L, g * L);
-        }
-        for (q = 0; q <= g; q++) {
-          if (iV != 0 || (q != 0 && q != g)) {
-            B.lineStyle(1 / v / 2 / 2, PV ? 4473924 : 8947848);
-          } else {
-            B.lineStyle(1 / v, PV ? 8947848 : 4473924);
-          }
-          B.moveTo(0, q * L).lineTo(W * L, q * L);
-        }
-        // Not in the live client: on a map smaller than the screen, its second grid sticks
-        // out past the left and top edge. This draws it again, cut at the edge of the map.
-        var right = Math.min(Oz, W * L);
-        var bottom = Math.min(ez, g * L);
-        if (right < W * L || bottom < g * L) {
-          var line = (edge, x1, y1, x2, y2) => {
-            if (edge && iV == 0) {
-              B.lineStyle(1 / v, PV ? 8947848 : 4473924);
-            } else {
-              B.lineStyle(1 / v / 2 / 2, PV ? 4473924 : 8947848);
-            }
-            B.moveTo(x1, y1).lineTo(x2, y2);
-          };
-          B.clear();
-          for (q = 0; q * L < right; q++) {
-            line(q == 0, q * L, 0, q * L, bottom);
-          }
-          for (q = 0; q * L < bottom; q++) {
-            line(q == 0, 0, q * L, right, q * L);
-          }
-          line(true, right, 0, right, bottom);
-          line(true, 0, bottom, right, bottom);
-        }
-        t.addChild(B);
-      }
-    }
-    if (iV == 0) {
-      j.removeChildren();
-    } else if (iV == 1) {
-      j.removeChildren();
-      (C = new PIXI.Graphics()).lineStyle(1 / v, 4473924, 1, 0.5);
-      C.moveTo(0, ez / 2)
-        .lineTo(Oz / 4, 0)
-        .lineTo((Oz * 3) / 4, 0)
-        .lineTo(Oz, ez / 2)
-        .lineTo((Oz * 3) / 4, ez)
-        .lineTo(Oz / 4, ez)
-        .lineTo(0, ez / 2);
-      j.addChild(C);
-    } else if (iV == 2) {
-      var C;
-      j.removeChildren();
-      (C = new PIXI.Graphics()).lineStyle(1 / v, 4473924, 1, 0.5);
-      C.drawEllipse(Oz / 2, ez / 2, Oz / 2, ez / 2);
-      j.addChild(C);
-    }
-    for (q = 0; q < Y.children.length; q++) {
-      if (Y.children[q] instanceof PIXI.Text) {
-        Y.children[q].scale.set(1 / U.scale.x);
-        Y.children[q].style.fontSize = Math.round(window.innerHeight / 60);
-      }
-    }
-    if (u) {
-      R.removeChild(u);
-    }
-    if (cV) {
-      (u = new PIXI.Sprite(F.shoot)).width = kz * 4 * 2 * U.scale.x;
-      u.height = kz * 4 * 2 * U.scale.y;
-      u.tint = PV ? 16777215 : 0;
-      u.alpha = 0.1;
-      u.anchor.set(0.5);
-      u.position.set(window.innerWidth / 2, window.innerHeight / 2);
-      R.addChild(u);
-    }
-  }
-}
-function Ic(z, V, l) {
-  var D = new PIXI.Text(l, {
-    fontFamily: "Arial",
-    fontSize: 26,
-    fontWeight: 700,
-    fill: PV ? 16777215 : Bl(generateColor(HV), -0.7),
-    align: "center",
-  });
-  D.x = z;
-  D.y = V;
-  D.anchor.set(0.5);
-  D.scale.set(0.03);
-  a.addChild(D);
-  anime({
-    targets: D,
-    y: V - 5,
-    alpha: {
-      value: 0,
-      easing: "easeInQuad",
-    },
-    easing: "linear",
-    duration: 1000,
-    complete: ((z) => () => {
-      a.removeChild(z);
-    })(D),
-  });
-}
-function Ac() {}
-function Oc(z) {
-  z;
-}
-function ec(z) {
-  while (z < Math.PI * 2) {
-    z += Math.PI * 2;
-  }
-  while (z > Math.PI * 2) {
-    z -= Math.PI * 2;
-  }
-  return z;
-}
-var ownPlayer = null;
-function zP(z, V, l) {
-  this.gridSize = l;
-  var D = Math.ceil((z + 1) / l);
-  var v = Math.ceil((V + 1) / l);
-  this.grid = [];
-  for (var c = 0; c < D; c++) {
-    this.grid[c] = [];
-    for (var P = 0; P < v; P++) {
-      this.grid[c][P] = new Set();
-    }
-  }
-}
-function VP(z, V, l, D) {
-  var v = 0;
-  var c = Math.abs(l - z);
-  var P = Math.abs(D - V);
-  var L = c * 2;
-  var W = P * 2;
-  var g = z < l ? 1 : -1;
-  var q = V < D ? 1 : -1;
-  var m = z;
-  var h = V;
-  var U = [];
-  if (c >= P) {
-    while ((U.push(m, h), m != l)) {
-      m += g;
-      if ((v += W) > c) {
-        h += q;
-        v -= L;
-      }
-    }
-  } else {
-    while ((U.push(m, h), h != D)) {
-      h += q;
-      if ((v += L) > P) {
-        m += g;
-        v -= W;
-      }
-    }
-  }
-  return U;
-}
-function lP(z, V, l, D, v) {
-  var c = (l.x - z.x) * (V.x - z.x) + (l.y - z.y) * (V.y - z.y);
-  var P = z.dst(V);
-  if ((c /= P * P) < 0) {
-    var L = new PIXI.Point(z.x, z.y);
-  } else if (c > 1) {
-    L = new PIXI.Point(V.x, V.y);
-  } else {
-    var W = new PIXI.Point(V.x, V.y).sub(z);
-    L = new PIXI.Point(z.x, z.y).add(W.scl(c));
-  }
-  if ((P = L.dst(l)) < D) {
-    v.copy(L);
-    v.sub(l).nor();
-    return D - P;
-  } else {
-    return Infinity;
-  }
-}
-function DP(z, V) {
-  var l = new PIXI.Point();
-  z.lastX = z.x;
-  z.lastY = z.y;
-  var D = V
-    ? (1 + (upgrades[0] * 0.3) / 8) *
-      (selectedSuperpowerId == 1 && isSuperpowerActive ? 1.5 : 1)
-    : 1;
-  if (z.moving) {
-    z.sx += (Math.cos(z.moveDirection) * TV * D * 1) / 60;
-    z.sy += (Math.sin(z.moveDirection) * TV * D * 1) / 60;
-  } else {
-    var v = Math.sqrt(z.sx * z.sx + z.sy * z.sy);
-    var c = Math.atan2(z.sy, z.sx) + Math.PI;
-    z.sx += Math.cos(c) * Math.min(v, ($V * D * 1) / 60);
-    z.sy += Math.sin(c) * Math.min(v, ($V * D * 1) / 60);
-  }
-  var P = Math.sqrt(z.sx * z.sx + z.sy * z.sy);
-  var L = fV * D;
-  if (P > L) {
-    c = Math.atan2(z.sy, z.sx);
-    z.sx = Math.cos(c) * L;
-    z.sy = Math.sin(c) * L;
-  }
-  z.x += (z.sx * 1) / 60;
-  z.y += (z.sy * 1) / 60;
-  aD(z.position);
-  if (z.moving && (Pz >= 1 || gameMode == 2) && uV[z.playerId] != 1) {
-    if (_) {
-      for (
-        var W = _.getAllInRange(z.position, 1, 1), g = 0;
-        g < W.length;
-        g++
-      ) {
-        if ((h = W[g]).owner == 1) {
-          var q = lP(
-            h.dot1.position,
-            h.dot2.position,
-            z.position,
-            (kz / GV) * QV,
-            l,
-          );
-          if (isFinite(q)) {
-            z.x = z.lastX + l.x * dV * -0.25;
-            z.y = z.lastY + l.y * dV * -0.25;
-            break;
-          }
-        }
-      }
-    } else {
-      for (var m in lines) {
-        var h;
-        if ((h = lines[m]).owner == 1) {
-          q = lP(
-            h.dot1.position,
-            h.dot2.position,
-            z.position,
-            (kz / GV) * QV,
-            l,
-          );
-          if (isFinite(q)) {
-            z.x = z.lastX + l.x * dV * -0.25;
-            z.y = z.lastY + l.y * dV * -0.25;
-            break;
-          }
-        }
-      }
-    }
-  }
-}
-function vP(z, V, l) {
-  return (z.x - V.x) * (l.y - V.y) - (z.y - V.y) * (l.x - V.x);
-}
-function cP(z, V) {
-  if (
-    z.position.dst(V.position) < Iz + Az &&
-    V.shield &&
-    V.shield.state == 1 &&
-    z.lastPosition
-  ) {
-    var l = ((z, V, l, D) => {
-      var v = V.x - z.x;
-      var c = V.y - z.y;
-      var P = l.x - z.x;
-      var L = l.y - z.y;
-      var W = v * v + c * c;
-      var g = (v * P + c * L) / W;
-      var q = g * g - (P * P + L * L - D * D) / W;
-      if (q < 0) {
-        return null;
-      }
-      var m = Math.sqrt(q);
-      var h = -g + m;
-      var U = -g - m;
-      var t = new PIXI.Point(z.x - v * h, z.y - c * h);
-      if (t.dst(z) <= z.dst(V)) {
-        return t;
-      } else if (q == 0) {
-        console.error("error getCircleSegmentIntersectionPoint", z, V, l, D);
-        return null;
-      } else {
-        t.set(z.x - v * U, z.y - c * U);
-        return t;
-      }
-    })(z.lastPosition, z.position, V.position, Iz + Az);
-    if (l) {
-      var D = z.position.cpy().sub(z.lastPosition);
-      var v = V.position.cpy().sub(l).nor();
-      var c = D.cpy().sub(v.cpy().scl(D.dot(v) * 2));
-      var P = z.position.cpy();
-      z.position.set(l.x, l.y);
-      z.position.add(c.nor().scl(l.dst(P)));
-      var L = Math.sqrt(z.sx * z.sx + z.sy * z.sy);
-      c.nor().scl(L);
-      z.sx = c.x;
-      z.sy = c.y;
-      return true;
-    }
-  }
-  return false;
-}
-zP.prototype.add = function (z, V) {
-  this.grid[Math.floor(V.x / this.gridSize)][
-    Math.floor(V.y / this.gridSize)
-  ].add(z);
-};
-zP.prototype.addLine = function (z, V, l) {
-  for (
-    var D = VP(
-        Math.floor(V.x / this.gridSize),
-        Math.floor(V.y / this.gridSize),
-        Math.floor(l.x / this.gridSize),
-        Math.floor(l.y / this.gridSize),
-      ),
-      v = 0;
-    v < D.length;
-    v += 2
-  ) {
-    this.grid[D[v]][D[v + 1]].add(z);
-  }
-};
-zP.prototype.remove = function (z, V) {
-  this.grid[Math.floor(V.x / this.gridSize)][
-    Math.floor(V.y / this.gridSize)
-  ].delete(z);
-};
-zP.prototype.removeLine = function (z, V, l) {
-  for (
-    var D = VP(
-        Math.floor(V.x / this.gridSize),
-        Math.floor(V.y / this.gridSize),
-        Math.floor(l.x / this.gridSize),
-        Math.floor(l.y / this.gridSize),
-      ),
-      v = 0;
-    v < D.length;
-    v += 2
-  ) {
-    this.grid[D[v]][D[v + 1]].delete(z);
-  }
-};
-zP.prototype.update = function (z, V, l) {
-  var D = Math.floor(V.x / this.gridSize);
-  var v = Math.floor(V.y / this.gridSize);
-  var c = Math.floor(l.x / this.gridSize);
-  var P = Math.floor(l.y / this.gridSize);
-  if (D != c || v != P) {
-    this.grid[D][v].delete(z);
-    this.grid[c][P].add(z);
-  }
-};
-zP.prototype.getAllInRange = function (z, V, l) {
-  var D = new Set();
-  var v = Math.floor(z.x / this.gridSize);
-  var c = Math.floor(z.y / this.gridSize);
-  for (var P = -V; P <= V; P++) {
-    for (var L = -l; L <= l; L++) {
-      if (
-        v + P >= 0 &&
-        v + P < this.grid.length &&
-        c + L >= 0 &&
-        c + L < this.grid[0].length
-      ) {
-        this.grid[v + P][c + L].forEach((z) => {
-          D.add(z);
-        });
-      }
-    }
-  }
-  var W = [];
-  D.forEach((z) => {
-    W.push(z);
-  });
-  return W;
-};
-PIXI.ObservablePoint.prototype.dst = function (z) {
-  var V = z.x - this.x;
-  var l = z.y - this.y;
-  return Math.sqrt(V * V + l * l);
-};
-PIXI.ObservablePoint.prototype.dst2 = function (z) {
-  var V = z.x - this.x;
-  var l = z.y - this.y;
-  return V * V + l * l;
-};
-PIXI.ObservablePoint.prototype.dst2XY = function (z, V) {
-  var l = z - this.x;
-  var D = V - this.y;
-  return l * l + D * D;
-};
-PIXI.ObservablePoint.prototype.sub = function (z) {
-  this.x -= z.x;
-  this.y -= z.y;
-  return this;
-};
-PIXI.ObservablePoint.prototype.add = function (z) {
-  this.x += z.x;
-  this.y += z.y;
-  return this;
-};
-PIXI.ObservablePoint.prototype.scl = function (z) {
-  this.x *= z;
-  this.y *= z;
-  return this;
-};
-PIXI.ObservablePoint.prototype.len = function (z) {
-  return Math.sqrt(this.x * this.x + this.y * this.y);
-};
-PIXI.ObservablePoint.prototype.len2 = function (z) {
-  return this.x * this.x + this.y * this.y;
-};
-PIXI.ObservablePoint.prototype.nor = function () {
-  var z = this.len2();
-  if (z == 0 || z == 1) {
-    return this;
-  } else {
-    return this.scl(1 / Math.sqrt(z));
-  }
-};
-PIXI.ObservablePoint.prototype.cpy = function () {
-  return new PIXI.Point(this.x, this.y);
-};
-PIXI.ObservablePoint.prototype.rotate90 = function (z) {
-  var V = this.x;
-  if (z >= 0) {
-    this.x = -this.y;
-    this.y = V;
-  } else {
-    this.x = this.y;
-    y = -V;
-  }
-  return this;
-};
-PIXI.ObservablePoint.prototype.dot = function (z) {
-  return this.x * z.x + this.y * z.y;
-};
-PIXI.Point.prototype.dst = PIXI.ObservablePoint.prototype.dst;
-PIXI.Point.prototype.dst2 = PIXI.ObservablePoint.prototype.dst2;
-PIXI.Point.prototype.dst2XY = PIXI.ObservablePoint.prototype.dst2XY;
-PIXI.Point.prototype.sub = PIXI.ObservablePoint.prototype.sub;
-PIXI.Point.prototype.add = PIXI.ObservablePoint.prototype.add;
-PIXI.Point.prototype.scl = PIXI.ObservablePoint.prototype.scl;
-PIXI.Point.prototype.len = PIXI.ObservablePoint.prototype.len;
-PIXI.Point.prototype.len2 = PIXI.ObservablePoint.prototype.len2;
-PIXI.Point.prototype.nor = PIXI.ObservablePoint.prototype.nor;
-PIXI.Point.prototype.cpy = PIXI.ObservablePoint.prototype.cpy;
-PIXI.Point.prototype.rotate90 = PIXI.ObservablePoint.prototype.rotate90;
-PIXI.Point.prototype.dot = PIXI.ObservablePoint.prototype.dot;
-var PP = new PIXI.Point();
-function LP(z, V) {
-  var l = ((z, V, l, D, v) => {
-    var c = (l.x - z.x) * (V.x - z.x) + (l.y - z.y) * (V.y - z.y);
-    var P = z.dst(V);
-    if ((c /= P * P) < 0 || c > 1) {
-      return Infinity;
-    }
-    var L = new PIXI.Point(V.x, V.y).sub(z);
-    var W = new PIXI.Point(z.x, z.y).add(L.scl(c));
-    if ((P = W.dst(l)) < D) {
-      v.copy(l);
-      v.sub(W).nor();
-      return P;
-    } else {
-      return Infinity;
-    }
-  })(V.dot1.position, V.dot2.position, z.position, Az, PP);
-  if (isFinite(l) && z.lastPosition) {
-    var D = z.position.cpy().sub(z.lastPosition);
-    if (
-      Math.sign(vP(z.position, V.dot1.position, V.dot2.position)) !=
-      Math.sign(vP(z.lastPosition, V.dot1.position, V.dot2.position))
-    ) {
-      PP.scl(-1);
-    }
-    if (D.dot(PP) < 0) {
-      var v = V.dot2.position.cpy().sub(V.dot1.position).rotate90(1).nor();
-      var c = D.cpy().sub(v.cpy().scl(D.dot(v) * 2));
-      z.position.sub(D.scl(l / Iz)).add(c.cpy().scl(Iz - l / Iz));
-      var P = Math.sqrt(z.sx * z.sx + z.sy * z.sy);
-      c.nor().scl(P);
-      z.sx = c.x;
-      z.sy = c.y;
-      return true;
-    }
-  }
-  return false;
-}
-function WP(z, V) {
-  var l = new PIXI.Point();
-  if (z) {
-    for (var D in XV) {
-      if (D != HV) {
-        var v = XV[D];
-        v.lastX = v.x;
-        v.lastY = v.y;
-        v.x += (v.sx * 1) / 60;
-        v.y += (v.sy * 1) / 60;
-        aD(v.position);
-        if (
-          (gameMode == 2 || gameMode == 4) &&
-          (v.sx != 0 || v.sy != 0) &&
-          uV[D] != 1
-        ) {
-          if (_) {
-            for (
-              var c = _.getAllInRange(v.position, 1, 1), P = 0;
-              P < c.length;
-              P++
-            ) {
-              if ((h = c[P]).owner == 1) {
-                var L = lP(
-                  h.dot1.position,
-                  h.dot2.position,
-                  v.position,
-                  (kz / GV) * QV,
-                  l,
-                );
-                if (isFinite(L)) {
-                  v.x = v.lastX + l.x * dV * -0.25;
-                  v.y = v.lastY + l.y * dV * -0.25;
-                  break;
-                }
-              }
-            }
-          } else {
-            for (var W in lines) {
-              if ((h = lines[W]).owner == 1) {
-                L = lP(
-                  h.dot1.position,
-                  h.dot2.position,
-                  v.position,
-                  (kz / GV) * QV,
-                  l,
-                );
-                if (isFinite(L)) {
-                  v.x = v.lastX + l.x * dV * -0.25;
-                  v.y = v.lastY + l.y * dV * -0.25;
-                  break;
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-  if (V) {
-    var g = {};
-    for (var q in bullets) {
-      bullets[q].lifetime--;
-      if (bullets[q].lifetime <= 0) {
-        g[q] = true;
-      } else {
-        bullets[q].lastPosition = bullets[q].position.cpy();
-        bullets[q].x += (bullets[q].sx * 1) / 60;
-        bullets[q].y += (bullets[q].sy * 1) / 60;
-        if (!bullets[q].endoflife && bullets[q].lifetime <= 20) {
-          bullets[q].endoflife = true;
-          anime({
-            targets: bullets[q],
-            alpha: 0,
-            width: bullets[q].width * 1.25,
-            height: bullets[q].height * 1.25,
-            duration: 1000 / 3,
-            easing: "easeInCubic",
-          });
-        }
-      }
-    }
-    for (var q in g) {
-      o.removeChild(bullets[q]);
-      delete bullets[q];
-    }
-    for (var q in bullets) {
-      if (!((m = bullets[q]).initialTurn >= lz)) {
-        if (E) {
-          c = E.getAllInRange(m.position, 0, 0);
-          P = 0;
-          for (; P < c.length; P++) {
-            if ((L = c[P]).owner != m.owner && cP(m, L)) {
-              break;
-            }
-          }
-        } else {
-          for (var P in dots) {
-            if ((L = dots[P]).owner != m.owner && cP(m, L)) {
-              break;
-            }
-          }
-        }
-      }
-    }
-    z: for (var q in bullets) {
-      var m = bullets[q];
-      if (_) {
-        c = _.getAllInRange(m.position, 0, 0);
-        P = 0;
-        for (; P < c.length; P++) {
-          if ((h = c[P]).owner != m.owner && LP(m, h)) {
-            continue z;
-          }
-        }
-      } else {
-        for (var P in lines) {
-          var h;
-          if ((h = lines[P]).owner != m.owner && LP(m, h)) {
-            continue z;
-          }
-        }
-      }
-    }
-  }
-}
-function gP(z) {
-  for (var V = 0; V < z.lines.length; V++) {
-    var l = z.lines[V];
-    if (
-      (l.leftZoneId && zones[l.leftZoneId]) ||
-      (l.rightZoneId && zones[l.rightZoneId])
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
-function qP(z) {
-  var V = new Date().getTime();
-  if (e > 0 || isMapEditor) {
-    lz++;
-    var l = false;
-    for (; Dz.length > 0 && Dz[0].turn <= lz;) {
-      YD(Dz[0].dv);
-      l = true;
-      Dz.splice(0, 1);
-    }
-    WP(!l && (gameMode != 2 || JV != 1), true);
-    if (n) {
-      if (!l) {
-        if (XV[HV] && !XV[HV].visible) {
-          DP(XV[HV], true);
-        }
-      }
-    } else {
-      while (pendingInputs.length > 0 && pendingInputs[0].turn <= lz) {
-        if (XV[HV]) {
-          XV[HV].shooting = pendingInputs[0].input.shooting;
-          XV[HV].moving = pendingInputs[0].input.moving;
-          XV[HV].aimDirection = pendingInputs[0].input.aimDirection;
-          XV[HV].moveDirection = pendingInputs[0].input.moveDirection;
-        }
-        pendingInputs.splice(0, 1);
-      }
-      if (
-        !l &&
-        !tP &&
-        (!isSuperpowerActive || selectedSuperpowerId != 5) &&
-        (gameMode != 2 || JV != 1) &&
-        (gameMode != 4 || !(lz < 300))
-      ) {
-        DP(XV[HV], true);
-      }
-    }
-  }
-  for (var v in dots) {
-    var c = dots[v];
-    if (c.shield) {
-      var P = c.shield;
-      if (P.state == 0 && P.lastAppearTurn <= lz - 300 && gP(c)) {
-        P.width = Iz * 2 * 1.709089011247097;
-        P.height = Iz * 2 * 1.709089011247097;
-        if (c.dotBlastAnim) {
-          try {
-            c.dotBlastAnim.pause();
-          } catch (z) {}
-          c.dotBlastAnim = null;
-        }
-        if (TP) {
-          P.alpha = 1;
-        } else {
-          c.shieldAppearAnim = anime({
-            targets: P,
-            alpha: 1,
-            duration: 250,
-            easing: "linear",
-            complete: ((z) => () => {
-              if (z.state == 0 && !c.dotBlastAnim) {
-                z.alpha = 0;
-              }
-              c.shieldAppearAnim = null;
-            })(P),
-          });
-        }
-        P.state = 1;
-        P.lastAppearTurn =
-          c.creationTurn + Math.floor((lz - c.creationTurn) / 300) * 300;
-      }
-      if (
-        P.state == 1 &&
-        lz >= P.lastAppearTurn + P.appearPercent * 300 &&
-        P.appearPercent < 1
-      ) {
-        if (TP) {
-          P.alpha = 0;
-        } else {
-          anime({
-            targets: P,
-            alpha: 0,
-            duration: 250,
-            easing: "linear",
-          });
-        }
-        P.state = 0;
-      }
-    }
-  }
-  if (selectedSuperpowerId >= 0) {
-    superpowerCharge += 100 / (vl[selectedSuperpowerId] * 60);
-    if (!isSuperpowerActive) {
-      Ov();
-    }
-  }
-  V = new Date().getTime();
-  if (Fc && V - lastPingSentAtMs >= 20) {
-    tc();
-  } else if ((yc || bc) && XV[HV]) {
-    if (yc) {
-      K.aimDirection -= 0.05;
-    }
-    if (bc) {
-      K.aimDirection += 0.05;
-    }
-    XV[HV].rotation = K.aimDirection;
-    tc();
-  }
-  if ((!n || mc) && V - lastPingSentAtMs > 500) {
-    tc();
-  }
-  if (sc && V - dc > 200) {
-    Pc();
-    dc = V;
-  }
-  if (
-    gameMode == 2 &&
-    xV > 0 &&
-    (JV == 4 &&
-      xV > 20 &&
-      xV - z / 1000 <= 20 &&
-      (document.getElementById("countdown-value").className =
-        "animated pulse huge"),
-    (JV == 3) & (xV > 0.5) && xV - z / 1000 <= 0.5 && QD(),
-    (xV -= z / 1000),
-    lv(),
-    K.moving && !n && ((MV == 2 && JV == 4) || (MV == 3 && JV == 2)))
-  ) {
-    for (var W = 0; W < rD.length; W++) {
-      if (JV != 4 || rD[W].progress.visible) {
-        if (
-          Math.sqrt((rD[W].x - XV[HV].x) ** 2 + (rD[W].y - XV[HV].y) ** 2) <
-          rD[W].radius
-        ) {
-          showAlert(
-            MV == 2
-              ? "Stay still to defuse the bomb"
-              : "Stay still to plant the bomb",
-            100,
-          );
-        }
-      }
-    }
-  }
-}
-function mP(z, V, l) {
-  var D = z * Math.PI * 2 * V;
-  var v = z * (Math.PI * 2 * l + Math.PI / 2);
-  return Math.sin(D) * Math.cos(v);
-}
-function hP(z) {
-  return z * (2 - z);
-}
-var UP;
-var tP = false;
-var jP = false;
-var aP = false;
-var BP = false;
-var CP = false;
-var pP = 0;
-function YP(z) {
-  var V = performance.now();
-  var l = pP ? V - pP : 0;
-  pP = V;
-  var D;
-  var v;
-  var c;
-  var isSpectating = !XV[HV] || !!n || !!trackedPlayerId;
-  if (h && h.view) {
-    if (isSpectating) {
-      if (h.view.style.cursor !== "default") h.view.style.cursor = "default";
-      if (!document.body.classList.contains("spectating")) document.body.classList.add("spectating");
-    } else {
-      if (h.view.style.cursor !== "crosshair") h.view.style.cursor = "crosshair";
-      if (document.body.classList.contains("spectating")) document.body.classList.remove("spectating");
-    }
-  }
-  var P = XV[trackedPlayerId] || XV[HV] || n;
-  if (P) {
-    var L = {
-      x: P.x,
-      y: P.y,
-    };
-    if (n && lz - f <= 90) {
-      L = n;
-    } else if (n && lz - f > 90 && lz - f < 120) {
-      var W = (lz - f - 90) / 30;
-      L = {
-        x: n.x * (1 - W) + P.x * W,
-        y: n.y * (1 - W) + P.y * W,
-      };
-    }
-    if (CP) {
-      var g = {
-        x: L.x,
-        y: L.y,
-      };
-      if (UP) {
-        L.x = L.x * z + UP.x * (1 - z);
-        L.y = L.y * z + UP.y * (1 - z);
-      }
-      UP = g;
-    }
-    var q = L.x - lV / 2;
-    var m = L.y - DV / 2;
-    var j = 0;
-    var a = 0;
-    if (Hz) {
-      var B = new Date().getTime() - rz;
-      if (B > 1000) {
-        Hz = false;
-        U.rotation = 0;
-      } else {
-        var C = B / 1000;
-        j = mP(C, Math.PI, Math.PI / 2) * 1 * hP(1 - C);
-        a = mP(C, Math.PI * 0.33, Math.PI * 0.66) * 1 * hP(1 - C);
-      }
-    }
-    U.position.set((-q + j) * U.scale.x, (-m + a) * U.scale.y);
-    t.position.set(Math.floor(q / nV) * nV, Math.floor(m / nV) * nV);
-    if (t.x < 0) {
-      t.x = 0;
-    }
-    if (t.y < 0) {
-      t.y = 0;
-    }
-    if (t.x + t.width > Oz) {
-      t.x = Oz - t.width;
-    }
-    if (t.y + t.height > ez) {
-      t.y = ez - t.height;
-    }
-    if (Gc == 0) {
-      var Y = 1 / U.scale.x;
-      var o = (U.position.x % 1) * Y;
-      var Z = (U.position.y % 1) * Y;
-      t.position.x = Math.round(t.position.x / Y) * Y - o + (Y / 2) * 0;
-      t.position.y = Math.round(t.position.y / Y) * Y - Z + (Y / 2) * 0;
-    }
-    var location = getLocationWithBuildDistance(L);
-    if (playerLine && ownPlayer) {
-      v = ownPlayer;
-      c = location;
-      (D = playerLine).rotation = Math.atan2(
-        snapToGrid(c.y) - v.y,
-        snapToGrid(c.x) - v.x,
-      );
-      D.x =
-        (v.x +
-          Math.cos(D.rotation) * (v.size * 0.9) +
-          snapToGrid(c.x) -
-          Math.cos(D.rotation) * ((wz.width * 0.9) / 2)) /
-        2;
-      D.y =
-        (v.y +
-          Math.sin(D.rotation) * (v.size * 0.9) +
-          snapToGrid(c.y) -
-          Math.sin(D.rotation) * ((wz.width * 0.9) / 2)) /
-        2;
-      D.width =
-        Math.sqrt((v.x - snapToGrid(c.x)) ** 2 + (v.y - snapToGrid(c.y)) ** 2) -
-        (v.size + wz.width / 2) * 0.9;
-      var Q = ownPlayer.position.dst(location);
-      playerLine.visible = !isSpectating && !K.shooting && Q < lengthOfLine;
-      playerLine.height =
-        Q > lengthOfLine * 0.8 ? ((1 - Q / lengthOfLine) / 0.2) * dV : dV;
-    } else if (playerLine) {
-      playerLine.visible = false;
-    }
-    wz.visible = !isSpectating && !K.shooting;
-    if (wz.visible) {
-      wz.position.set(snapToGrid(location.x), snapToGrid(location.y));
-    }
-  } else {
-    if (playerLine) playerLine.visible = false;
-    if (wz) wz.visible = false;
-  }
-  if (CP) {
-    for (var d in XV) {
-      (s = XV[d]).realX = s.x;
-      s.realY = s.y;
-      if (s.lastVisualX) {
-        s.x = s.x * z + s.lastVisualX * (1 - z);
-        s.y = s.y * z + s.lastVisualY * (1 - z);
-      }
-      s.lastVisualX = s.realX;
-      s.lastVisualY = s.realY;
-    }
-    for (var d in bullets) {
-      (b = bullets[d]).realX = b.x;
-      b.realY = b.y;
-      if (b.lastVisualX) {
-        b.x = b.x * z + b.lastVisualX * (1 - z);
-        b.y = b.y * z + b.lastVisualY * (1 - z);
-      }
-      b.lastVisualX = b.realX;
-      b.lastVisualY = b.realY;
-    }
-  }
-  for (var d in XV) {
-    for (var s = XV[d], J = 0; J < s.rotors.length; J++) {
-      var x = s.rotors[J];
-      if (x.noRotation) {
-        x.sprite.rotation = -s.rotation;
-      } else if (x.speed != 0) {
-        x.sprite.baseRotation -= (x.speed * l) / 1000;
-        if (x.fixedRotation) {
-          x.sprite.rotation = x.sprite.baseRotation;
-        } else {
-          x.sprite.rotation = x.sprite.baseRotation - s.rotation;
-        }
-      }
-      if (x.visibility == 1) {
-        var y = d == HV ? XV[d].moving : XV[d].sx != 0 || XV[d].sy != 0;
-        x.sprite.visible = y;
-        if (SV && d != HV) {
-          XV[d].usernameText.visible = y;
-          if (XV[d].badge) {
-            XV[d].badge.visible = y;
-          }
-        }
-      } else if (x.visibility == 2) {
-        y = d == HV ? XV[d].moving : XV[d].sx != 0 || XV[d].sy != 0;
-        x.sprite.visible = !y;
-      }
-    }
-  }
-  for (var d in XV) {
-    XV[d].shield.position.set(XV[d].position.x, XV[d].position.y);
-    XV[d].usernameText.position.set(
-      XV[d].position.x,
-      XV[d].position.y - kz * 1.3,
-    );
-    if (XV[d].badge) {
-      XV[d].badge.position.set(
-        XV[d].position.x -
-          XV[d].usernameText.width / 2 -
-          XV[d].badge.width / 2 -
-          kz * 0.5,
-        XV[d].usernameText.y,
-      );
-    }
-  }
-  if (XV[HV] && lz > 300) {
-    XV[HV].usernameText.alpha = lz > 360 ? 0 : 1 - (lz - 300) / 60;
-    if (XV[HV].badge) {
-      XV[HV].badge.alpha = XV[HV].usernameText.alpha;
-    }
-  }
-  if (gameMode == 1 || gameMode == 2) {
-    (() => {
-      if (lc) {
-        for (var z in XV) {
-          if (uV[z] == MV) {
-            var V = false;
-            for (var l = 0; l < Vc.length; l++) {
-              if (Vc[l].playerId == z) {
-                V = true;
-                break;
-              }
-            }
-            if (!V) {
-              var D = new PIXI.Sprite(F.marker2);
-              D.width = kz;
-              D.height = (D.width / D.texture.width) * D.texture.height;
-              D.anchor.set(0.5);
-              D.tint = generateColor(z);
-              D.playerId = z;
-              p.addChild(D);
-              Vc.push(D);
-              var v = new PIXI.Text(players[z] ? players[z] : "", {
-                fontFamily: "Arial",
-                fontSize: Math.round(window.innerHeight / 60),
-                fill: PV ? 16777215 : 0,
-                align: "center",
-              });
-              v.anchor.set(0.5);
-              v.scale.set(1 / U.scale.x);
-              D.playerText = v;
-              p.addChild(v);
-            }
-          }
-        }
-        for (l = 0; l < Vc.length; l++) {
-          var c = Vc[l];
-          var P = XV[c.playerId];
-          if (P) {
-            var L = U.localTransform.apply(P.position, new PIXI.Point());
-            if (
-              L.x < 0 ||
-              L.y < 0 ||
-              L.x > window.innerWidth ||
-              L.y > window.innerHeight
-            ) {
-              var W = vc(L);
-              if (W) {
-                c.visible = true;
-                c.playerText.visible = true;
-                U.localTransform.applyInverse(
-                  new PIXI.Point(W.x, W.y),
-                  c.position,
-                );
-                c.rotation = Math.atan2(
-                  L.y - window.innerHeight / 2,
-                  L.x - window.innerWidth / 2,
-                );
-                if (W.s == 0) {
-                  c.x -= c.width / 2;
-                  c.playerText.x = c.x - c.width / 2 - c.playerText.width / 2;
-                  c.playerText.y =
-                    c.y + Math.sin(c.rotation + Math.PI) * c.width * 1.2;
-                } else if (W.s == 1) {
-                  c.y += c.height / 2;
-                  c.playerText.x =
-                    c.x + Math.cos(c.rotation + Math.PI) * c.height * 1.2;
-                  c.playerText.y = c.y + c.height + c.playerText.height / 2;
-                } else if (W.s == 2) {
-                  c.x += c.width / 2;
-                  c.playerText.x = c.x + c.width / 2 + c.playerText.width / 2;
-                  c.playerText.y =
-                    c.y + Math.sin(c.rotation + Math.PI) * c.width * 1.2;
-                } else {
-                  c.y -= c.height / 2;
-                  c.playerText.x =
-                    c.x + Math.cos(c.rotation + Math.PI) * c.height * 1.2;
-                  c.playerText.y = c.y - c.height - c.playerText.height / 2;
-                }
-              }
-            } else {
-              c.visible = false;
-              c.playerText.visible = false;
-            }
-          } else {
-            p.removeChild(Vc[l].playerText);
-            p.removeChild(Vc[l]);
-            Vc.splice(l, 1);
-            l--;
-          }
-        }
-      }
-    })();
-  }
-  h.render(U);
-  h.render(S, undefined, false);
-  if (CP) {
-    for (var d in XV) {
-      (s = XV[d]).x = s.realX;
-      s.y = s.realY;
-    }
-    for (var d in bullets) {
-      var b;
-      (b = bullets[d]).x = b.realX;
-      b.y = b.realY;
-    }
-  }
-  if (isMobile || cV) {
-    h.render(R, undefined, false);
-  }
-  if (eD) {
-    h.render(eD, undefined, false);
-  }
-  if (e > 0 && !n && new Date().getTime() - oD > 1000) {
-    tP = true;
-    document.getElementById("internet-issue").style.display = "block";
-  } else if (tP) {
-    document.getElementById("internet-issue").style.display = "none";
-    tP = false;
-  }
-}
-var TP = false;
-/** Ids of the clones made by the superpower, which the minimap leaves out. */
-var clones = new Set();
-var shownPing = "-";
-var pingShownAt = 0;
-function $P(z, V) {
-  // The average moves with every answer, which is too fast to read.
-  if (L && Date.now() - pingShownAt >= 2000) {
-    pingShownAt = Date.now();
-    shownPing = Math.round(L);
-  }
-  document.getElementById("fps").textContent =
-    "server: " +
-    serverUri +
-    " fps: " +
-    Math.round(z) +
-    " ping: " +
-    shownPing +
-    (showFrameShift ? " net-shift: " + frameShift : "");
-  if (V) {
-    console.log("panic: simulation is too late, dropping updates");
-    MainLoop.resetFrameDelta();
-    if (!isMapEditor) {
-      lz = Vz;
-    }
-  }
-  TP = z < 30;
-}
-function HP(z) {
-  return (
-    "rgb(" +
-    [((z >>>= 0) & 16711680) >>> 16, (z & 65280) >>> 8, z & 255].join(",") +
-    ")"
-  );
-}
-var skinPreviews = [];
-var IP = -1;
-function changeSkinTab(z) {
-  document.getElementById("skin-tab-" + IP).className = "skin-tab";
-  document.getElementById("skin-tab-" + z).className = "skin-tab selected";
-  IP = z;
-  showSkins(true);
-}
-function zL(z, V, l) {
-  var D = document.createElement("div");
-  D.setAttribute("id", "skin-tab-" + z);
-  D.className = "skin-tab" + (l ? " selected" : "");
-  D.innerHTML = V;
-  D.addEventListener("click", () => {
-    changeSkinTab(z);
-  });
-  return D;
-}
-function showSkins(z) {
-  if (z) {
-    document.getElementById("skin-homepage-canvas").innerHTML = "";
-    document.getElementById("skin-popup-canvas").innerHTML = "";
-    document.getElementById("skin-list").innerHTML = "";
-  }
-  cl[-1] = colors1[selectedColor >= 0 ? selectedColor : 0];
-  cachedSkins[-1] = selectedSkin;
-  const V = htmlSkinPreview(-1, 150, true);
-  document.getElementById("skin-homepage-canvas").appendChild(V);
-  const l = htmlSkinPreview(-1, 100);
-  document.getElementById("skin-popup-canvas").appendChild(l);
-  skinPreviews = [V, l];
-  const D = document.getElementById("skin-tabs");
-  while (D.firstChild) {
-    D.removeChild(D.firstChild);
-  }
-  D.appendChild(zL(-1, "All", IP == -1));
-  for (let v = 0; v < skinCategories.length; v++) {
-    D.appendChild(zL(v, skinCategories[v].name, IP == v));
-  }
-  var allSkins = [
-    // skinCategories.find((i) => i.name === "Helicopter").list,
-    // skinCategories.find((i) => i.name === "Holidays").list,
-    // skinCategories.find((i) => i.name === "Drone").list,
-    // skinCategories.find((i) => i.name === "Gyrocopter").list,
-    // skinCategories.find((i) => i.name === "UFO").list,
-    // skinCategories.find((i) => i.name === "Space").list,
-    // skinCategories.find((i) => i.name === "Jet").list,
-    // skinCategories.find((i) => i.name === "Beast").list,
-    // skinCategories.find((i) => i.name === "Blades").list,
-    // skinCategories.find((i) => i.name === "Mythical").list,
-    // skinCategories.find((i) => i.name === "Insects").list,
-    // skinCategories.find((i) => i.name === "Astrorace.io").list,
-    // skinCategories.find((i) => i.name === "Crystals").list,
-    skinCategoriesImport.single,
-    skinCategories.find((i) => i.name === "Harp").list,
-  ].flat();
-  if (IP != -1) {
-    allSkins = skinCategories[IP].list;
-  }
-  for (let v = 0; v < allSkins.length; v++) {
-    const U = allSkins[v];
-    let t;
-    if (defaultSkins[U]) {
-      cl[-1] = colors1[selectedColor >= 0 ? selectedColor : 0];
-      cachedSkins[-1] = U;
-      t = htmlSkinPreview(-1, 64);
-    } else {
-      t = document.createElement("div");
-      t.innerHTML = "?";
-      t.style.width = "64px";
-      t.style.height = "64px";
-      t.style.position = "relative";
-      t.style.display = "inline-block";
-      t.style.lineHeight = "64px";
-      t.style.fontSize = "24px";
-    }
-    const j = document.createElement("div");
-    j.className = "card";
-    j.dataset.skin = U;
-    j.appendChild(t);
-    document.getElementById("skin-list").appendChild(j);
-    skinPreviews.push(t);
-    j.addEventListener(
-      "click",
-      ((z) => () => {
-        changeSkin(z);
-      })(U),
-    );
-  }
-  if (!z) {
-    for (let v = 0; v < colors1.length; v++) {
-      const Y = document.createElement("div");
-      Y.className = "color";
-      Y.dataset.color = v;
-      Y.style.backgroundColor = HP(colors1[v]);
-      Y.addEventListener(
-        "click",
-        (
-          (z) => () =>
-            changeSkinColor(z)
-        )(v),
-      );
-      document.getElementById("color-list").appendChild(Y);
-    }
-  }
-  markSelection();
-}
-/** Highlights the chosen skin and color in the picker. */
+
+// Highlights the chosen skin and color in the picker.
 function markSelection() {
-  for (const card of document.querySelectorAll("#skin-list .card")) {
-    card.classList.toggle("selected", card.dataset.skin == selectedSkin);
-  }
-  for (const color of document.querySelectorAll("#color-list [data-color]")) {
-    color.classList.toggle("selected", color.dataset.color == selectedColor);
-  }
+	for (const card of document.querySelectorAll('#skin-list .card')) {
+		card.classList.toggle('selected', card.dataset.skin == selectedSkin);
+	}
+	for (const color of document.querySelectorAll('#color-list [data-color]')) {
+		color.classList.toggle('selected', color.dataset.color == selectedColor);
+	}
 }
-function changeSkin(z) {
-  selectedSkin = z;
-  for (var l = 0; l < 2; l++) {
-    cachedSkins[-1] = z;
-    var D = skinPreviews[l];
-    var v = htmlSkinPreview(
-      -1,
-      D.previewSize,
-      D.showName,
-    );
-    if (D.parentNode !== null) {
-      D.parentNode.replaceChild(v, D);
-      skinPreviews[l] = v;
-    }
-  }
-  localStorage.setItem("playerSkin", selectedSkin);
-  markSelection();
-}
-function changeSkinColor(z) {
-  selectedColor = z;
-  for (var l = 0; l < skinPreviews.length; l++) {
-    if (skinPreviews[l].skinId) {
-      cl[-1] = colors1[selectedColor >= 0 ? selectedColor : 0];
-      cachedSkins[-1] = skinPreviews[l].skinId;
-      var D = skinPreviews[l];
-      var v = htmlSkinPreview(
-        -1,
-        D.previewSize,
-        D.showName,
-      );
-      D.parentNode.replaceChild(v, D);
-      skinPreviews[l] = v;
-    }
-  }
-  localStorage.setItem("playerSkinColor", selectedColor);
-  markSelection();
-}
-var vL;
-var cL;
-var skinId = 999;
-var LL = {};
-function WL(z) {
-  var V = new FileReader();
-  V.onload = () => {
-    var l =
-      "data:image/png;base64," +
-      btoa(String.fromCharCode.apply(null, new Uint8Array(V.result)));
-    LL[z.name] = l;
-    F[z.name] = PIXI.Texture.fromImage(l);
-    localStorage.setItem("skinEditorImages", JSON.stringify(LL));
-    mL();
-  };
-  V.readAsArrayBuffer(z);
-}
-function gL() {
-  delete XV[-2];
-  cachedSkins[-2] = skinId;
-  gD(-2);
-  cL.stage.removeChildren();
-  cL.stage.addChild(XV[-2]);
-  if (document.getElementById("show-collision-circle").checked) {
-    var z = new PIXI.Graphics();
-    z.lineStyle(1, 16711680);
-    z.drawCircle(0, 0, (kz / GV) * QV);
-    XV[-2].addChild(z);
-  }
-  cL.stage.setTransform(
-    cL.width / 2 / cL.resolution,
-    cL.height / 2 / cL.resolution,
-    1 / defaultSkins[skinId].size,
-    1 / defaultSkins[skinId].size,
-    0,
-    0,
-    0,
-    0,
-    0,
-  );
-  localStorage.setItem(
-    "skinEditorSkinModel",
-    JSON.stringify(defaultSkins[skinId]),
-  );
-}
-function qL(z, V) {
-  var l = '<option name=""></option>';
-  for (var D in LL) {
-    l +=
-      "<option " +
-      (z.img == D ? "selected " : "") +
-      'name="' +
-      D +
-      '">' +
-      D +
-      "</option>";
-  }
-  var v = document.createElement("div");
-  var c = document.createElement("span");
-  c.innerHTML = "Rotor: ";
-  var P = document.createElement("select");
-  P.innerHTML = l;
-  var L = document.createElement("span");
-  L.innerHTML = " X: ";
-  var W = document.createElement("input");
-  W.setAttribute("type", "number");
-  W.setAttribute("step", "0.1");
-  W.setAttribute("value", z.x);
-  var g = document.createElement("span");
-  g.innerHTML = " Y: ";
-  var q = document.createElement("input");
-  q.setAttribute("type", "number");
-  q.setAttribute("step", "0.1");
-  q.setAttribute("value", z.y);
-  var m = document.createElement("span");
-  m.innerHTML = " RPS: ";
-  var h = document.createElement("input");
-  h.setAttribute("type", "number");
-  h.setAttribute("step", "0.1");
-  h.setAttribute("value", z.speed / Math.PI / 2);
-  var U = document.createElement("span");
-  U.innerHTML = " Size: ";
-  var t = document.createElement("input");
-  t.setAttribute("type", "number");
-  t.setAttribute("step", "0.1");
-  t.setAttribute("value", z.size);
-  var j = document.createElement("span");
-  j.innerHTML = " Layer: ";
-  var a = document.createElement("input");
-  a.setAttribute("type", "number");
-  a.setAttribute("value", z.layer);
-  var B = document.createElement("span");
-  B.innerHTML = " Visibility: ";
-  var C = document.createElement("input");
-  C.setAttribute("type", "number");
-  C.setAttribute(
-    "title",
-    "0=always\n1=only when moving\n2=only when standing still",
-  );
-  C.setAttribute("value", z.visibility);
-  var p = document.createElement("span");
-  p.innerHTML = " FixedRot";
-  var Y = document.createElement("input");
-  Y.setAttribute("type", "checkbox");
-  Y.setAttribute("title", "on = rotation is not cumulative with copter hull");
-  if (z.fixedRotation) {
-    Y.setAttribute("checked", "");
-  }
-  var o = document.createElement("span");
-  o.innerHTML = " NoRot";
-  var Z = document.createElement("input");
-  Z.setAttribute("type", "checkbox");
-  Z.setAttribute(
-    "title",
-    "on = the rotor does not rotate and has fixed direction independent from copter direction",
-  );
-  if (z.noRotation) {
-    Z.setAttribute("checked", "");
-  }
-  var F = document.createElement("span");
-  F.innerHTML = " Tinted";
-  var K = document.createElement("input");
-  K.setAttribute("type", "checkbox");
-  K.setAttribute("title", "on = rotor is tinted with player color");
-  if (z.tinted) {
-    K.setAttribute("checked", "");
-  }
-  var n = document.createElement("button");
-  function f() {
-    z.img = P.value;
-    z.x = parseFloat(W.value);
-    z.y = parseFloat(q.value);
-    z.speed = parseFloat(h.value) * Math.PI * 2;
-    z.size = parseFloat(t.value);
-    z.layer = Math.max(0, a.value);
-    z.visibility = C.value;
-    z.fixedRotation = Y.checked;
-    z.noRotation = Z.checked;
-    z.tinted = K.checked;
-    gL();
-  }
-  n.className = "button";
-  n.innerHTML = "remove";
-  v.appendChild(c);
-  v.appendChild(P);
-  v.appendChild(L);
-  v.appendChild(W);
-  v.appendChild(g);
-  v.appendChild(q);
-  v.appendChild(m);
-  v.appendChild(h);
-  v.appendChild(U);
-  v.appendChild(t);
-  v.appendChild(j);
-  v.appendChild(a);
-  v.appendChild(B);
-  v.appendChild(C);
-  v.appendChild(p);
-  v.appendChild(Y);
-  v.appendChild(o);
-  v.appendChild(Z);
-  v.appendChild(F);
-  v.appendChild(K);
-  v.appendChild(n);
-  P.addEventListener("change", f);
-  W.addEventListener("input", f);
-  q.addEventListener("input", f);
-  h.addEventListener("input", f);
-  t.addEventListener("input", f);
-  a.addEventListener("input", f);
-  C.addEventListener("input", f);
-  Y.addEventListener("input", f);
-  Z.addEventListener("input", f);
-  K.addEventListener("input", f);
-  n.addEventListener("click", () => {
-    defaultSkins[skinId].rotors.splice(V, 1);
-    gL();
-    mL();
-  });
-  return v;
-}
-function mL() {
-  var z = '<option name=""></option>';
-  for (var V in LL) {
-    z += `<option name="${V}">${V}</option>`;
-  }
-  document.getElementById("skin-editor-base").innerHTML = z;
-  document.getElementById("skin-editor-notint").innerHTML = z;
-  document.getElementById("skin-editor-size").value = defaultSkins[skinId].size;
-  for (var l = document.getElementById("skin-editor-rotors"); l.firstChild;) {
-    l.removeChild(l.firstChild);
-  }
-  for (var V in defaultSkins[skinId].rotors) {
-    var D = qL(defaultSkins[skinId].rotors[V], V);
-    l.appendChild(D);
-  }
-  var v = document.createElement("button");
-  v.innerHTML = "Add rotor";
-  v.className = "button";
-  l.appendChild(v);
-  v.addEventListener("click", () => {
-    defaultSkins[skinId].rotors.push({
-      img: "rotor1",
-      x: 0,
-      y: 0,
-      speed: Math.PI * 4,
-      size: 1,
-    });
-    mL();
-  });
-  document.getElementById("skin-editor-base").value = defaultSkins[skinId].base;
-  document.getElementById("skin-editor-notint").value =
-    defaultSkins[skinId].notint;
-}
-function skinEditorPreview() {
-  kz = 64;
-  var z = PIXI.autoDetectRenderer(128, 128, {
-    antialias: true,
-    transparent: false,
-    resolution: zz * Ul,
-  });
 
-  // Disable default plugins
-  if (z.plugins.interaction) {
-    z.plugins.interaction.destroy();
-    z.plugins.interaction = null;
-  }
-  if (z.plugins.accessibility) {
-    z.plugins.accessibility.destroy();
-    z.plugins.accessibility = null;
-  }
-  z.backgroundColor = 15921906;
-  cL = z;
-  var V = new PIXI.Container();
-  z.stage = V;
-  V.setTransform(z.width / 2 / zz, z.height / 2 / zz, 1, 1, 0, 0, 0, 0, 0);
-  document.getElementById("skin-editor-canvas").appendChild(z.view);
-  defaultSkins[skinId] = {
-    base: "",
-    notint: "",
-    rotors: [],
-    size: 1,
-  };
-  try {
-    if (localStorage.getItem("skinEditorSkinModel")) {
-      defaultSkins[skinId] = JSON.parse(
-        localStorage.getItem("skinEditorSkinModel"),
-      );
-    }
-    if (localStorage.getItem("skinEditorImages")) {
-      LL = JSON.parse(localStorage.getItem("skinEditorImages"));
-      for (var l in LL) {
-        F[l] = PIXI.Texture.fromImage(LL[l]);
-      }
-    }
-  } catch (err) {}
-  mL();
-  cachedSkins[-2] = skinId;
-  cl[-2] = colors1[selectedColor >= 0 ? selectedColor : 0];
-  setTimeout(gL, 0);
-  cL.stance = 1;
-  vL = setInterval(() => {
-    var l = XV[-2];
-    for (var D = 0; D < l.rotors.length; D++) {
-      var v = l.rotors[D];
-      if (v.noRotation) {
-        v.sprite.rotation = -l.rotation;
-      } else if (v.speed !== 0) {
-        v.sprite.baseRotation -= (v.speed * (1000 / 60)) / 1000;
-        v.sprite.rotation = v.fixedRotation
-          ? v.sprite.baseRotation
-          : v.sprite.baseRotation - l.rotation;
-      }
-      var c = cL.stance !== 0;
-      v.sprite.visible =
-        v.visibility === 1 ? c : v.visibility === 2 ? !c : v.sprite.visible;
-    }
-    z.render(V);
-  }, 1000 / 60);
-  defly.closeSkinEditor = UL;
-  defly.saveSkin = tL;
-  defly.clearSkin = () => {
-    localStorage.removeItem("skinEditorImages");
-    localStorage.removeItem("skinEditorSkinModel");
-    defaultSkins[skinId] = {
-      base: "",
-      notint: "",
-      rotors: [],
-      size: 1,
-    };
-    LL = {};
-    gL();
-    mL();
-  };
-  document.getElementById("skin-upload-input").addEventListener("change", jL);
-  document
-    .getElementById("skin-editor-input")
-    .addEventListener("change", () => {
-      let input = document.getElementById("skin-editor-input");
-      for (var i = 0; i < input.files.length; i++) {
-        WL(input.files[i]);
-      }
-    });
-  document.getElementById("skin-editor-size").addEventListener("input", () => {
-    defaultSkins[skinId].size = parseFloat(
-      document.getElementById("skin-editor-size").value,
-    );
-    gL();
-  });
-  document.getElementById("skin-editor-base").addEventListener("change", () => {
-    defaultSkins[skinId].base =
-      document.getElementById("skin-editor-base").value;
-    gL();
-  });
-  document
-    .getElementById("skin-editor-notint")
-    .addEventListener("change", () => {
-      defaultSkins[skinId].notint =
-        document.getElementById("skin-editor-notint").value;
-      gL();
-    });
-  document
-    .getElementById("show-collision-circle")
-    .addEventListener("change", gL);
-  document.getElementById("stance-idle").addEventListener("click", () => {
-    cL.stance = 0;
-    document.getElementById("stance-idle").classList.remove("back");
-    document.getElementById("stance-moving").classList.add("back");
-  });
-  document.getElementById("stance-moving").addEventListener("click", () => {
-    cL.stance = 1;
-    document.getElementById("stance-idle").classList.add("back");
-    document.getElementById("stance-moving").classList.remove("back");
-  });
-  var D = "";
-  for (var l in F) {
-    D += `<option name="${l}">${l}</option>`;
-  }
-  document.getElementById("skin-editor-game-sprites").innerHTML = D;
-  document
-    .getElementById("skin-editor-input2")
-    .addEventListener("change", () => {
-      var file = document.getElementById("skin-editor-input2").files[0];
-      var reader = new FileReader();
-      reader.onload = () => {
-        var base64 =
-          "data:image/png;base64," +
-          btoa(String.fromCharCode.apply(null, new Uint8Array(reader.result)));
-        var img = document.createElement("img");
-        img.src = base64;
-        F[document.getElementById("skin-editor-game-sprites").value] =
-          PIXI.Texture.fromImage(img.src);
-        document.getElementById("skin-editor-input2").value = "";
-      };
-      reader.readAsArrayBuffer(file);
-    });
-  document.getElementById("skin-editor").style.display = "block";
+function changeSkin(skinId) {
+	selectedSkin = skinId;
+	replaceSkinPreview(0, skinId);
+	replaceSkinPreview(1, skinId);
+	localStorage.setItem('playerSkin', selectedSkin);
+	markSelection();
 }
-function UL() {
-  clearInterval(vL);
-  document.getElementById("skin-editor").style.display = "none";
-  changeSkin(skinId, true);
+
+function changeSkinColor(color) {
+	selectedColor = color;
+	assignedColors[-1] = getSelectedColor();
+	skinPreviews.forEach(({ skinId }, i) => {
+		if (skinId) {
+			replaceSkinPreview(i, skinId);
+		}
+	});
+	localStorage.setItem('playerSkinColor', selectedColor);
+	markSelection();
 }
-function tL() {
-  var z = {
-    [defaultSkins[skinId].base]: LL[defaultSkins[skinId].base],
-    [defaultSkins[skinId].notint]: LL[defaultSkins[skinId].notint],
-  };
-  for (var V in defaultSkins[skinId].rotors) {
-    z[defaultSkins[skinId].rotors[V].img] =
-      LL[defaultSkins[skinId].rotors[V].img];
-  }
-  var l = new Blob(
-    [
-      JSON.stringify({
-        spec: defaultSkins[skinId],
-        images: z,
-      }),
-    ],
-    {
-      type: "text/plain;charset=utf-8",
-    },
-  );
-  saveAs(l, new Date().toISOString() + " defly.io skin.txt");
+
+// ---------------------------------------------------------------------------
+// Connection
+// ---------------------------------------------------------------------------
+
+let serverListTimeout;
+let startSessionTimeout;
+let serverListRetries = 0;
+
+function loadServerList() {
+	clearTimeout(serverListTimeout);
+	regions = null; // Every mode has its own list
+	const mode = gameMode;
+	const request = new XMLHttpRequest();
+	request.onreadystatechange = () => {
+		if (mode !== gameMode) {
+			return; // Another mode was chosen in the meantime
+		}
+		if (request.readyState !== XMLHttpRequest.DONE) {
+			return;
+		}
+		if (request.status !== 200) {
+			request.onerror();
+			return;
+		}
+		try {
+			// The server list, then lines such as "event={...}"
+			const [list, ...sections] = request.responseText.split(/[\n=](?=event=)/);
+			regions = JSON.parse(list);
+			if (!regions.LOCAL) {
+				throw new Error('no server in the list');
+			}
+			for (const section of sections) {
+				if (section.startsWith('event=')) {
+					showTourneyEvent(JSON.parse(section.slice('event='.length)));
+				}
+			}
+			if (isTourney && hasRequestedTourney && !socket) {
+				startSession();
+			}
+		} catch (error) {
+			console.error(error);
+			serverListRetries++;
+			if (serverListRetries < 100) {
+				serverListTimeout = setTimeout(loadServerList, 3000);
+			}
+			showToast(
+				`${new Date().toLocaleTimeString()} - Downloaded server list was invalid: ${request.responseText}`,
+				'error',
+			);
+		}
+	};
+	request.onerror = () => {
+		showToast(
+			`${new Date().toLocaleTimeString()} - Error downloading server list`,
+			'error',
+		);
+		serverListRetries++;
+		if (serverListRetries < 40) {
+			serverListTimeout = setTimeout(loadServerList, 3000);
+		}
+	};
+	// ?t=<code> asks for a certain tournament instead of the next one.
+	const code = new URLSearchParams(window.location.search).get('t');
+	request.open(
+		'GET',
+		`/servers/${gameMode}.json${code ? `?t=${encodeURIComponent(code)}` : ''}`,
+		true,
+	);
+	request.send();
 }
-function jL() {
-  var z = document.getElementById("skin-upload-input").files[0];
-  var V = new FileReader();
-  V.onload = () => {
-    var z = JSON.parse(V.result);
-    defaultSkins[skinId] = z.spec;
-    for (var l in z.images) {
-      var D = document.createElement("img");
-      D.src = z.images[l];
-      LL[l] = z.images[l];
-      F[l] = PIXI.Texture.fromImage(D.src);
-    }
-    localStorage.setItem("skinEditorImages", JSON.stringify(LL));
-    gL();
-    mL();
-    document.getElementById("skin-upload-input").value = "";
-  };
-  V.readAsText(z);
+
+function joinGame() {
+	hasRequestedPlay = true;
+	const urlParams = new URLSearchParams(window.location.search);
+	const paramServer = urlParams.get('server');
+	if (paramServer) {
+		serverUri = paramServer;
+		connectToServer();
+		return;
+	}
+	if (window.DEFLY_SERVER_URL) {
+		serverUri = window.DEFLY_SERVER_URL;
+		connectToServer();
+	} else {
+		startSession();
+	}
 }
-var keys = {
-  3: "Break",
-  8: "Backspace",
-  9: "Tab",
-  12: "Clear",
-  13: "Enter",
-  16: "Shift",
-  17: "Ctrl",
-  18: "Alt",
-  19: "Pause",
-  20: "Caps Lock",
-  21: "Hangul",
-  22: "Hanja",
-  27: "Escape",
-  28: "Conversion",
-  29: "Non-conversion",
-  32: "Space",
-  33: "PgUp",
-  34: "PgDown",
-  35: "End",
-  36: "Home",
-  37: "ArrowLeft",
-  38: "ArrowUp",
-  39: "ArrowRight",
-  40: "ArrowDown",
-  41: "Select",
-  42: "Print",
-  43: "Execute",
-  44: "PrtnScreen",
-  45: "Insert",
-  46: "Delete",
-  47: "Help",
-  48: "Digit0",
-  49: "Digit1",
-  50: "Digit2",
-  51: "Digit3",
-  52: "Digit4",
-  53: "Digit5",
-  54: "Digit6",
-  55: "Digit7",
-  56: "Digit8",
-  57: "Digit9",
-  58: ":",
-  59: "=",
-  60: "<",
-  61: "=",
-  63: "\u00df",
-  64: "@",
-  65: "a",
-  66: "b",
-  67: "c",
-  68: "d",
-  69: "e",
-  70: "f",
-  71: "g",
-  72: "h",
-  73: "i",
-  74: "j",
-  75: "k",
-  76: "l",
-  77: "m",
-  78: "n",
-  79: "o",
-  80: "p",
-  81: "q",
-  82: "r",
-  83: "s",
-  84: "t",
-  85: "u",
-  86: "v",
-  87: "w",
-  88: "x",
-  89: "y",
-  90: "z",
-  91: "MetaLeft",
-  92: "MetaRight",
-  93: "ContextMenu",
-  95: "Sleep",
-  96: "Numpad0",
-  97: "Numpad1",
-  98: "Numpad2",
-  99: "Numpad3",
-  100: "Numpad4",
-  101: "Numpad5",
-  102: "Numpad6",
-  103: "Numpad7",
-  104: "Numpad8",
-  105: "Numpad9",
-  106: "NumpadMultiply",
-  107: "NumpadAdd",
-  108: "Underscore",
-  109: "NumpadSubtract",
-  111: "NumpadDivide",
-  112: "F1",
-  113: "F2",
-  114: "F3",
-  115: "F4",
-  116: "F5",
-  117: "F6",
-  118: "F7",
-  119: "F8",
-  120: "F9",
-  121: "F10",
-  122: "F11",
-  123: "F12",
-  144: "NumLock",
-  145: "ScrollLock",
-  160: "^",
-  161: "!",
-  162: "\u061b",
-  163: "#",
-  164: "$",
-  165: "\u00f9",
-  166: "Page Backward",
-  167: "Page Forward",
-  168: "Refresh",
-  173: "Mute",
-  174: "Volume-",
-  175: "Volume+",
-  176: "Next",
-  177: "Previous",
-  178: "Stop",
-  179: "Play/pause",
-  180: "E-mail",
-  181: "Mute",
-  182: "Volume-",
-  183: "Volume+",
-  186: "BracketRight",
-  187: "Equal",
-  188: "Comma",
-  189: "Minus",
-  190: "Period",
-  191: "Slash",
-  192: "BackQuote",
-  193: "?",
-  194: "Numpad.",
-  219: "BracketLeft",
-  220: "Backslash",
-  221: "BracketRight",
-  222: "Quote",
-  223: "`",
-  224: "Cmd",
-  225: "AltGr",
-  226: "IntlBackslash",
+
+function startSession() {
+	clearTimeout(startSessionTimeout);
+	hideElement('play-button');
+	showElement('play-spinner');
+	if (!regions) {
+		startSessionTimeout = setTimeout(startSession, 500); // The server list is still loading
+		return;
+	}
+	let targetUri = ((isTourney && regions.TR) || regions.LOCAL).uri;
+	if (
+		window.location.hostname !== 'localhost' &&
+		window.location.hostname !== '127.0.0.1' &&
+		(targetUri.includes('localhost') || targetUri.includes('127.0.0.1'))
+	) {
+		targetUri = window.location.host;
+	}
+	serverUri = targetUri;
+	connectToServer('local-session');
+}
+
+let welcomedTeam = 0;
+
+function getWebsocketUri(uri) {
+	let clean = (uri || '').replace(/^wss?:\/\//, '');
+	const isHttps = window.location.protocol.toLowerCase() === 'https:';
+	const isLocal =
+		clean.includes('localhost') ||
+		clean.includes('127.0.0.1') ||
+		clean.includes('192.168.') ||
+		clean.includes('10.') ||
+		clean.includes('172.16.');
+
+	// Over HTTPS, browsers strictly require WSS (Mixed Content policy)
+	if (isHttps) {
+		return `wss://${clean}`;
+	}
+
+	// Local development over HTTP
+	if (isLocal) {
+		return `ws://${clean}`;
+	}
+
+	// Remote server: use ws if explicit port specified, otherwise wss
+	return clean.includes(':') ? `ws://${clean}` : `wss://${clean}`;
+}
+
+function connectToServer(sessionToken = '') {
+	if (socket) {
+		console.error('Already connected to server');
+		return;
+	}
+	welcomedTeam = 0;
+	hideElement('play-button');
+	showElement('play-spinner');
+	assignedColors = {};
+	playerSkins = {};
+	socket = new WebSocket(getWebsocketUri(serverUri));
+	socket.binaryType = 'arraybuffer';
+	socket.addEventListener('open', () => {
+		username =
+			document.getElementById('username').value.substring(0, 12) || 'Player';
+		try {
+			localStorage.setItem('username', username);
+		} catch (error) {
+			console.log(error);
+		}
+		sendJoin(sessionToken);
+		if (isTourneyOrganizer) {
+			sendAdminCommand(AdminCommand.JOIN, tourneyOrganizerCode);
+		}
+	});
+	socket.addEventListener('error', (event) => {
+		console.error(event);
+		showToast(
+			`${new Date().toLocaleTimeString()} - WebSocket error ${event.type} ${event.code}`,
+			'error',
+		);
+	});
+	socket.addEventListener('close', () => {
+		if (!isLeavingServer) {
+			handleConnectionLost();
+		}
+		socket = null;
+		isLeavingServer = false;
+		pingSendTimes = [];
+	});
+	socket.addEventListener('message', handleMessage);
+}
+
+function sendJoin(sessionToken) {
+	const nameLength = username.length * 2;
+	const tokenLength = sessionToken.length * 2;
+	const packet = new DataView(
+		new ArrayBuffer(2 + nameLength + 1 + tokenLength + 4 + 4 + 4),
+	);
+	packet.setUint8(0, ClientMessage.JOIN);
+	writeString(packet, 1, username);
+	writeString(packet, 2 + nameLength, sessionToken);
+	const offset = 3 + nameLength + tokenLength;
+	packet.setInt32(offset, selectedSkin);
+	packet.setInt32(offset + 4, gamesPlayed);
+	// Without a badge, a random number that is none
+	packet.setUint8(
+		offset + 8,
+		parseInt(localStorage.getItem('badge')) ||
+			Math.floor(Math.random() * (100 - BADGE_COUNT)) + BADGE_COUNT + 1,
+	);
+	socket.send(packet.buffer);
+}
+
+function handleConnectionLost() {
+	if (gameState == GameState.HOME) {
+		showAlertPopup(
+			wasKickedForInactivity
+				? 'You have been kicked out for inactivity.'
+				: 'Connection to the server failed. Please try again in a few minutes and contact us if the problem persists.',
+			'',
+			() => {
+				window.location.reload();
+			},
+		);
+		return;
+	}
+	const died = helicopters[localPlayerId] && !spectatePosition;
+	if (died) {
+		// As if the server had said so
+		const message = new DataView(new ArrayBuffer(10));
+		message.setUint8(0, ServerMessage.PLAYER_DEATH);
+		message.setInt32(1, localPlayerId);
+		message.setUint8(5, DeathCause.DISCONNECTED);
+		message.setInt32(6, 0);
+		handlePlayerDeath(message);
+	}
+	showAlertPopup(
+		wasKickedForInactivity
+			? 'You have been kicked out for inactivity.'
+			: 'The connection to the server has been lost.',
+		'',
+		() => {
+			hideElement('internet-issue');
+			// Leaves "Back to homepage", which the live client hides, too.
+			document.body.classList.add('connection-lost');
+			MainLoop.stop();
+			if (gameMode === GameMode.DUEL) {
+				window.location.reload();
+			} else if (
+				!died &&
+				['respawn', 'respawn-gm2'].every(
+					(id) => !document.getElementById(id).getClientRects().length,
+				)
+			) {
+				backToHomepage(); // Spectators have no end screen with that button.
+			}
+		},
+	);
+}
+
+function handleKickedForInactivity() {
+	wasKickedForInactivity = true;
+	console.log('Received: kicked for inactivity');
+	try {
+		socket.close();
+	} catch {}
+	if (spectatePosition || isGameWon) {
+		window.location.reload();
+	}
+}
+
+function checkConnection() {
+	if (
+		gameState == GameState.PLAYING &&
+		!spectatePosition &&
+		Date.now() - lastServerMessageAt > 1000
+	) {
+		hasConnectionIssue = true;
+		showElement('internet-issue');
+	} else if (hasConnectionIssue) {
+		hideElement('internet-issue');
+		hasConnectionIssue = false;
+	}
+}
+
+function sendPing() {
+	pingSentAt = Date.now();
+	socket.send(new Uint8Array([ClientMessage.PING]));
+}
+
+// A moving average
+function recordPing(ping) {
+	averagePing = averagePing ? averagePing * 0.9 + ping * 0.1 : ping;
+}
+
+let tourneyOrganizerCode;
+let isAdminSpectator = false;
+
+function sendAdminCommand(command, text = '') {
+	if (socket?.readyState == WebSocket.OPEN) {
+		const packet = createPacket(ClientMessage.ADMIN, 3 + text.length * 2);
+		packet.setUint8(1, command);
+		writeString(packet, 2, text);
+		socket.send(packet.buffer);
+		isAdminSpectator = true;
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Messages between client and server
+// ---------------------------------------------------------------------------
+
+// A message to the server: its type in the first byte, then the data
+function createPacket(type, length = 1) {
+	const packet = new DataView(new ArrayBuffer(length));
+	packet.setUint8(0, type);
+	return packet;
+}
+
+// Strings are the number of characters in one byte, then two bytes for every character.
+function readString(view, offset) {
+	const length = view.getUint8(offset);
+	let text = '';
+	for (let i = 0; i < length; i++) {
+		text += String.fromCharCode(view.getUint16(offset + 1 + i * 2));
+	}
+	return text;
+}
+
+function writeString(view, offset, text) {
+	view.setUint8(offset, text.length);
+	for (let i = 0; i < text.length; i++) {
+		view.setUint16(offset + 1 + i * 2, text.charCodeAt(i));
+	}
+}
+
+let lastServerMessageAt = 0;
+let spawnFailures = 0;
+
+function handleMessage(event) {
+	const view = new DataView(event.data);
+	const opcode = view.getUint8(0);
+	switch (opcode) {
+		case ServerMessage.MAP_UNAVAILABLE:
+			handleMapUnavailable();
+			break;
+		case ServerMessage.SPAWN:
+			handleSpawn(view);
+			break;
+		case ServerMessage.INPUT_ACK:
+			recordPing(Date.now() - pingSendTimes.shift());
+			break;
+		case ServerMessage.PLAYER_UPDATES:
+			handlePlayerUpdates(view);
+			break;
+		case ServerMessage.BUILD_ERROR:
+			handleBuildError(view);
+			break;
+		case ServerMessage.DOT:
+			handleDotAdded(view);
+			break;
+		case ServerMessage.DOT_BATCH:
+			handleDotBatch(view);
+			break;
+		case ServerMessage.LINE:
+			handleLineAdded(view);
+			break;
+		case ServerMessage.LINE_BATCH:
+			handleLineBatch(view);
+			break;
+		case ServerMessage.ZONE:
+			handleZoneAdded(view, true);
+			break;
+		case ServerMessage.ZONE_SILENT:
+			handleZoneAdded(view, false);
+			break;
+		case ServerMessage.ZONE_BATCH:
+			handleZoneBatch(view);
+			break;
+		case ServerMessage.DOT_DESTROYED:
+			handleDotDestroyed(view);
+			break;
+		case ServerMessage.PLAYER_DEATH:
+			handlePlayerDeath(view);
+			break;
+		case ServerMessage.TERRITORY_REMOVED:
+			handleTerritoryRemoved(view);
+			break;
+		case ServerMessage.LEADERBOARD:
+			handleLeaderboard(view);
+			break;
+		case ServerMessage.ACTIVE_DOT:
+			handleActiveDot(view);
+			break;
+		case ServerMessage.BULLET:
+			handleBullet(view);
+			break;
+		case ServerMessage.BULLET_REMOVED:
+			handleBulletRemoved(view);
+			break;
+		case ServerMessage.ZONE_REMOVED:
+			handleZoneRemoved(view);
+			break;
+		case ServerMessage.ZONE_REMOVED_SILENT:
+			handleZoneRemoved(view, true);
+			break;
+		case ServerMessage.UNLOAD_LEFT:
+			unloadArea(view, true, false);
+			break;
+		case ServerMessage.UNLOAD_RIGHT:
+			unloadArea(view, true, true);
+			break;
+		case ServerMessage.UNLOAD_TOP:
+			unloadArea(view, false, false);
+			break;
+		case ServerMessage.UNLOAD_BOTTOM:
+			unloadArea(view, false, true);
+			break;
+		case ServerMessage.LEVEL:
+			handleLevel(view);
+			break;
+		case ServerMessage.DOT_HIT:
+			handleDotHit(view);
+			break;
+		case ServerMessage.DOT_REPAIRED:
+			handleDotRepaired(view);
+			break;
+		case ServerMessage.SUPERPOWER_OFFER:
+			showElement('choose-superpower');
+			break;
+		case ServerMessage.SUPERPOWER_CHARGE:
+			handleSuperpowerCharge(view);
+			break;
+		case ServerMessage.CLONE:
+			handleClone(view);
+			break;
+		case ServerMessage.FLASHBANG:
+			handleFlashbang(view);
+			break;
+		case ServerMessage.EMP:
+			handleEmp(view);
+			break;
+		case ServerMessage.GRENADE:
+			handleGrenade(view);
+			break;
+		case ServerMessage.TELEPORT:
+			handleTeleport(view);
+			break;
+		case ServerMessage.TRACKED_PLAYER:
+			handleTrackedPlayer(view);
+			break;
+		case ServerMessage.PLAYER_INFO:
+			handlePlayerInfo(view);
+			break;
+		case ServerMessage.PLAYER_MINIMAP:
+			handlePlayerMinimap(view);
+			break;
+		case ServerMessage.DEATH_STATS:
+			handleDeathStats(view);
+			break;
+		case ServerMessage.TEAM_LIST:
+			handleTeamList(view);
+			break;
+		case ServerMessage.MINIMAP:
+			handleMinimap(view);
+			break;
+		case ServerMessage.MINIMAP_WITH_OWNERS:
+			handleMinimap(view, true);
+			break;
+		case ServerMessage.TEAM_PERCENTAGES:
+			handleTeamPercentages(view);
+			break;
+		case ServerMessage.INFO:
+			handleInfoMessage(view);
+			break;
+		case ServerMessage.GAME_WON:
+			handleGameWon(view);
+			break;
+		case ServerMessage.DOMINANT_PLAYER:
+			handleDominantPlayer(view);
+			break;
+		case ServerMessage.CHAT:
+			handleChatMessage(view);
+			break;
+		case ServerMessage.BOMB_SPOT:
+			handleBombSpot(view);
+			break;
+		case ServerMessage.ROUND_STATE:
+			handleRoundState(view);
+			break;
+		case ServerMessage.BOMB_PROGRESS:
+			handleBombProgress(view);
+			break;
+		case ServerMessage.MONEY:
+			handleMoney(view);
+			break;
+		case ServerMessage.RESPAWN_LEVEL:
+			handleRespawnLevel(view);
+			break;
+		case ServerMessage.MAP_VOTE:
+			handleMapVote(view);
+			break;
+		case ServerMessage.SPAWN_LOST:
+			showElement('spawn-lose');
+			hideElement('respawn-button');
+			break;
+		case ServerMessage.KOTH_BOUNDS:
+			handleKothBounds(view);
+			break;
+		case ServerMessage.TEAM_COLORS:
+			handleTeamColors(view);
+			break;
+		case ServerMessage.AIM_MARKER:
+			handleAimMarker(view);
+			break;
+		case ServerMessage.TEAM_NAMES:
+			handleTeamNames(view);
+			break;
+		case ServerMessage.LOBBY_PLAYERS:
+			handleLobbyPlayers(view);
+			break;
+		case ServerMessage.LOBBY_PLAYER_LEFT:
+			handleLobbyPlayerLeft(view);
+			break;
+		case ServerMessage.CHALLENGES:
+			handleChallenges(view);
+			break;
+		case ServerMessage.CHALLENGE_ANSWER:
+			handleChallengeAnswer(view);
+			break;
+		case ServerMessage.FORCED_SKINS:
+			handleForcedSkins(view);
+			break;
+		case ServerMessage.KICKED_FOR_INACTIVITY:
+			handleKickedForInactivity();
+			break;
+		case ServerMessage.PONG:
+			recordPing(Date.now() - pingSentAt);
+			break;
+		default:
+			console.log('unhandled message code', opcode);
+	}
+}
+
+function handleMapUnavailable() {
+	console.error('received map unavailable');
+	spawnFailures++;
+	const isRespawning =
+		gameState == GameState.PLAYING &&
+		(gameMode == GameMode.FFA || gameMode == GameMode.TEAM);
+	if (isRespawning) {
+		setTimeout(requestRespawn, 250);
+	} else if (gameMode == GameMode.TEAM && requestedTeam != -1) {
+		setTimeout(() => {
+			selectTeam(requestedTeam);
+		}, 250);
+	} else {
+		isLeavingServer = true;
+		socket.close();
+		startSessionTimeout = setTimeout(startSession, 250);
+	}
+	if (spawnFailures >= 20) {
+		showElement('spawn-warning');
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Start of a game
+// ---------------------------------------------------------------------------
+
+// Comes with every respawn and round, too
+function handleSpawn(view) {
+	updateCommandMaps();
+	resetGame();
+	const spawnPosition = readSpawnSettings(view);
+	updateMapGeometry();
+	dotGrid = new SpatialGrid(mapWidth, mapHeight, 2);
+	lineGrid = new SpatialGrid(mapWidth, mapHeight, 2);
+	if (gameMode != GameMode.DUEL) {
+		playerNames[localPlayerId] = username;
+	}
+	playerSkins[localPlayerId] = selectedSkin;
+	createHelicopter(localPlayerId);
+	releaseOwnColor();
+	helicopters[localPlayerId].x = spawnPosition.x;
+	helicopters[localPlayerId].y = spawnPosition.y;
+	createBuildPreview();
+	gameState = GameState.PLAYING;
+	resizeView();
+	MainLoop.start();
+	renderer.view.style.display = 'block';
+	if (gameMode == GameMode.TEAM) {
+		showTeamScoreBars();
+	}
+	showGameInterface();
+	setUpMinimap();
+	sendPing();
+	welcomeToTeam();
+	if (gameMode == GameMode.DEFUSE && !isAdminSpectator) {
+		showElement('buy-screen');
+	}
+	applyTheme();
+	lastServerMessageAt = Date.now();
+	if (isAdminSpectator) {
+		helicopters[localPlayerId].visible = false;
+		previewLine.visible = false;
+		previewDot.visible = false;
+		spectatePosition = helicopters[localPlayerId].position;
+		clearTimeout(teamListTimeout);
+	}
+	if (!isTourney) {
+		window.location.hash = `#${gameMode}-${serverUri.replace('.defly.io', '')}`;
+	}
+	if (isTourneyOrganizer && !followLeaderInterval && gameMode == GameMode.FFA) {
+		sendAdminCommand(AdminCommand.FOLLOW_LEADER);
+		followLeaderInterval = setInterval(() => {
+			sendAdminCommand(AdminCommand.FOLLOW_LEADER);
+		}, MINUTE);
+	}
+	if (tourneyCountdownInterval) {
+		clearInterval(tourneyCountdownInterval);
+		tourneyCountdownInterval = null;
+	}
+	if (gameMode == GameMode.DUEL) {
+		if (duelOpponentId != 0) {
+			startDuel();
+		} else {
+			// In the lobby
+			spectatePosition = helicopters[localPlayerId].position;
+			helicopters[localPlayerId].visible = false;
+		}
+	}
+}
+
+function resetGame() {
+	for (const layer of [
+		gridLayer,
+		borderLayer,
+		nameLayer,
+		zoneLayer,
+		lineLayer,
+		dotLayer,
+		overlayLayer,
+		bulletLayer,
+		helicopterLayer,
+		announcementLayer,
+	]) {
+		layer.removeChildren();
+	}
+	spawnFailures = 0;
+	helicopters = {};
+	dots = {};
+	lines = {};
+	bullets = {};
+	zones = {};
+	bombSpots = [];
+	activeDot = null;
+	spectatePosition = null;
+	trackedPlayerId = 0;
+	roundState = 0;
+	playerLevel = 0;
+	levelProgress = 0;
+	upgrades = [0, 0, 0, 0, 0, 0, 0];
+	previousUpgrades = [0, 0, 0, 0, 0, 0, 0];
+	upgradePointsToSpend = 0;
+	selectedSuperpowerId = -1;
+	isSuperpowerActive = false;
+	inputState = {
+		shooting: false,
+		moving: false,
+		aimDirection: 0,
+		moveDirection: 0,
+	};
+	pendingInputs = [];
+	pendingServerUpdates = [];
+	serverTurn = 0;
+}
+
+// Returns the position. Older servers leave out fields at the end.
+function readSpawnSettings(view) {
+	localPlayerId = view.getInt32(1);
+	currentTurn = view.getInt32(5);
+	mapWidth = view.getFloat32(9);
+	mapHeight = view.getFloat32(13);
+	playerRadius = view.getFloat32(17) * playerSpriteScale;
+	dotRadius = view.getFloat32(21);
+	bulletRadius = view.getFloat32(25);
+	playerHitboxScale = view.getFloat32(29);
+	lineThickness = view.getFloat32(33);
+	maxPlayerSpeed = view.getFloat32(37);
+	playerAcceleration = view.getFloat32(41);
+	playerFriction = view.getFloat32(45);
+	// Byte 49 is a float the client does not use.
+	maxLineLength = view.getFloat32(53);
+	viewWidth = view.getFloat32(57);
+	viewHeight = view.getFloat32(61);
+	const position = { x: view.getFloat32(65), y: view.getFloat32(69) };
+	if (view.byteLength >= 76) {
+		localTeam = view.getInt32(73);
+		playerTeams[localPlayerId] = localTeam;
+	}
+	if (view.byteLength >= 80) {
+		mapShape = view.getInt32(77);
+	}
+	if (view.byteLength >= 82) {
+		mapWallTeams = view.getUint8(81);
+		if (
+			(gameMode == GameMode.FFA || gameMode == GameMode.DUEL) &&
+			mapWallTeams >= 1
+		) {
+			assignedColors[MAP_OWNER] = WALL_COLOR;
+		}
+	}
+	if (view.byteLength >= 83) {
+		const flags = view.getUint8(82);
+		areMinimapPlayersHidden = (flags & 1) > 0;
+		areMinimapWallsProtected = (flags & 2) > 0;
+		isCreeperMode = gameMode != GameMode.DEFUSE && (flags & 4) > 0;
+	}
+	const superpowersOffset = 83 + maxUpgrades.length;
+	if (view.byteLength >= superpowersOffset) {
+		for (let i = 0; i < maxUpgrades.length; i++) {
+			maxUpgrades[i] = view.getUint8(83 + i);
+		}
+	}
+	if (view.byteLength >= superpowersOffset + 1) {
+		readSuperpowers(view, superpowersOffset);
+	}
+	return position;
+}
+
+function readSuperpowers(view, offset) {
+	const count = view.getUint8(offset++);
+	let nameCells = '';
+	let iconCells = '';
+	for (let i = 0; i < count; i++) {
+		const superpowerId = view.getUint8(offset++);
+		nameCells += `<td>${superpowerNames[superpowerId]}</td>`;
+		iconCells += `<td><div class="icon" onclick="defly.selectSuperpower(${superpowerId});"><img src="img/sp${superpowerId}.png"></div></td>`;
+	}
+	document
+		.getElementById('choose-superpower')
+		.getElementsByTagName('table')[0].innerHTML =
+		`<tr>${nameCells}</tr><tr>${iconCells}</tr>`;
+	if (view.byteLength >= offset + 1) {
+		const durationCount = view.getUint8(offset++);
+		for (let i = 0; i < durationCount; i++) {
+			superpowerDurations[i] = view.getFloat32(offset);
+			superpowerCooldowns[i] = view.getFloat32(offset + 4);
+			offset += 8;
+		}
+	}
+}
+
+// Players who had the color of the local player get another one.
+function releaseOwnColor() {
+	const ownColor = assignedColors[localPlayerId];
+	for (const ownerId of Object.keys(assignedColors)) {
+		if (ownerId != localPlayerId && assignedColors[ownerId] == ownColor) {
+			delete assignedColors[ownerId];
+		}
+	}
+}
+
+function showGameInterface() {
+	showElement('play-button');
+	hideElement('play-spinner');
+	document.getElementById('respawn-button').style.display = 'inline-block';
+	hideElement('respawn-spinner');
+	hideElement('spawn-warning');
+	hideElement('homepage');
+	hideElement('respawn');
+	hideElement('upgrade-block');
+	if (document.getElementById('choose-team-popup')) {
+		hideElement('choose-team-popup');
+	}
+	if (document.getElementById('map-vote')) {
+		hideElement('map-vote');
+	}
+	if (gameMode != GameMode.DEFUSE) {
+		showElement('xp-block');
+	}
+	if (gameMode == GameMode.DUEL) {
+		document
+			.getElementById('xp-block')
+			.getElementsByClassName('score-bar')[0].style.display = 'none';
+		hideElement('xp-bar');
+	}
+	document.getElementById('level-value').innerHTML = 0;
+	document.getElementById('xp-value').style.width = '0%';
+	document.getElementById('upgrade-points').innerHTML = '0';
+	for (let i = 0; i < upgrades.length; i++) {
+		showElement(`skill-plus-${i}`);
+	}
+	hideElement('superpower-fuel');
+	hideElement('choose-superpower');
+	document.getElementById('lb-player-points').innerHTML = 0;
+	document.getElementById('lb-player-name').innerHTML = username
+		? escapeText(username)
+		: '';
+	showElement('fps');
+	hideElement('hide-xp-block');
+	showElement('score');
+}
+
+function welcomeToTeam() {
+	if (
+		!isTeamMode() ||
+		isMobile ||
+		isAdminSpectator ||
+		welcomedTeam == localTeam
+	) {
+		return;
+	}
+	const isFirstTime = welcomedTeam == 0;
+	welcomedTeam = localTeam;
+	const binding = customKeyboardCommands.TEAMMATES[0];
+	const teammatesHint =
+		binding && Object.keys(binding).length > 0
+			? ` Press [${getBindingName(binding)}] to show your teammates positions`
+			: '';
+	addInfoMessage(
+		`Welcome to Team ${teamColorNames[localTeam - 1]}.${teammatesHint}`,
+	);
+	if (isFirstTime && !isChatDisabled) {
+		addInfoMessage('Press ENTER to chat with your teammates');
+	}
+}
+
+function startDuel() {
+	hideElement('spectate-1v1-ui');
+	leaveLobby();
+	inputState.moving = false;
+	moveKeys.fill(false);
+
+	const countdown = document.createElement('div');
+	countdown.id = 'countdown-1v1';
+	countdown.innerText = '5';
+	document.body.appendChild(countdown);
+	const startedAt = Date.now();
+	const countdownInterval = setInterval(() => {
+		const remaining = 5 * SECOND - (Date.now() - startedAt);
+		if (remaining > 0) {
+			countdown.innerText = Math.ceil(remaining / SECOND);
+			return;
+		}
+		clearInterval(countdownInterval);
+		countdown.innerText = 'GO!';
+		anime({
+			targets: countdown,
+			easing: 'linear',
+			duration: 1000,
+			opacity: 0,
+			complete: () => {
+				document.body.removeChild(countdown);
+			},
+		});
+	}, 100);
+}
+
+// The skins everybody has to choose from in some tournaments
+function handleForcedSkins(view) {
+	forcedSkins = [];
+	for (const id of readString(view, 1).split(/[ ,-]+/)) {
+		const skinId = parseInt(id);
+		if (defaultSkins[skinId]) {
+			forcedSkins.push(skinId);
+		} else {
+			console.error('Skin id does not exists', skinId);
+		}
+	}
+}
+
+function handleMapVote(view) {
+	const count = view.getUint8(1);
+	mapVoteCandidates = [];
+	let offset = 2;
+	let html = '';
+	for (let i = 0; i < count; i++) {
+		const id = view.getUint8(offset);
+		const name = readString(view, offset + 1);
+		offset += 2 + name.length * 2;
+		mapVoteCandidates.push({ id, name });
+		html += `<div onclick="defly.voteForMap(${i});">${name}</div>`;
+	}
+	document.getElementById('map-vote-candidates').innerHTML = html;
+	showElement('map-vote');
+}
+
+let mapVoteCandidates = [];
+
+function voteForMap(index) {
+	hideElement('map-vote');
+	const packet = createPacket(ClientMessage.MAP_VOTE, 2);
+	packet.setUint8(1, mapVoteCandidates[index].id);
+	socket.send(packet.buffer);
+}
+
+function handleKothBounds(view) {
+	kothCoordinates = {
+		x1: view.getFloat32(1),
+		y1: view.getFloat32(5),
+		x2: view.getFloat32(9),
+		y2: view.getFloat32(13),
+	};
+	isKothMap = true;
+	textures['tower-kh'] = PIXI.Texture.fromImage('img/tower-kh.png');
+}
+
+function isInKothArea({ x, y }) {
+	const { x1, y1, x2, y2 } = kothCoordinates;
+	return x >= x1 && x <= x2 && y >= y1 && y <= y2;
+}
+
+// ---------------------------------------------------------------------------
+// Teams
+// ---------------------------------------------------------------------------
+
+let teamListTimeout;
+let hasWallTeam = false;
+let requestedTeam = -1;
+
+function requestTeamList() {
+	socket.send(createPacket(ClientMessage.REQUEST_TEAM_LIST).buffer);
+}
+
+// Before a game to choose a team, for the organizer of a tournament also during it
+function handleTeamList(view) {
+	const isAdminList = isAdminSpectator && gameState == GameState.PLAYING;
+	if (gameMode == GameMode.DEFUSE) {
+		teamColors = defuseColors;
+		teamColorNames = defuseColorNames;
+	}
+	const maxPlayers = view.getUint8(1);
+	const teams = readTeams(view);
+	const html = createTeamTable(teams, maxPlayers, isAdminList);
+	if (isAdminList) {
+		const table = document.createElement('table');
+		table.id = 'admin-player-list';
+		table.innerHTML = html;
+		document.body.appendChild(table);
+	} else {
+		document.getElementById('team-choice-table').innerHTML = html;
+		hideElement('team-choice-loading');
+		showElement('choose-team-popup');
+		clearTimeout(teamListTimeout);
+		teamListTimeout = setTimeout(requestTeamList, isEpicTourney ? 1000 : 10000);
+	}
+	if (isTourneyOrganizer && !followLeaderInterval) {
+		followLeaderInterval = setInterval(() => {
+			sendAdminCommand(AdminCommand.FOLLOW_LEADER);
+		}, MINUTE);
+		playerListInterval = setInterval(() => {
+			sendAdminCommand(AdminCommand.LIST_PLAYERS);
+			setTimeout(() => {
+				document.body.removeChild(document.getElementById('admin-player-list'));
+			}, 10000);
+		}, MINUTE);
+	}
+}
+
+function readTeams(view) {
+	teamCount = view.getUint8(2);
+	let offset = 3;
+	const teams = [];
+	for (let i = 0; i < teamCount; i++) {
+		const id = view.getInt32(offset);
+		if (gameMode != GameMode.DEFUSE && !hasWallTeam && i == 0 && id > 1) {
+			teamColors.unshift(WALL_COLOR);
+			teamColorNames.unshift('Walls');
+			hasWallTeam = true;
+		}
+		const mapPercent = Math.max(0, view.getFloat32(offset + 4));
+		const isAvailable = view.getUint8(offset + 8) == 1;
+		const memberCount = view.getUint8(offset + 9);
+		offset += 10;
+		const members = [];
+		for (let j = 0; j < memberCount; j++) {
+			members.push(view.getInt32(offset));
+			offset += 4;
+		}
+		teams.push({ id, mapPercent, isAvailable, members });
+	}
+	return teams.sort((a, b) => a.id - b.id);
+}
+
+function createTeamTable(teams, maxPlayers, isAdminList) {
+	const createRow = (attribute, createCell) =>
+		`<tr ${attribute}>${teams.map(createCell).join('')}</tr>`;
+	const getCssColor = (team) =>
+		toCssColor(darkenYellow(teamColors[team.id - 1]));
+
+	let html = createRow('class="team-name"', (team) => {
+		const style = isAdminList
+			? ` style="background-color: ${getCssColor(team)};"`
+			: '';
+		return `<td${style}>${teamColorNames[team.id - 1]}</td>`;
+	});
+	if (gameMode == GameMode.TEAM) {
+		html += createRow(
+			'class="map-percent"',
+			(team) => `<td>${formatPercent(team.mapPercent || 0)}%</td>`,
+		);
+	}
+	if (!isAdminList) {
+		html += createRow(
+			'class="player-count"',
+			(team) => `<td>${team.members.length}/${maxPlayers} players</td>`,
+		);
+	}
+	html += createRow('class="player-names"', (team) => {
+		const members =
+			isTourneyOrganizer && isAdminList && team.members.length > 6
+				? pickRandom(team.members, 7)
+				: team.members;
+		const names = members
+			.slice(0, 6)
+			.map((playerId) => escapeText(playerNames[playerId] || 'Unknown'));
+		if (members.length > 6) {
+			names.push('...');
+		}
+		return `<td>${names.join('<br />')}</td>`;
+	});
+	html += '<tr></tr>';
+	if (!isAdminList) {
+		html += createRow('id="team-choice-buttons"', (team) =>
+			team.isAvailable
+				? `<td><button class="button" style="background-color: ${getCssColor(team)}" onclick="defly.selectTeam(${team.id});">Select</button></td>`
+				: `<td><button class="button disabled" style="background-color: ${getCssColor(team)}">Unavailable</button></td>`,
+		);
+	}
+	return html;
+}
+
+function selectTeam(team) {
+	clearTimeout(teamListTimeout);
+	requestedTeam = team;
+	const packet = createPacket(ClientMessage.SELECT_TEAM, 5);
+	packet.setInt32(1, team);
+	socket.send(packet.buffer);
+	if (document.getElementById('team-choice-buttons')) {
+		hideElement('team-choice-buttons');
+	}
+	showElement('team-choice-loading');
+}
+
+// "3-1-4": the numbers of the colors, from 1
+function handleTeamColors(view) {
+	if (hasWallTeam) {
+		return;
+	}
+	const colorIds = readString(view, 1).replace(/ +/g, '').split('-');
+	colorIds.forEach((id, i) => {
+		const color = parseInt(id) - 1;
+		if (color >= 0 && color < defaultTeamColors.length) {
+			teamColors[i] = defaultTeamColors[color];
+			if (!hasCustomTeamNames) {
+				teamColorNames[i] = colorNames[color];
+			}
+		}
+	});
+}
+
+function handleTeamNames(view) {
+	if (hasWallTeam) {
+		return;
+	}
+	readString(view, 1)
+		.split(';')
+		.forEach((name, i) => {
+			teamColorNames[i] = name;
+		});
+	hasCustomTeamNames = true;
+}
+
+let followLeaderInterval;
+let playerListInterval;
+
+// ---------------------------------------------------------------------------
+// Helicopters
+// ---------------------------------------------------------------------------
+
+function createHelicopter(playerId) {
+	if (gameMode != GameMode.DEFUSE) {
+		if (isCreeperMode) {
+			playerSkins[playerId] = randomItem(CREEPER_SKINS);
+		}
+		if (forcedSkins?.length > 0) {
+			playerSkins[playerId] = randomItem(forcedSkins);
+		}
+	}
+	const skin = defaultSkins[playerSkins[playerId] || 1] || defaultSkins[1];
+	const color = getPlayerColor(playerId);
+	const size = playerRadius * 2 * skin.size;
+
+	const helicopter = new PIXI.Container();
+	helicopter.playerId = playerId;
+	helicopter.sx = 0;
+	helicopter.sy = 0;
+	const base = createSprite(textures[skin.base], size);
+	base.tint = color;
+	helicopter.addChild(base);
+	helicopter.addChild(createSprite(textures[skin.notint], size));
+	helicopter.rotors = skin.rotors.map((rotor) =>
+		addRotor(helicopter, rotor, skin.size, color),
+	);
+	showPlainUntilLoaded(helicopter, skin, color);
+	helicopters[playerId] = helicopter;
+	helicopterLayer.addChild(helicopter);
+
+	helicopter.shield = createSprite(textures.shield, playerRadius * 2);
+	helicopter.shield.tint = color;
+	helicopter.shield.visible = false;
+	helicopterLayer.addChild(helicopter.shield);
+
+	helicopter.usernameText = createUsernameText(playerNames[playerId] || '');
+	nameLayer.addChild(helicopter.usernameText);
+
+	if (spectatePosition && playerId == localPlayerId) {
+		helicopter.visible = false;
+		helicopter.usernameText.visible = false;
+	}
+	if (playerBadges[playerId]) {
+		addBadge(helicopter, playerBadges[playerId]);
+	}
+	return helicopter;
+}
+
+function addRotor(helicopter, rotor, skinSize, color) {
+	const size = playerRadius * 2 * skinSize;
+	const sprite = new PIXI.Sprite(textures[rotor.img]);
+	sprite.width = size * rotor.size;
+	sprite.height = (sprite.width / sprite.texture.width) * sprite.texture.height;
+	sprite.anchor.set(0.5);
+	sprite.baseRotation = 0;
+	sprite.x = rotor.x * playerRadius * skinSize;
+	sprite.y = rotor.y * playerRadius * skinSize;
+	if (rotor.layer <= helicopter.children.length) {
+		helicopter.addChildAt(sprite, rotor.layer);
+	} else {
+		helicopter.addChild(sprite);
+	}
+	if (rotor.tinted) {
+		sprite.tint = color;
+	}
+	return {
+		sprite,
+		speed: rotor.speed,
+		visibility: rotor.visibility ?? RotorVisibility.ALWAYS,
+		fixedRotation: rotor.fixedRotation ?? false,
+		noRotation: rotor.noRotation ?? false,
+	};
+}
+
+// Shows the plain helicopter until the pictures of the skin are here, and for good if
+// they cannot be loaded: nobody may be invisible.
+function showPlainUntilLoaded(helicopter, skin, color) {
+	let plain = null;
+	const isLoaded = whenSkinLoaded(skin, () => {
+		// Some skins have no body, only moving parts.
+		const body = [skin.base, skin.notint].filter((name) => textures[name]);
+		const needed = body.length > 0 ? body : skin.rotors.map(({ img }) => img);
+		if (needed.every((name) => textures[name]?.baseTexture.hasLoaded)) {
+			plain?.destroy();
+		}
+	});
+	if (!isLoaded) {
+		plain = createSprite(plainHelicopter, playerRadius * 2);
+		plain.tint = color;
+		helicopter.addChild(plain);
+	}
+}
+
+function createUsernameText(name) {
+	const text = new PIXI.Text(name, {
+		fontFamily: 'Arial',
+		fontSize: Math.round(window.innerHeight / 60),
+		fill: isDarkTheme ? 0xffffff : 0x000000,
+		align: 'center',
+	});
+	text.anchor.set(0.5);
+	text.scale.set(1 / world.scale.x);
+	return text;
+}
+
+function addBadge(helicopter, badge) {
+	whenBadgeLoaded(badge, (texture) => {
+		// The player may have left the game or changed the badge in the meantime.
+		const isCurrent = playerBadges[helicopter.playerId] == badge;
+		if (helicopter.parent && isCurrent) {
+			const height = playerRadius * 0.6;
+			const width = (height / texture.height) * texture.width;
+			helicopter.badge = createSprite(texture, width, height);
+			nameLayer.addChild(helicopter.badge);
+		}
+	});
+}
+
+function removeHelicopter(playerId) {
+	const helicopter = helicopters[playerId];
+	delete helicopters[playerId];
+	helicopterLayer.removeChild(helicopter);
+	nameLayer.removeChild(helicopter.usernameText);
+	if (helicopter.shield) {
+		helicopterLayer.removeChild(helicopter.shield);
+	}
+	if (helicopter.badge) {
+		nameLayer.removeChild(helicopter.badge);
+	}
+}
+
+// For a new skin, color or badge
+function recreateHelicopter(playerId) {
+	const previous = helicopters[playerId];
+	removeHelicopter(playerId);
+	const helicopter = createHelicopter(playerId);
+	helicopter.position.set(previous.x, previous.y);
+	helicopter.rotation = previous.rotation;
+}
+
+function handlePlayerInfo(view) {
+	const playerId = view.getInt32(1);
+	const name = readString(view, 5);
+	const offset = 6 + name.length * 2;
+	const skinId = view.getInt32(offset);
+	// Older servers leave out the team and the badge.
+	const team = view.byteLength >= offset + 8 ? view.getInt32(offset + 4) : -1;
+	let badge = 0;
+	if (view.byteLength >= offset + 9) {
+		badge = view.getUint8(offset + 8);
+		playerBadges[playerId] = badge;
+	}
+
+	playerNames[playerId] = sanitizeText(name).substring(0, 12);
+	if (playerId != localPlayerId || window.location.search !== '?skin-editor') {
+		playerSkins[playerId] = skinId;
+		preloadSkin(skinId);
+	}
+	if (helicopters[playerId]) {
+		helicopters[playerId].usernameText.text = playerNames[playerId];
+	}
+	if (team != -1) {
+		playerTeams[playerId] = team;
+		if (playerId == localPlayerId) {
+			localTeam = team;
+		}
+	}
+	if (gameMode == GameMode.DEFUSE) {
+		delete assignedColors[playerId]; // The teams change sides.
+		if (playerId == localPlayerId) {
+			previewLine.tint = getPlayerColor(localPlayerId);
+			previewDot.tint = getPlayerColor(localPlayerId);
+		}
+		if (helicopters[playerId]) {
+			recreateHelicopter(playerId);
+		}
+	}
+	if (
+		badge > 0 &&
+		playerId == localPlayerId &&
+		playerId > 0 &&
+		helicopters[localPlayerId]
+	) {
+		recreateHelicopter(playerId);
+	}
+}
+
+function handlePlayerUpdates(view) {
+	lastServerMessageAt = Date.now();
+	serverTurn = view.getInt32(1);
+	const turnsTooFar = currentTurn - serverTurn - frameShiftMax;
+	if (turnsTooFar >= 0) {
+		const correction = Math.max(1, Math.ceil(turnsTooFar / 10));
+		currentTurn -= correction;
+		advanceBullets(-correction);
+	}
+	const turnsBehind = serverTurn + frameShiftMin - currentTurn;
+	if (turnsBehind >= 0) {
+		const correction = Math.max(1, Math.ceil(turnsBehind / 10));
+		currentTurn += correction;
+		advanceBullets(correction);
+	}
+	frameShift = currentTurn - serverTurn;
+	if (serverTurn > currentTurn) {
+		pendingServerUpdates.push({ turn: serverTurn, dv: view });
+		return;
+	}
+	applyPlayerUpdate(view);
+	// Catches up with the turns that have already been played here.
+	for (let i = 0; i < Math.min(60, currentTurn - serverTurn); i++) {
+		if (
+			(gameMode != GameMode.DEFUSE || roundState != RoundState.STARTING) &&
+			(gameMode != GameMode.DUEL || currentTurn >= DUEL_START_TURN)
+		) {
+			moveOtherHelicopters();
+			if (helicopters[localPlayerId]) {
+				moveHelicopter(helicopters[localPlayerId], true);
+			}
+		}
+	}
+}
+
+function applyPlayerUpdate(view) {
+	const count = view.getInt16(5);
+	const seenIds = new Set();
+	for (let i = 0; i < count; i++) {
+		const offset = 7 + i * 25;
+		const playerId = view.getInt32(offset);
+		const x = view.getFloat32(offset + 4);
+		const y = view.getFloat32(offset + 8);
+		const superpower = view.getUint8(offset + 24);
+		seenIds.add(playerId);
+		const helicopter = helicopters[playerId] ?? createHelicopter(playerId);
+		helicopter.sx = view.getFloat32(offset + 12);
+		helicopter.sy = view.getFloat32(offset + 16);
+		helicopter.shield.visible = superpower == Superpower.SHIELD;
+		if (playerId == localPlayerId) {
+			smoothPosition(helicopter, x, y);
+		} else {
+			helicopter.x = x;
+			helicopter.y = y;
+			helicopter.rotation = view.getFloat32(offset + 20);
+			helicopter.superpower = superpower == 255 ? -1 : superpower;
+			if (helicopter.shield.visible) {
+				helicopter.shield.position.set(x, y);
+			}
+		}
+	}
+	for (const playerId of Object.keys(helicopters)) {
+		if (playerId != 'ghost' && !seenIds.has(+playerId)) {
+			removeHelicopter(playerId);
+		}
+	}
+	const target = helicopters[localPlayerId] || helicopters[trackedPlayerId];
+	updateOwnMinimapMarker(target);
+	updateMinimapMarkers(target);
+}
+
+// Small corrections from the server are made in steps, larger ones at once.
+function smoothPosition(helicopter, x, y) {
+	const distanceSquared = (helicopter.x - x) ** 2 + (helicopter.y - y) ** 2;
+	if (distanceSquared < 0.01 || distanceSquared > 1) {
+		helicopter.x = x;
+		helicopter.y = y;
+	} else {
+		const weight = 0.01 / distanceSquared;
+		helicopter.x = weight * helicopter.x + (1 - weight) * x;
+		helicopter.y = weight * helicopter.y + (1 - weight) * y;
+	}
+}
+
+function handleClone(view) {
+	const cloneId = view.getInt32(1);
+	const ownerId = view.getInt32(5);
+	assignedColors[cloneId] = getPlayerColor(ownerId);
+	clones.add(cloneId);
+	if (ownerId == localPlayerId) {
+		localCloneId = cloneId;
+	}
+}
+
+// Ids of the clones made by the superpower, which the minimap leaves out.
+const clones = new Set();
+
+// Shows organizers and spectators where the tracked player aims.
+function handleAimMarker(view) {
+	const angle = view.getFloat32(5);
+	const distance = view.getFloat32(9);
+	const isHighlighted = view.getUint8(13) > 0;
+	const x = view.getFloat32(14);
+	const y = view.getFloat32(18);
+	const helicopter = helicopters[trackedPlayerId];
+	if (!helicopter) {
+		return;
+	}
+	const marker = new PIXI.Sprite(textures.shoot);
+	marker.anchor.set(0.5);
+	if (isFinite(x)) {
+		marker.width = playerRadius * 0.2;
+		marker.height = playerRadius * 0.2;
+		marker.tint = 0x0000ff;
+		marker.position.set(x, y);
+	} else {
+		marker.width = playerRadius * 0.1;
+		marker.height = playerRadius * 0.1;
+		marker.tint = 0xff0000;
+		marker.position.set(
+			helicopter.x + Math.cos(angle) * distance,
+			helicopter.y + Math.sin(angle) * distance,
+		);
+	}
+	helicopterLayer.addChild(marker);
+	anime({
+		targets: marker,
+		alpha: 0,
+		easing: 'linear',
+		duration: 500,
+		complete: () => {
+			helicopterLayer.removeChild(marker);
+		},
+	});
+	if (!helicopter.filters?.length) {
+		helicopter.filters = [new PIXI.filters.ColorMatrixFilter()];
+	}
+	const [filter] = helicopter.filters;
+	if (isHighlighted) {
+		filter.brightness(2);
+	} else {
+		filter.reset();
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Spectating
+// ---------------------------------------------------------------------------
+
+function isSpectating() {
+	return !helicopters[localPlayerId] || !!spectatePosition || !!trackedPlayerId;
+}
+
+function handleTrackedPlayer(view) {
+	trackedPlayerId = view.getInt32(1);
+	if (gameMode == GameMode.DEFUSE && !spectatePosition) {
+		spectateRound();
+	} else if (gameMode == GameMode.DUEL && trackedPlayerId != 0) {
+		if (helicopters[localPlayerId]) {
+			helicopters[localPlayerId].visible = false;
+		}
+		leaveLobby();
+		showElement('spectate-1v1-ui');
+	}
+	if (
+		isTourneyOrganizer &&
+		followLeaderInterval &&
+		isAdminSpectator &&
+		trackedPlayerId == 0
+	) {
+		setTimeout(() => {
+			sendAdminCommand(AdminCommand.NEXT_PLAYER);
+		}, 3000);
+	}
+}
+
+// Without a player: the next or previous one
+function spectatePlayer(playerId = 0, isPrevious = false) {
+	const packet = createPacket(ClientMessage.SPECTATE, playerId ? 6 : 2);
+	packet.setUint8(1, isPrevious ? 1 : 0);
+	if (playerId) {
+		packet.setInt32(2, playerId);
+	}
+	socket.send(packet.buffer);
+}
+
+function spectateInDefuse() {
+	hideElement('respawn-gm2');
+	showAlert(
+		`${isMobile ? 'Tap' : 'Click'} anywhere to spectate next player`,
+		10000,
+	);
+}
+
+function spectate() {
+	if (gameMode == GameMode.DEFUSE) {
+		spectateInDefuse();
+	} else {
+		hideElement('respawn');
+	}
+}
+
+// For players who join a defuse game in the middle of a round
+function spectateRound() {
+	spectatePosition = helicopters[localPlayerId].position;
+	deathTurn = -1000;
+	helicopters[localPlayerId].visible = false;
+	roundsPlayed = -1;
+	hideElement('buy-screen');
+	showAlert('You are spectating until end of round', 10000);
+	spectateHintTimeout = setTimeout(() => {
+		if (roundState == RoundState.PLAYING) {
+			showAlert(
+				`${isMobile ? 'Tap' : 'Click'} anywhere to spectate next teammate`,
+				10000,
+			);
+		}
+		spectateHintTimeout = null;
+	}, 10000);
+}
+
+let spectateHintTimeout;
+
+// ---------------------------------------------------------------------------
+// Dots, lines and zones
+// ---------------------------------------------------------------------------
+
+function handleDotBatch(view) {
+	const count = view.getInt16(1);
+	for (let i = 0; i < count; i++) {
+		const offset = 3 + i * 26;
+		const owner = view.getInt32(offset + 4);
+		const dot = readDot(view, offset, getDotTextureName(owner));
+		if (dot && dotGrid) {
+			dotGrid.add(dot, dot.position);
+		}
+	}
+}
+
+// Unlike dots from a batch, a new one is not in the grid and has the normal texture in
+// color blind mode, too. The live client does the same.
+function handleDotAdded(view) {
+	readDot(view, 1, 'dot1');
+}
+
+// Returns nothing for a dot that is there already.
+function readDot(view, offset, textureName) {
+	const dotId = view.getInt32(offset);
+	if (dots[dotId]) {
+		return;
+	}
+	const dot = new PIXI.Sprite(textures[textureName]);
+	dot.dotId = dotId;
+	dot.owner = view.getInt32(offset + 4);
+	dot.x = view.getFloat32(offset + 8);
+	dot.y = view.getFloat32(offset + 12);
+	dot.hp = view.getUint8(offset + 16);
+	dot.maxHP = view.getUint8(offset + 17);
+	const shieldPercent = view.getFloat32(offset + 18);
+	dot.creationTurn = view.getInt32(offset + 22);
+	dot.width = dotRadius * 2;
+	dot.height = dotRadius * 2;
+	dot.size = dotRadius;
+	dot.anchor.set(0.5);
+	dot.tint = getOwnerColor(dot.owner);
+	if (
+		isKothMap &&
+		dot.owner == MAP_OWNER &&
+		isInKothArea(dot) &&
+		textures['tower-kh']
+	) {
+		dot.texture = textures['tower-kh'];
+		dot.tint = KOTH_COLOR;
+	}
+	dot.lines = [];
+	dotLayer.addChild(dot);
+	dots[dotId] = dot;
+	if (dot.hp != dot.maxHP) {
+		showHealthBar(dot);
+	}
+	if (shieldPercent > 0) {
+		addDotShield(dot, shieldPercent);
+	}
+	return dot;
+}
+
+function getDotTextureName(owner) {
+	return !isCreeperMode && isMarkedAsEnemy(owner) ? 'dot1-enemy' : 'dot1';
+}
+
+function handleLineBatch(view) {
+	const count = view.getInt16(1);
+	for (let i = 0; i < count; i++) {
+		readLine(view, 3 + i * 24, count < 20);
+	}
+}
+
+function handleLineAdded(view) {
+	readLine(view, 1, true);
+}
+
+function readLine(view, offset, fadesIn) {
+	const lineId = view.getInt32(offset);
+	const dot1Id = view.getInt32(offset + 8);
+	const dot2Id = view.getInt32(offset + 12);
+	const dot1 = dots[dot1Id];
+	const dot2 = dots[dot2Id];
+	if (!dot1) {
+		console.error('could not find dot', dot1Id);
+	}
+	if (!dot2) {
+		console.error('could not find dot', dot2Id);
+	}
+	if (lines[lineId]) {
+		return;
+	}
+	const line = createLine(dot1, dot2);
+	line.lineId = lineId;
+	line.owner = view.getInt32(offset + 4);
+	line.leftZoneId = view.getInt32(offset + 16);
+	line.rightZoneId = view.getInt32(offset + 20);
+	line.tint = getOwnerColor(line.owner);
+	if (isKothMap && dot1.tint == KOTH_COLOR) {
+		line.tint = KOTH_COLOR;
+	}
+	lineLayer.addChild(line);
+	lines[lineId] = line;
+	if (lineGrid) {
+		lineGrid.addLine(line, dot1.position, dot2.position);
+	}
+	if (fadesIn) {
+		line.alpha = 0;
+		anime({ targets: line, alpha: 1, duration: 250, easing: 'linear' });
+	}
+}
+
+function createLine(dot1, dot2) {
+	const line = new PIXI.Sprite(textures['wall-line']);
+	line.dot1 = dot1;
+	line.dot2 = dot2;
+	line.rotation = Math.atan2(dot2.y - dot1.y, dot2.x - dot1.x);
+	line.x = (dot1.x + dot2.x) / 2;
+	line.y = (dot1.y + dot2.y) / 2;
+	line.anchor.set(0.5);
+	line.height = lineThickness;
+	line.width =
+		Math.sqrt((dot2.x - dot1.x) ** 2 + (dot2.y - dot1.y) ** 2) -
+		(dot1.size + dot2.size) * 0.9;
+	dot1.lines.push(line);
+	dot2.lines.push(line);
+	return line;
+}
+
+function handleZoneBatch(view) {
+	let offset = 1;
+	const readCount = () => {
+		const count = view.getInt16(offset);
+		offset += 2;
+		return count;
+	};
+	const onCaptured = (zone) => {
+		const points = Math.floor(zone.areaScore / 4);
+		if (zonesCaptured <= 10 || points >= 200) {
+			showZonePoints(zone, points);
+		}
+	};
+	for (let count = readCount(); count > 0; count--) {
+		offset = readZone(view, offset, false, false);
+	}
+	for (let count = readCount(); count > 0; count--) {
+		offset = readZone(view, offset, false, true, onCaptured);
+	}
+	for (let count = readCount(); count > 0; count--) {
+		const isNew = view.getUint8(offset) == 0;
+		offset = readZone(view, offset + 1, true, isNew, onCaptured);
+	}
+}
+
+function handleZoneAdded(view, isNew) {
+	const lineCount = view.getInt16(13);
+	const isSimplified = view.byteLength > 15 + lineCount * 5;
+	readZone(view, 1, isSimplified, isNew, (zone) => {
+		const points = Math.ceil(zone.areaScore / 4);
+		if (zonesCaptured <= 5 || points >= 50) {
+			showZonePoints(zone, points);
+		}
+	});
+}
+
+// Returns the offset of what comes next. The server sends large zones in a simplified
+// form: with the dots that are needed to draw the part of them around the player.
+// onCaptured is called with a new zone of the local player.
+function readZone(view, offset, isSimplified, isNew, onCaptured) {
+	const zoneId = view.getInt32(offset);
+	const owner = view.getInt32(offset + 4);
+	const areaScore = view.getFloat32(offset + 8);
+	const lineCount = view.getInt16(offset + 12);
+	offset += 14;
+	if (isSimplified && zones[zoneId]) {
+		const previous = zones[zoneId];
+		for (const line of previous.linePath) {
+			unlinkZone(line, previous);
+		}
+		zoneLayer.removeChild(previous);
+		delete zones[zoneId];
+	}
+	if (zones[zoneId]) {
+		return offset + lineCount * 5;
+	}
+
+	const linePath = [];
+	for (let i = 0; i < lineCount; i++) {
+		const lineId = view.getInt32(offset);
+		const isLeftZone = view.getUint8(offset + 4) == 0;
+		offset += 5;
+		const line = lines[lineId];
+		if (!line) {
+			console.error(`new zone: line not found: ${lineId}`);
+			continue;
+		}
+		linePath.push(line);
+		if (isLeftZone) {
+			line.leftZoneId = zoneId;
+		} else {
+			line.rightZoneId = zoneId;
+		}
+	}
+
+	let dotPath;
+	if (isSimplified) {
+		dotPath = [];
+		const dotCount = view.getInt16(offset);
+		offset += 2;
+		for (let i = 0; i < dotCount; i++) {
+			const dotId = view.getInt32(offset);
+			offset += 4;
+			if (dots[dotId]) {
+				dotPath.push(dots[dotId]);
+			} else {
+				console.error(`new simplified zone: dot not found: ${dotId}`);
+			}
+		}
+	} else {
+		dotPath = getDotPath(linePath);
+	}
+	let polygon = dotPath.flatMap((dot) => [dot.x, dot.y]);
+	if (isSimplified && view.byteLength >= offset + 16) {
+		polygon = clipPolygon(polygon, {
+			minX: view.getFloat32(offset),
+			maxX: view.getFloat32(offset + 4),
+			minY: view.getFloat32(offset + 8),
+			maxY: view.getFloat32(offset + 12),
+		});
+		offset += 16;
+	}
+
+	const zone = new PIXI.Graphics();
+	zone.zoneId = zoneId;
+	zone.owner = owner;
+	zone.areaScore = areaScore;
+	zone.linePath = linePath;
+	zone.simplified = isSimplified;
+	if (isSimplified) {
+		zone.simplifiedDotPath = dotPath;
+	}
+	let color = getOwnerColor(owner);
+	if (isKothMap && linePath[0]?.tint == KOTH_COLOR) {
+		color = KOTH_COLOR;
+	}
+	zone.beginFill(color, 0.5);
+	zone.drawPolygon(polygon);
+	zone.endFill();
+	zoneLayer.addChild(zone);
+	zones[zoneId] = zone;
+	if (isNew) {
+		if (owner == localPlayerId) {
+			zonesCaptured++;
+			onCaptured(zone);
+		}
+		zone.alpha = 0;
+		anime({ targets: zone, alpha: 1, duration: 250, easing: 'linear' });
+	}
+	return offset;
+}
+
+function showZonePoints(zone, points) {
+	const [line] = zone.linePath;
+	showFloatingText(line.x, line.y, `+${points}`);
+}
+
+// The dots along a closed path of lines
+function getDotPath(linePath) {
+	if (linePath.length < 2) {
+		return [];
+	}
+	const [first, second] = linePath;
+	const isShared = (dot) => dot == first.dot1 || dot == first.dot2;
+	const sharedDot = [second.dot1, second.dot2].find(isShared);
+	const dotPath = [
+		first.dot1 == sharedDot ? first.dot2 : first.dot1,
+		sharedDot,
+	];
+	let nextDot = second.dot1 == sharedDot ? second.dot2 : second.dot1;
+	for (const line of linePath.slice(2)) {
+		dotPath.push(nextDot);
+		nextDot = line.dot1 != nextDot ? line.dot1 : line.dot2;
+	}
+	return dotPath.filter(Boolean);
+}
+
+function handleActiveDot(view) {
+	const dotId = view.getInt32(1);
+	if (dotId == 0) {
+		activeDot = null;
+		previewLine.visible = false;
+	} else {
+		activeDot = dots[dotId];
+	}
+}
+
+let activeDot = null;
+
+function handleZoneRemoved(view, isSilent) {
+	const zone = zones[view.getInt32(1)];
+	if (zone) {
+		removeZone(zone, isSilent);
+	}
+}
+
+function removeZone(zone, isSilent = false) {
+	delete zones[zone.zoneId];
+	fadeOut(zone);
+	const blastedDots = new Set();
+	for (const line of zone.linePath) {
+		unlinkZone(line, zone);
+		if (!isSilent) {
+			for (const dot of removeShields(line)) {
+				blastedDots.add(dot);
+			}
+		}
+		if (
+			!zones[line.leftZoneId] &&
+			!zones[line.rightZoneId] &&
+			!isMapEditor &&
+			isDotOutOfView(line.dot1) &&
+			isDotOutOfView(line.dot2)
+		) {
+			removeLine(line);
+			removeDotIfUnused(line.dot1);
+			removeDotIfUnused(line.dot2);
+		}
+	}
+	for (const dot of blastedDots) {
+		if (dots[dot.dotId]) {
+			playShieldBlast(dot);
+		}
+	}
+}
+
+function unlinkZone(line, zone) {
+	if (line.leftZoneId == zone.zoneId) {
+		line.leftZoneId = 0;
+	}
+	if (line.rightZoneId == zone.zoneId) {
+		line.rightZoneId = 0;
+	}
+}
+
+function isDotInZone(dot) {
+	return dot.lines.some(
+		(line) => zones[line.leftZoneId] || zones[line.rightZoneId],
+	);
+}
+
+// Farther away than the server sends the map
+function isDotOutOfView(dot) {
+	const center =
+		helicopters[localPlayerId] ||
+		helicopters[trackedPlayerId] ||
+		spectatePosition;
+	if (!center) {
+		console.log(
+			'Unkown current position in isDotOutOfView',
+			localPlayerId,
+			trackedPlayerId,
+		);
+		return true;
+	}
+	const toCell = (value) => Math.floor(value / viewCellSize);
+	const columns = Math.ceil(viewWidth / 2 / viewCellSize);
+	const rows = Math.ceil(viewHeight / 2 / viewCellSize);
+	return (
+		Math.abs(toCell(dot.x) - toCell(center.x)) > columns ||
+		Math.abs(toCell(dot.y) - toCell(center.y)) > rows
+	);
+}
+
+function handleDotDestroyed(view) {
+	const dot = dots[view.getInt32(1)];
+	const bulletId = view.getInt32(5);
+	const bullet = bullets[bulletId];
+	if (dot) {
+		removeDot(dot);
+		showDotExplosion(dot.owner, dot.x, dot.y, bullet);
+		for (const line of dot.lines) {
+			forgetLine(line);
+			fadeOut(line);
+			for (const zoneId of [line.leftZoneId, line.rightZoneId]) {
+				if (zones[zoneId]) {
+					removeZone(zones[zoneId]);
+				}
+			}
+			const otherDot = line.dot1 == dot ? line.dot2 : line.dot1;
+			removeItem(otherDot.lines, line);
+			removeDotIfUnused(otherDot);
+		}
+	} else if (view.byteLength >= 21) {
+		// A dot too far away to be known here
+		showDotExplosion(
+			view.getInt32(9),
+			view.getFloat32(13),
+			view.getFloat32(17),
+			bullet,
+		);
+	}
+	if (bullet) {
+		removeBullet(bulletId);
+		if (
+			bullet.creator == localPlayerId &&
+			gamesPlayed < 3 &&
+			dot &&
+			++dotsDestroyed <= 10
+		) {
+			showFloatingText(dot.x, dot.y, '+10');
+		}
+	}
+}
+
+function handleTerritoryRemoved(view) {
+	removeTerritory(view.getInt32(1));
+}
+
+function removeTerritory(owner) {
+	const isOwned = (item) => item.owner == owner;
+	for (const zone of Object.values(zones).filter(isOwned)) {
+		delete zones[zone.zoneId];
+		fadeOut(zone);
+	}
+	for (const line of Object.values(lines).filter(isOwned)) {
+		forgetLine(line);
+		fadeOut(line);
+	}
+	for (const dot of Object.values(dots).filter(isOwned)) {
+		forgetDot(dot);
+		fadeOut(dot);
+	}
+}
+
+// Forgets everything on one side of a line, as the player has moved away from it.
+function unloadArea(view, isHorizontal, isUpperSide) {
+	const limit = view.getFloat32(1);
+	const isOutside = ({ x, y }) => {
+		const value = isHorizontal ? x : y;
+		return isUpperSide ? value >= limit : value < limit;
+	};
+	const isLineOutside = (line) => isOutside(line.dot1) && isOutside(line.dot2);
+	for (const zone of Object.values(zones)) {
+		const isZoneOutside = zone.simplified
+			? zone.simplifiedDotPath.every(isOutside)
+			: zone.linePath.every(isLineOutside);
+		if (isZoneOutside) {
+			delete zones[zone.zoneId];
+			zoneLayer.removeChild(zone);
+			for (const line of zone.linePath) {
+				unlinkZone(line, zone);
+				removeShields(line);
+			}
+		}
+	}
+	for (const line of Object.values(lines)) {
+		if (
+			!zones[line.leftZoneId] &&
+			!zones[line.rightZoneId] &&
+			isLineOutside(line)
+		) {
+			removeLine(line);
+		}
+	}
+	for (const dot of Object.values(dots)) {
+		if (dot.lines.length == 0 && isOutside(dot)) {
+			removeDot(dot);
+		}
+		for (const line of dot.lines) {
+			if (!lines[line.lineId]) {
+				console.error('dot has removed line', dot.dotId, dot, line.lineId);
+			}
+		}
+	}
+}
+
+// The line may still be on the screen to fade out.
+function forgetLine(line) {
+	delete lines[line.lineId];
+	if (lineGrid) {
+		lineGrid.removeLine(line, line.dot1.position, line.dot2.position);
+	}
+}
+
+function removeLine(line) {
+	lineLayer.removeChild(line);
+	forgetLine(line);
+	removeItem(line.dot1.lines, line);
+	removeItem(line.dot2.lines, line);
+}
+
+// The dot may still be on the screen to fade out.
+function forgetDot(dot) {
+	delete dots[dot.dotId];
+	if (dotGrid) {
+		dotGrid.remove(dot, dot.position);
+	}
+	if (dot.healthBar) {
+		overlayLayer.removeChild(dot.healthBar);
+	}
+	if (dot.shield) {
+		dotLayer.removeChild(dot.shield);
+	}
+}
+
+function removeDot(dot) {
+	dotLayer.removeChild(dot);
+	forgetDot(dot);
+}
+
+function removeDotIfUnused(dot) {
+	if (dot.lines.length == 0 && isDotOutOfView(dot)) {
+		removeDot(dot);
+	}
+}
+
+function fadeOut(sprite) {
+	anime({
+		targets: sprite,
+		alpha: 0,
+		duration: 250,
+		easing: 'linear',
+		complete: () => {
+			sprite.parent?.removeChild(sprite);
+		},
+	});
+}
+
+function addDotShield(dot, appearPercent) {
+	const shield = new PIXI.Sprite(textures.shield);
+	shield.x = dot.x;
+	shield.y = dot.y;
+	shield.width = dot.width * SHIELD_SCALE;
+	shield.height = dot.height * SHIELD_SCALE;
+	shield.anchor.set(0.5);
+	shield.tint = getOwnerColor(dot.owner);
+	shield.lastAppearTurn = -1000;
+	shield.appearPercent = appearPercent;
+	shield.state = ShieldState.OFF;
+	shield.alpha = 0;
+	dotLayer.addChild(shield);
+	dot.shield = shield;
+}
+
+// The shield of a dot in a zone is on for a part of every period.
+// "lastDot" is the last one of the map. The end of the animation looks at that instead
+// of this one, as in the live client.
+function updateShield(dot, lastDot) {
+	const { shield } = dot;
+	if (
+		shield.state == ShieldState.OFF &&
+		shield.lastAppearTurn <= currentTurn - SHIELD_PERIOD &&
+		isDotInZone(dot)
+	) {
+		shield.width = dotRadius * 2 * SHIELD_SCALE;
+		shield.height = dotRadius * 2 * SHIELD_SCALE;
+		if (dot.dotBlastAnim) {
+			dot.dotBlastAnim.pause();
+			dot.dotBlastAnim = null;
+		}
+		if (isLowFrameRate) {
+			shield.alpha = 1;
+		} else {
+			dot.shieldAppearAnim = anime({
+				targets: shield,
+				alpha: 1,
+				duration: 250,
+				easing: 'linear',
+				complete: () => {
+					if (shield.state == ShieldState.OFF && !lastDot.dotBlastAnim) {
+						shield.alpha = 0;
+					}
+					lastDot.shieldAppearAnim = null;
+				},
+			});
+		}
+		shield.state = ShieldState.ON;
+		const periods = Math.floor(
+			(currentTurn - dot.creationTurn) / SHIELD_PERIOD,
+		);
+		shield.lastAppearTurn = dot.creationTurn + periods * SHIELD_PERIOD;
+	}
+	if (
+		shield.state == ShieldState.ON &&
+		shield.appearPercent < 1 &&
+		currentTurn >= shield.lastAppearTurn + shield.appearPercent * SHIELD_PERIOD
+	) {
+		if (isLowFrameRate) {
+			shield.alpha = 0;
+		} else {
+			anime({ targets: shield, alpha: 0, duration: 250, easing: 'linear' });
+		}
+		shield.state = ShieldState.OFF;
+	}
+}
+
+// Turns off the shields at the ends of a line that no longer belongs to a zone.
+// Returns the dots that had one.
+function removeShields(line) {
+	if (line.leftZoneId || line.rightZoneId) {
+		return [];
+	}
+	const dotsWithShield = [line.dot1, line.dot2].filter(
+		(dot) => dot.shield && !isDotInZone(dot),
+	);
+	for (const dot of dotsWithShield) {
+		dot.shield.state = ShieldState.OFF;
+		dot.shield.alpha = 0;
+	}
+	return dotsWithShield;
+}
+
+function playShieldBlast(dot) {
+	if (dot.shieldAppearAnim) {
+		try {
+			dot.shieldAppearAnim.pause();
+		} catch {}
+		dot.shieldAppearAnim = null;
+	}
+	dot.shield.alpha = 1;
+	const size = dot.shield.width;
+	dot.dotBlastAnim = anime({
+		targets: dot.shield,
+		width: [size, size * 1.5],
+		height: [size, size * 1.5],
+		alpha: 0,
+		duration: 300,
+		easing: 'linear',
+		complete: () => {
+			dot.shield.width = size;
+			dot.shield.height = size;
+			dot.dotBlastAnim = null;
+		},
+	});
+}
+
+function handleDotHit(view) {
+	const dot = dots[view.getInt32(1)];
+	removeBullet(view.getInt32(5));
+	if (dot) {
+		dot.hp -= 1;
+		showHealthBar(dot);
+	}
+}
+
+// Also tells that a dot gets a shield.
+function handleDotRepaired(view) {
+	const dot = dots[view.getInt32(1)];
+	if (!dot) {
+		return;
+	}
+	if (view.byteLength >= 10) {
+		dot.maxHP = view.getUint8(5);
+		const shieldPercent = view.getFloat32(6);
+		if (!dot.shield) {
+			addDotShield(dot, shieldPercent);
+		}
+		dot.shield.appearPercent = shieldPercent;
+		dot.shield.lastAppearTurn = -1000;
+		dot.shield.state = ShieldState.OFF;
+		dot.shield.alpha = 0;
+	}
+	dot.hp = dot.maxHP;
+	if (dot.healthBar) {
+		overlayLayer.removeChild(dot.healthBar);
+		delete dot.healthBar;
+	}
+}
+
+function createHealthBar(dot) {
+	const width = dotRadius * 4;
+	const addBar = (color) => {
+		const bar = new PIXI.Graphics();
+		bar.beginFill(color);
+		bar.drawRoundedRect(0, 0, width, dotRadius, dotRadius / 4);
+		bar.endFill();
+		healthBar.addChild(bar);
+		return bar;
+	};
+	const healthBar = new PIXI.Container();
+	addBar(0x008000);
+	healthBar.outer = addBar(0x00ff00);
+	healthBar.position.set(dot.x - healthBar.width / 2, dot.y + dotRadius * 1.5);
+	return healthBar;
+}
+
+function showHealthBar(dot) {
+	if (!dot.healthBar) {
+		dot.healthBar = createHealthBar(dot);
+		overlayLayer.addChild(dot.healthBar);
+	}
+	dot.healthBar.outer.width = (dot.healthBar.width * dot.hp) / dot.maxHP;
+}
+
+// ---------------------------------------------------------------------------
+// Bullets
+// ---------------------------------------------------------------------------
+
+function handleBullet(view) {
+	const bulletId = view.getInt32(5);
+	const bullet = bullets[bulletId] ?? createBullet(view, bulletId);
+	bullet.initialTurn = view.getInt32(1);
+	bullet.initialX = view.getFloat32(17);
+	bullet.initialY = view.getFloat32(21);
+	bullet.x = bullet.initialX;
+	bullet.y = bullet.initialY;
+	bullet.sx = view.getFloat32(25);
+	bullet.sy = view.getFloat32(29);
+	bullet.lifetime = view.getInt32(33);
+	advanceBullet(bullet, currentTurn - bullet.initialTurn);
+}
+
+function createBullet(view, bulletId) {
+	const owner = view.getInt32(9);
+	const isEnemy = isMarkedAsEnemy(owner);
+	const bullet = createSprite(
+		textures[isEnemy ? 'shoot-enemy' : 'shoot'],
+		bulletRadius * 2,
+	);
+	bullet.owner = owner;
+	bullet.creator = view.getInt32(13);
+	bullet.tint = shadeColor(getOwnerColor(owner), isEnemy ? 0 : -0.2);
+	bullet.shootId = bulletId;
+	bulletLayer.addChild(bullet);
+	bullets[bulletId] = bullet;
+	return bullet;
+}
+
+function handleBulletRemoved(view) {
+	removeBullet(view.getInt32(1));
+}
+
+function removeBullet(bulletId) {
+	const bullet = bullets[bulletId];
+	if (bullet) {
+		delete bullets[bulletId];
+		bulletLayer.removeChild(bullet);
+	}
+}
+
+function advanceBullets(turns) {
+	for (const bulletId in bullets) {
+		advanceBullet(bullets[bulletId], turns);
+	}
+}
+
+function advanceBullet(bullet, turns) {
+	if (currentTurn + turns <= bullet.initialTurn) {
+		bullet.x = bullet.initialX;
+		bullet.y = bullet.initialY;
+		return;
+	}
+	bullet.lifetime -= turns;
+	bullet.x += (bullet.sx / 60) * turns;
+	bullet.y += (bullet.sy / 60) * turns;
+}
+
+// One turn (1/60 second) of all bullets
+function moveBullets() {
+	for (const [bulletId, bullet] of Object.entries(bullets)) {
+		bullet.lifetime--;
+		if (bullet.lifetime <= 0) {
+			removeBullet(bulletId);
+			continue;
+		}
+		bullet.lastPosition = bullet.position.cpy();
+		bullet.x += bullet.sx / 60;
+		bullet.y += bullet.sy / 60;
+		if (!bullet.endoflife && bullet.lifetime <= 20) {
+			bullet.endoflife = true;
+			anime({
+				targets: bullet,
+				alpha: 0,
+				width: bullet.width * 1.25,
+				height: bullet.height * 1.25,
+				duration: 1000 / 3,
+				easing: 'easeInCubic',
+			});
+		}
+	}
+	for (const bullet of Object.values(bullets)) {
+		const isEnemy = (item) => item.owner != bullet.owner;
+		if (bullet.initialTurn < currentTurn) {
+			getDotsNear(bullet.position, 0).some(
+				(dot) => isEnemy(dot) && bounceOffShield(bullet, dot),
+			);
+		}
+		getLinesNear(bullet.position, 0).some(
+			(line) => isEnemy(line) && bounceOffLine(bullet, line),
+		);
+	}
+}
+
+// Returns whether the bullet hit the shield of the dot.
+function bounceOffShield(bullet, dot) {
+	const { position, lastPosition } = bullet;
+	const radius = dotRadius + bulletRadius;
+	if (
+		dot.shield?.state != ShieldState.ON ||
+		!lastPosition ||
+		!(position.dst(dot.position) < radius)
+	) {
+		return false;
+	}
+	const intersection = getCircleSegmentIntersection(
+		lastPosition,
+		position,
+		dot.position,
+		radius,
+	);
+	if (!intersection) {
+		return false;
+	}
+	const normal = dot.position.cpy().sub(intersection).nor();
+	const direction = reflect(position.cpy().sub(lastPosition), normal).nor();
+	const distanceLeft = intersection.dst(position);
+	position.set(intersection.x, intersection.y);
+	position.add(direction.scl(distanceLeft));
+	turnBullet(bullet, direction);
+	return true;
+}
+
+// Returns whether the bullet hit the line and came from that side.
+function bounceOffLine(bullet, line) {
+	const { position, lastPosition } = bullet;
+	const start = line.dot1.position;
+	const end = line.dot2.position;
+	const fraction = projectOnLine(start, end, position);
+	if (!lastPosition || !(fraction >= 0 && fraction <= 1)) {
+		return false;
+	}
+	const closest = getPointOnLine(start, end, fraction);
+	const distance = closest.dst(position);
+	if (distance >= bulletRadius) {
+		return false;
+	}
+	const movement = position.cpy().sub(lastPosition);
+	const normal = position.cpy().sub(closest).nor();
+	const side = Math.sign(getSideOfLine(position, start, end));
+	const lastSide = Math.sign(getSideOfLine(lastPosition, start, end));
+	if (side != lastSide) {
+		normal.scl(-1); // It is already on the other side.
+	}
+	if (movement.dot(normal) >= 0) {
+		return false;
+	}
+	const lineNormal = end.cpy().sub(start).rotate90().nor();
+	const direction = reflect(movement, lineNormal);
+	position
+		.sub(movement.scl(distance / dotRadius))
+		.add(direction.cpy().scl(dotRadius - distance / dotRadius));
+	turnBullet(bullet, direction);
+	return true;
+}
+
+// Changes only the direction of a bullet, not its speed.
+function turnBullet(bullet, direction) {
+	const velocity = direction.cpy().nor().scl(getSpeed(bullet));
+	bullet.sx = velocity.x;
+	bullet.sy = velocity.y;
+}
+
+function getSpeed({ sx, sy }) {
+	return Math.sqrt(sx * sx + sy * sy);
+}
+
+// ---------------------------------------------------------------------------
+// Effects
+// ---------------------------------------------------------------------------
+
+// Debris that flies in all directions, or with a velocity mostly in that one
+function showExplosion(color, x, y, { count, size, distance, velocity }) {
+	const velocityAngle = velocity && Math.atan2(velocity.y, velocity.x);
+	for (let i = 0; i < count; i++) {
+		const debris = new PIXI.Sprite(textures.debris);
+		debris.tint = color;
+		debris.width = size;
+		debris.height = (size / debris.texture.width) * debris.texture.height;
+		const angle = velocityAngle
+			? velocityAngle + Math.random() * Math.PI - Math.PI / 2
+			: Math.random() * Math.PI * 2;
+		const travel = Math.random() * playerRadius * distance;
+		const spin = (Math.random() * Math.PI) / 4;
+		debris.x = x + Math.cos(angle) * playerRadius * 0.25;
+		debris.y = y + Math.sin(angle) * playerRadius * 0.25;
+		debris.rotation = Math.random() * Math.PI * 2;
+		helicopterLayer.addChild(debris);
+		anime({
+			targets: debris,
+			x: x + Math.cos(angle) * travel + (velocity?.x ?? 0),
+			y: y + Math.sin(angle) * travel + (velocity?.y ?? 0),
+			rotation: debris.rotation + spin,
+			alpha: 0,
+			duration: 2000,
+			easing: 'easeOutQuart',
+			complete: () => {
+				helicopterLayer.removeChild(debris);
+			},
+		});
+	}
+}
+
+function showDotExplosion(owner, x, y, bullet) {
+	showExplosion(getOwnerColor(owner), x, y, {
+		count: 6,
+		size: dotRadius,
+		distance: 2,
+		velocity: bullet && { x: bullet.sx * 0.25, y: bullet.sy * 0.25 },
+	});
+}
+
+function showBlast(x, y, radius) {
+	const blast = new PIXI.Sprite(textures['death-blast'] || textures.shoot);
+	blast.position.set(x, y);
+	blast.anchor.set(0.5);
+	blast.tint = 0xff6c19;
+	overlayLayer.addChild(blast);
+	anime({
+		targets: blast,
+		alpha: [1, 0],
+		width: [0, radius * 2 * 1.2],
+		height: [0, radius * 2 * 1.2],
+		duration: 500,
+		easing: 'linear',
+		complete: () => {
+			overlayLayer.removeChild(blast);
+		},
+	});
+}
+
+// Something a player throws: flies from one point to another in 1.5 seconds.
+function throwSprite(view, textureName, size, onLanded) {
+	const sprite = createSprite(textures[textureName], size);
+	sprite.position.set(view.getFloat32(5), view.getFloat32(9));
+	bulletLayer.addChild(sprite);
+	anime({
+		targets: sprite,
+		duration: 1500,
+		x: view.getFloat32(13),
+		y: view.getFloat32(17),
+		rotation: Math.PI * 2,
+		easing: 'easeOutCubic',
+		complete: () => onLanded(sprite),
+	});
+	return sprite;
+}
+
+function explodeSoon(sprite) {
+	setTimeout(() => {
+		bulletLayer.removeChild(sprite);
+		showBlast(sprite.x, sprite.y, 6);
+	}, 1400);
+}
+
+function handleGrenade(view) {
+	const grenade = throwSprite(view, 'grenade', playerRadius, explodeSoon);
+	grenade.tint = getPlayerColor(view.getInt32(1));
+}
+
+function handleFlashbang(view) {
+	const playerId = view.getInt32(1);
+	const isHarmless =
+		playerId == localPlayerId ||
+		(gameMode == GameMode.TEAM && playerTeams[playerId] == localTeam) ||
+		spectatePosition;
+	throwSprite(view, 'flashbang', playerRadius * 0.75, (flashbang) => {
+		bulletLayer.removeChild(flashbang);
+		anime({
+			targets: world,
+			alpha: [isHarmless ? 0.5 : 0, 1],
+			easing: 'easeInQuint',
+			duration: 5000,
+		});
+	});
+}
+
+anime.easings.flashbangCurve = (progress) =>
+	progress < 0.5
+		? anime.easings.easeInQuad(progress * 2) / 2
+		: anime.easings.easeInQuad((0.5 - (progress - 0.5)) * 2) + 0.5;
+
+function handleEmp(view) {
+	throwSprite(view, 'emp', playerRadius * 0.75, explodeSoon);
+}
+
+function createPortal(textureName, x, y) {
+	const portal = createSprite(textures[textureName], playerRadius * 2);
+	portal.position.set(x, y);
+	return portal;
+}
+
+// The player shrinks into one portal and grows out of the other one.
+function handleTeleport(view) {
+	const playerId = view.getInt32(1);
+	const x = view.getFloat32(5);
+	const y = view.getFloat32(9);
+	const duration = superpowerDurations[Superpower.TELEPORT] * 500;
+	const helicopter = helicopters[playerId];
+	const entryPortal = createPortal(
+		'portal1',
+		helicopter ? helicopter.x : -10000,
+		helicopter ? helicopter.y : -10000,
+	);
+	const exitPortal = createPortal('portal2', x, y);
+	helicopterLayer.addChildAt(entryPortal, 0);
+	helicopterLayer.addChildAt(exitPortal, 1);
+	const scaleX = helicopter ? helicopter.scale.x : 1;
+	const scaleY = helicopter ? helicopter.scale.y : 1;
+	anime({
+		targets: helicopter ? helicopter.scale : { x: 1, y: 1 },
+		x: 0,
+		y: 0,
+		easing: 'easeInCubic',
+		duration,
+		complete: () => {
+			helicopterLayer.removeChild(entryPortal);
+			if (!helicopters[playerId]) {
+				helicopterLayer.removeChild(exitPortal);
+				return;
+			}
+			helicopters[playerId].position.set(x, y);
+			anime({
+				targets: helicopters[playerId].scale,
+				x: scaleX,
+				y: scaleY,
+				easing: 'easeOutCubic',
+				duration,
+				complete: () => {
+					helicopterLayer.removeChild(exitPortal);
+					helicopters[playerId]?.scale.set(1, 1);
+				},
+			});
+		},
+	});
+}
+
+let confetti;
+let confettiInterval;
+
+// Two fountains at the bottom of the screen
+function startConfetti() {
+	confetti = new PIXI.Container();
+	const randomBetween = (min, max) => Math.random() * (max - min) + min;
+	for (let i = 0; i < 300; i++) {
+		const piece = new PIXI.Sprite(textures.confetti);
+		const size = (window.innerHeight / 40) * randomBetween(0.66, 1.33);
+		piece.size = size;
+		piece.width = size;
+		piece.height = size / 2;
+		piece.x = window.innerWidth * (i < 150 ? 0.25 : 0.75);
+		piece.y = window.innerHeight;
+		const angle = randomBetween(
+			-Math.PI / 2 - Math.PI / 8,
+			-Math.PI / 2 + Math.PI / 8,
+		);
+		const speed = randomBetween(
+			window.innerWidth * 0.05,
+			window.innerWidth * 0.12,
+		);
+		piece.sx = Math.cos(angle) * speed;
+		piece.sy = Math.sin(angle) * speed;
+		piece.tint =
+			(randomInteger(30, 255) << 16) +
+			(randomInteger(30, 230) << 8) +
+			randomInteger(30, 230);
+		piece.density = Math.random() * 300 + 11;
+		piece.tilt = Math.floor(Math.random() * 33) - 11;
+		piece.tiltSpeed = Math.random() * 0.07 + 0.05;
+		piece.tiltAngle = 0;
+		piece.anchor.set(0.5);
+		confetti.addChild(piece);
+	}
+	clearInterval(confettiInterval);
+	confettiInterval = setInterval(() => {
+		confetti.children.forEach((piece, i) => {
+			piece.x += piece.sx;
+			piece.y += piece.sy;
+			piece.sx *= 0.9;
+			piece.sy *= 0.9;
+			piece.tiltAngle += piece.tiltSpeed;
+			piece.y += (Math.cos(piece.density) + 3 + piece.size / 2) / 2;
+			piece.tilt = Math.sin(piece.tiltAngle - i / 3) * 15;
+			piece.rotation = piece.tilt / 30 + Math.PI / 2;
+			piece.width =
+				piece.size * (Math.abs(Math.sin(piece.tiltAngle)) * 0.8 + 0.2);
+			piece.height =
+				(piece.size / 2) * (Math.abs(Math.cos(piece.tiltAngle)) * 0.8 + 0.2);
+		});
+	}, 20);
+}
+
+// ---------------------------------------------------------------------------
+// Superpowers
+// ---------------------------------------------------------------------------
+
+function handleSuperpowerCharge(view) {
+	superpowerCharge = view.getFloat32(1);
+	const wasActive = isSuperpowerActive;
+	isSuperpowerActive = view.getUint8(5) == 1;
+	renderSuperpowerLabel();
+	if (
+		!wasActive &&
+		isSuperpowerActive &&
+		selectedSuperpowerId != Superpower.FLASHBANG &&
+		selectedSuperpowerId != Superpower.GRENADE
+	) {
+		anime({
+			targets: '#superpower-fuel-value',
+			width: ['100%', '0%'],
+			easing: 'linear',
+			duration: superpowerDurations[selectedSuperpowerId] * 1000,
+		});
+	}
+}
+
+function renderSuperpowerLabel() {
+	const name = superpowerNames[selectedSuperpowerId];
+	const keys = customKeyboardCommands.SUPERPOWER.slice(0, 2)
+		.filter(isAssigned)
+		.map(getBindingName)
+		.join(' or ');
+	let label;
+	if (isSuperpowerActive) {
+		label = `${name} active`;
+	} else if (superpowerCharge < 100) {
+		label = `Recharging ${name}...`;
+	} else if (isMobile) {
+		label = `${name} ready, double-tap`;
+	} else {
+		label = `${name} ready, press ${keys}`;
+	}
+	const labelElement = document.getElementById('superpower-label');
+	if (labelElement.textContent != label) {
+		labelElement.textContent = label;
+	}
+	const width = `${Math.min(100, superpowerCharge)}%`;
+	const bar = document.getElementById('superpower-fuel-value');
+	if (bar.style.width != width) {
+		bar.style.width = width;
+	}
+}
+
+function useSuperpower() {
+	const packet = createPacket(ClientMessage.USE_SUPERPOWER, 9);
+	packet.setFloat32(1, inputState.aimDirection);
+	packet.setFloat32(5, inputState.aimDistance);
+	socket.send(packet.buffer);
+}
+
+function selectSuperpower(superpowerId) {
+	hideElement('choose-superpower');
+	const packet = createPacket(ClientMessage.SELECT_SUPERPOWER, 2);
+	packet.setUint8(1, superpowerId);
+	socket.send(packet.buffer);
+	selectedSuperpowerId = superpowerId;
+	superpowerCharge = 0;
+	showElement('superpower-fuel');
+	window.event?.preventDefault();
+}
+
+// ---------------------------------------------------------------------------
+// Levels and upgrades
+// ---------------------------------------------------------------------------
+
+let maxLevelReachedAt = 0;
+
+function handleLevel(view) {
+	const previousLevel = playerLevel;
+	playerLevel = view.getUint8(1);
+	levelProgress = view.getFloat32(2);
+	upgradePointsToSpend = view.getUint8(6);
+	let totalUpgrades = 0;
+	for (let i = 0; i < upgrades.length; i++) {
+		upgrades[i] = view.getUint8(7 + i);
+		totalUpgrades += upgrades[i];
+		showSkillLevel(i, upgrades[i]);
+		document.getElementById(`skill-plus-${i}`).style.display =
+			upgradePointsToSpend == 0 || upgrades[i] >= maxUpgrades[i]
+				? 'none'
+				: 'block';
+		if (upgrades[i] != previousUpgrades[i]) {
+			changedUpgradeIndices.push(i);
+		}
+		previousUpgrades[i] = upgrades[i];
+	}
+	document.getElementById('upgrade-points').innerHTML = upgradePointsToSpend;
+	if (upgradePointsToSpend > 0) {
+		showElement('upgrade-block');
+		anime({
+			targets: '#upgrade-block',
+			easing: 'easeInQuad',
+			left: '16px',
+			duration: 250,
+			complete: () => {
+				if (upgradePointsToSpend <= 0) {
+					document.getElementById('upgrade-block').style.left = '-264px';
+					hideElement('upgrade-block');
+				}
+			},
+		});
+		if (totalUpgrades == 0) {
+			askToRedoUpgrades();
+		}
+	}
+	animateLevelBar(previousLevel);
+	if (playerLevel > previousLevel && playerLevel >= 32) {
+		showElement('hide-xp-block');
+		maxLevelReachedAt = Date.now();
+	} else if (previousLevel >= 32 && Date.now() - maxLevelReachedAt > MINUTE) {
+		hideElement('xp-bar');
+	}
+}
+
+// Fills the bar once for every level gained
+function animateLevelBar(shownLevel) {
+	const bar = document.getElementById('xp-value');
+	const duration = 1000 / (playerLevel - shownLevel + 1);
+	const getTargetProgress = () =>
+		shownLevel == playerLevel ? levelProgress : 1;
+	let targetProgress = getTargetProgress();
+	const animateStep = () => {
+		const animation = {
+			targets: '#xp-value',
+			width: [bar.style.width, `${targetProgress * 100}%`],
+			easing: 'linear',
+			duration,
+		};
+		if (shownLevel < playerLevel) {
+			animation.complete = () => {
+				if (shownLevel < playerLevel) {
+					bar.style.width = '0%';
+					shownLevel++;
+					document.getElementById('level-value').innerHTML = shownLevel;
+					targetProgress = getTargetProgress();
+				}
+				animateStep();
+			};
+		}
+		anime(animation);
+	};
+	animateStep();
+}
+
+function showSkillLevel(index, level) {
+	document.getElementById(`skill-bar-${index}`).innerHTML =
+		'<span class="full"></span>'.repeat(level) +
+		'<span></span>'.repeat(Math.max(0, maxUpgrades[index] - level));
+}
+
+function upgrade(index, isRedo = false) {
+	const upgradeBlock = document.getElementById('upgrade-block');
+	if (upgradeBlock.classList.contains('ask-redo') && !isRedo) {
+		answerRedoUpgrades(false);
+	}
+	if (upgradePointsToSpend <= 0) {
+		setTimeout(hideUpgradeBlock, 300);
+		return;
+	}
+	const packet = createPacket(ClientMessage.UPGRADE, 2);
+	packet.setUint8(1, index);
+	socket.send(packet.buffer);
+	if (upgrades[index] < maxUpgrades[index] && --upgradePointsToSpend <= 0) {
+		anime({
+			targets: '#upgrade-block',
+			easing: 'easeInQuad',
+			left: '-264px',
+			duration: 250,
+			complete: () => {
+				if (upgradePointsToSpend <= 0) {
+					hideUpgradeBlock();
+				}
+			},
+		});
+	}
+	window.event?.preventDefault();
+}
+
+function hideUpgradeBlock() {
+	document.getElementById('upgrade-block').style.left = '-264px';
+	hideElement('upgrade-block');
+}
+
+// After a respawn: shows what the bars would look like with the same upgrades as last time.
+function askToRedoUpgrades() {
+	if (changedUpgradeIndices.length == 0) {
+		return;
+	}
+	document.getElementById('upgrade-block').classList.add('ask-redo');
+	const previewUpgrades = upgrades.map(() => 0);
+	let pointsUsed = 0;
+	for (const index of changedUpgradeIndices) {
+		if (previewUpgrades[index] < maxUpgrades[index]) {
+			previewUpgrades[index]++;
+			pointsUsed++;
+			if (pointsUsed >= upgradePointsToSpend) {
+				break;
+			}
+		}
+	}
+	for (let i = 0; i < upgrades.length; i++) {
+		hideElement(`skill-plus-${i}`);
+		showSkillLevel(i, previewUpgrades[i]);
+	}
+}
+
+function answerRedoUpgrades(isAccepted) {
+	const upgradeIndices = changedUpgradeIndices;
+	changedUpgradeIndices = [];
+	if (isAccepted) {
+		for (const index of upgradeIndices) {
+			upgrade(index, true);
+		}
+	} else if (upgradePointsToSpend > 0) {
+		for (let i = 0; i < upgrades.length; i++) {
+			document.getElementById(`skill-plus-${i}`).style.display =
+				upgrades[i] >= maxUpgrades[i] ? 'none' : 'block';
+			showSkillLevel(i, upgrades[i]);
+		}
+	}
+	document.getElementById('upgrade-block').classList.remove('ask-redo');
+}
+
+// ---------------------------------------------------------------------------
+// Scores
+// ---------------------------------------------------------------------------
+
+function handleLeaderboard(view) {
+	const playerCount = view.getInt16(1);
+	const ownRank = view.getInt16(3);
+	const ownPoints = view.getInt32(5);
+	const ownArea = Math.max(0, view.getFloat32(9));
+	const topCount = view.getUint8(21);
+	const shownCount = isMobile ? Math.min(5, topCount) : topCount;
+	let html = '';
+	for (let i = 0; i < shownCount; i++) {
+		const playerId = view.getInt32(22 + i * 8);
+		const points = view.getInt32(26 + i * 8);
+		const color = isTeamMode()
+			? getTeamColor(playerTeams[playerId])
+			: getPlayerColor(playerId);
+		html += `<div class="lb-item${ownRank == i ? ' is-self' : ''}"><span class="color" style="background-color: ${toCssColor(color)}"></span><span class="rank">${i + 1}.</span><span class="player-name${i + 1 >= 10 ? ' l' : ''}">${escapeText(playerNames[playerId])}</span><span class="points">${points}</span></div>`;
+	}
+	document.getElementById('lb-top').innerHTML = html;
+	document.getElementById('player-count').innerHTML = playerCount;
+	document.getElementById('lb-player-rank').innerHTML =
+		ownRank >= 0 ? ownRank + 1 : '-';
+	document.getElementById('lb-player-points').innerHTML = ownPoints;
+	// Below the list, unless the player is in it
+	document.getElementById('lb-player-line').style.display =
+		ownRank < (isMobile ? 5 : topCount) ? 'none' : 'block';
+	if (!isAdminSpectator) {
+		showMapControl((ownArea * 100) / mapArea);
+	}
+	if (gameMode != GameMode.DUEL) {
+		document.getElementById('leaderboard-block').style.display =
+			spectatePosition && !isAdminSpectator ? 'none' : 'block';
+	}
+}
+
+let mapControlPercent = 0;
+
+function showMapPercent(percent) {
+	document.getElementById('map-control-value').innerHTML = formatPercent(
+		percent > 99.9 ? 100 : percent,
+	);
+	document.getElementById('map-control-bar-value').style.width = `${percent}%`;
+}
+
+function showMapControl(percent) {
+	if (gameMode != GameMode.TEAM) {
+		showMapPercent(percent);
+	}
+	if (
+		gameMode != GameMode.DEFUSE &&
+		mapControlPercent < 80 &&
+		percent >= 80 &&
+		!isGameWon
+	) {
+		showAlert(capturePrompt, 20000);
+	}
+	mapControlPercent = percent;
+}
+
+function handleTeamPercentages(view) {
+	const firstTeam = mapWallTeams >= 1 ? 2 : 1;
+	const count = Math.floor((view.byteLength - 1) / 4);
+	for (let i = 0; i < count; i++) {
+		const percent = view.getFloat32(1 + i * 4);
+		if (
+			gameMode == GameMode.TEAM &&
+			firstTeam + i == localTeam &&
+			!isAdminSpectator
+		) {
+			showMapPercent(percent);
+		}
+		const bar = document.getElementById(
+			`map-control-bar-team-${(mapWallTeams >= 1 ? 2 : 0) + i}`,
+		);
+		if (bar) {
+			bar.style.width = `${percent}%`;
+		}
+	}
+}
+
+function createTeamBars(getId) {
+	const firstTeam = mapWallTeams >= 1 ? 1 : 0; // The first color is that of the walls.
+	let bars = '';
+	for (let i = 0; i < teamCount; i++) {
+		const color = darkenYellow(teamColors[i + firstTeam]);
+		bars += `<div class="bar" id="${getId(i)}" style="background: linear-gradient(to bottom, ${toCssColor(color)}, ${toCssColor(shadeColor(color, 0.2))});"></div>`;
+	}
+	return bars;
+}
+
+function showTeamScoreBars() {
+	const firstTeam = mapWallTeams >= 1 ? 1 : 0;
+	document.getElementById('score-bars').innerHTML = createTeamBars((i) =>
+		localTeam == i + 1 + firstTeam
+			? 'map-control-bar-value'
+			: `map-control-bar-team-${i + firstTeam * 2}`,
+	);
+}
+
+function toggleTeamBars() {
+	const xpBlock = document.getElementById('xp-block');
+	toggleElement('xp-block');
+	xpBlock.getElementsByClassName('xp-bar')[0].style.display = 'none';
+	xpBlock.getElementsByClassName('text')[1].style.display = 'none';
+	const firstTeam = mapWallTeams >= 1 ? 1 : 0;
+	document.getElementById('score-bars').innerHTML = createTeamBars(
+		(i) => `map-control-bar-team-${i + firstTeam}`,
+	);
+}
+
+// The player who has 80% of the map, or 0
+function handleDominantPlayer(view) {
+	const playerId = view.getInt32(1);
+	if (playerId == localPlayerId) {
+		showAlert(capturePrompt, 20000, true);
+	} else if (!spectatePosition) {
+		if (playerId != 0) {
+			showAlert(
+				'A player reached 80%, your position is shown to them!',
+				20000,
+				true,
+			);
+		} else if (dominantPlayerId != 0) {
+			showAlert('Your position is no longer being shown!', 5000, true);
+		}
+	}
+	dominantPlayerId = playerId;
+}
+
+let dominantPlayerId = 0;
+let isGameWon = false;
+
+function handleGameWon(view) {
+	if (gameMode == GameMode.DUEL) {
+		document.getElementById('gm-1v1-result-title').innerHTML =
+			getDuelResultTitle(view);
+		return;
+	}
+	if (alertBanner.element?.textContent === capturePrompt) {
+		alertBanner.hide();
+	}
+	document.getElementById('game-won')?.remove();
+	isGameWon = true;
+	const panel = document.createElement('div');
+	panel.id = 'game-won';
+	if (isDarkTheme) {
+		panel.style.color = 'white';
+	}
+	document.body.appendChild(panel);
+	const title = spectatePosition ? panel : addWinnerStats(panel);
+	anime({
+		targets: panel,
+		delay: 1000,
+		opacity: [0, 1],
+		easing: 'linear',
+		duration: 500,
+	});
+	let secondsLeft = Math.round(view.getInt32(1) / 60);
+	setInterval(() => {
+		secondsLeft--;
+		title.innerHTML =
+			(spectatePosition
+				? 'Game has been won!'
+				: 'Congratulations, You won the game !') +
+			`<div class="sub"> (server will restart in ${secondsLeft} seconds...)</div>`;
+	}, 1000);
+	if (!spectatePosition) {
+		startConfetti();
+		setTimeout(() => {
+			clearInterval(confettiInterval);
+			confetti = null;
+		}, 10000);
+	}
+}
+
+function getDuelResultTitle(view) {
+	const winnerId = view.getInt32(1);
+	const loserId = view.getInt32(5);
+	const isCancelled = view.byteLength >= 10 && view.getUint8(9) == 1;
+	if (isCancelled) {
+		return 'Match cancelled (opponent disconnected)';
+	}
+	if (winnerId == 0) {
+		return 'No winner, rematch?';
+	}
+	return winnerId == localPlayerId
+		? `You defeated ${escapeText(playerNames[loserId])}`
+		: `You lost to ${escapeText(playerNames[winnerId])}`;
+}
+
+// Returns the element for the title.
+function addWinnerStats(panel) {
+	const title = document.createElement('div');
+	panel.appendChild(title);
+
+	const tableContainer = document.createElement('div');
+	tableContainer.className = 'table-container';
+	const table = document.createElement('table');
+	const score = document.getElementById('lb-player-points').innerHTML;
+	const mapControl = document.getElementById('map-control-value').innerHTML;
+	table.innerHTML =
+		`<tr><td class="stat">Score:</td><td class="value" >${score}</td></tr>` +
+		`<tr><td class="stat">Map controlled:</td><td class="value">${mapControl}%</td></tr>` +
+		`<tr><td class="stat">Time Alive:</td><td class="value">${formatTimeAlive()}</td></tr>` +
+		`<tr><td class="stat">Kills:</td><td class="value">${kills}</td></tr>`;
+	tableContainer.appendChild(table);
+	panel.appendChild(tableContainer);
+
+	const buttons = document.createElement('div');
+	buttons.className = 'buttons';
+	const addButton = (className, label, onClick) => {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = className;
+		button.innerHTML = label;
+		button.addEventListener('click', onClick);
+		buttons.appendChild(button);
+	};
+	addButton('back button', 'Keep playing', () => {
+		tableContainer.style.display = 'none';
+		buttons.style.display = 'none';
+	});
+	addButton('button homepage', 'Back to homepage', backToHomepage);
+	panel.appendChild(buttons);
+	return title;
+}
+
+function formatTimeAlive() {
+	const secondsAlive = currentTurn / 60;
+	const minutes = Math.floor(secondsAlive / 60);
+	const seconds = Math.floor(secondsAlive % 60);
+	return `${minutes > 0 ? `${minutes} min. ` : ''}${seconds} s`;
+}
+
+function handleDeathStats(view) {
+	// Byte 1 is not used, and the rest was the coins of the player's account.
+	const maxArea = view.getFloat32(2);
+	const maxScore = view.getFloat32(6);
+	if (gameMode == GameMode.DEFUSE) {
+		return;
+	}
+	const label = document.getElementById('respawn-max-control-label');
+	if (gameMode == GameMode.TEAM && label) {
+		label.innerHTML = 'Territory  built by you: ';
+	}
+	document.getElementById('respawn-max-control').innerHTML = formatPercent(
+		(maxArea * 100) / mapArea,
+	);
+	document.getElementById('respawn-max-score').innerHTML = Math.floor(maxScore);
+	document.getElementById('respawn-panel-earnings').style.display =
+		'table-cell';
+}
+
+// ---------------------------------------------------------------------------
+// Minimap
+// ---------------------------------------------------------------------------
+
+function setUpMinimap() {
+	const minimap = document.getElementById('minimap');
+	const { width, height } = getMinimapSize(MINIMAP_SIZE);
+	minimapCanvas.width = width;
+	minimapCanvas.height = height;
+	minimap.style.width = `${width}px`;
+	minimap.style.height = `${height}px`;
+	// Also cleared, as the map before may have had another shape.
+	minimap.style.clipPath =
+		mapShape == MapShape.HEXAGON
+			? 'polygon(0 50%, 25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%)'
+			: '';
+	minimap.style.borderRadius = mapShape == MapShape.CIRCLE ? '50%' : '';
+	if (gameMode == GameMode.DEFUSE) {
+		let targetPositions = document.getElementById('minimap-target-positions');
+		if (!targetPositions) {
+			targetPositions = document.createElement('div');
+			targetPositions.id = 'minimap-target-positions';
+			minimap.insertBefore(
+				targetPositions,
+				document.getElementById('minimap-team-positions'),
+			);
+		}
+		targetPositions.innerHTML = '';
+	}
+	resetMinimap();
+	if (gameMode != GameMode.DUEL) {
+		showElement('minimap');
+	}
+	if (isMobile) {
+		minimap.style.right = 'unset';
+		minimap.style.left = '4px';
+		minimap.style.transformOrigin = 'bottom left';
+		const chatButton = document.getElementById('chat-button');
+		if (isTeamMode() && chatButton) {
+			chatButton.style.display = 'inline-block';
+		}
+	}
+}
+
+function getMinimapSize(maxSize) {
+	let width = maxSize;
+	let height = maxSize;
+	if (mapWidth > mapHeight) {
+		height = Math.ceil((maxSize / mapWidth) * mapHeight);
+	} else if (mapHeight > mapWidth) {
+		width = Math.ceil((maxSize / mapHeight) * mapWidth);
+	}
+	return { width, height };
+}
+
+function resetMinimap() {
+	const { width, height } = minimapCanvas;
+	minimapImage = minimapCanvasContext.createImageData(width, height);
+	previousMinimapImage = minimapCanvasContext.createImageData(width, height);
+	minimapCanvasContext.putImageData(minimapImage, 0, 0);
+}
+
+// The whole minimap: rows of pixels of the local player, or of everybody
+function handleMinimap(view, hasOwners = false) {
+	if (isAdminSpectator && hasOwners && isTourney) {
+		const minimap = document.getElementById('minimap');
+		const { width, height } = getMinimapSize(LARGE_MINIMAP_SIZE);
+		minimapCanvas.width = width;
+		minimapCanvas.height = height;
+		if (mapHeight > mapWidth) {
+			minimap.style.width = `${width}px`;
+		}
+		minimapCanvas.style.transformOrigin = 'top left';
+		if (minimap.style.width != `${LARGE_MINIMAP_SIZE}px`) {
+			minimapCanvas.style.transform = `scale(${MINIMAP_SIZE / LARGE_MINIMAP_SIZE})`;
+		}
+	}
+	resetMinimap();
+	const ownColor = getPlayerColor(localPlayerId);
+	const hasWalls = mapWallTeams >= 1 || gameMode == GameMode.DEFUSE;
+	const rowSize = hasOwners ? 7 : 3;
+	for (let offset = 1; offset + rowSize <= view.byteLength; offset += rowSize) {
+		let color = ownColor;
+		if (hasOwners) {
+			const owner = view.getInt32(offset);
+			color = hasWalls && owner == MAP_OWNER ? 0x000000 : getOwnerColor(owner);
+		}
+		const y = view.getUint8(offset + rowSize - 3);
+		const startX = view.getUint8(offset + rowSize - 2);
+		const endX = view.getUint8(offset + rowSize - 1);
+		for (let x = startX; x <= Math.min(endX, minimapImage.width - 1); x++) {
+			setMinimapPixel(x, y, color, 255);
+		}
+	}
+	clearTimeout(minimapDrawTimeout);
+	minimapDrawTimeout = setTimeout(() => {
+		minimapCanvasContext.putImageData(minimapImage, 0, 0);
+	}, 100);
+}
+
+// Rows of pixels that now belong to a player. A negative owner is a player who died:
+// their pixels are cleared, and flash before that if it was a teammate.
+function handlePlayerMinimap(view) {
+	const owner = view.getInt32(1);
+	const color = owner > 0 ? getOwnerColor(owner) : 0;
+	const alpha = owner > 0 ? 255 : 0;
+	const isOwnTeam =
+		owner < 0 &&
+		(-owner == localPlayerId ||
+			(isTeamMode() && playerTeams[-owner] == localTeam));
+	const shouldFlash = isOwnTeam && !isAdminSpectator;
+	if (shouldFlash) {
+		previousMinimapImage.data.set(minimapImage.data);
+	}
+	for (let offset = 5; offset + 3 <= view.byteLength; offset += 3) {
+		const y = view.getUint8(offset);
+		const startX = view.getUint8(offset + 1);
+		const endX = view.getUint8(offset + 2);
+		for (let x = startX; x <= endX; x++) {
+			if (!areMinimapWallsProtected || !isMinimapWall(x, y)) {
+				setMinimapPixel(x, y, color, alpha);
+			}
+		}
+	}
+	clearTimeout(minimapDrawTimeout);
+	minimapDrawTimeout = setTimeout(() => {
+		minimapCanvasContext.putImageData(minimapImage, 0, 0);
+		clearInterval(minimapFlashInterval);
+		if (shouldFlash) {
+			flashMinimap();
+		}
+	}, 100);
+}
+
+function setMinimapPixel(x, y, color, alpha) {
+	const { data, width } = minimapImage;
+	const pixel = (y * width + x) * 4;
+	data[pixel] = (color >> 16) & 0xff;
+	data[pixel + 1] = (color >> 8) & 0xff;
+	data[pixel + 2] = color & 0xff;
+	data[pixel + 3] = alpha;
+}
+
+function isMinimapWall(x, y) {
+	const { data, width } = minimapImage;
+	const pixel = (y * width + x) * 4;
+	return (
+		data[pixel] == 0 &&
+		data[pixel + 1] == 0 &&
+		data[pixel + 2] == 0 &&
+		data[pixel + 3] == 255
+	);
+}
+
+let minimapDrawTimeout;
+let minimapFlashInterval;
+
+function flashMinimap() {
+	let flashCount = 0;
+	minimapFlashInterval = setInterval(() => {
+		flashCount++;
+		minimapCanvasContext.putImageData(
+			flashCount % 2 == 0 ? minimapImage : previousMinimapImage,
+			0,
+			0,
+		);
+		if (flashCount >= 10) {
+			clearInterval(minimapFlashInterval);
+		}
+	}, 250);
+}
+
+function updateOwnMinimapMarker(target) {
+	const marker = document.getElementById('minimap-position');
+	if (!marker) {
+		return;
+	}
+	if (target) {
+		marker.style.display = 'block';
+		marker.style.left = `${(target.x / mapWidth) * 100}%`;
+		marker.style.top = `${(target.y / mapHeight) * 100}%`;
+	} else {
+		marker.style.display = 'none';
+	}
+}
+
+const NEARBY_DISTANCE = 68;
+let minimapMarkersUpdatedAt = 0;
+let minimapMarkersHtml;
+
+// Teammates, players nearby, and everybody for a player who has 80% of the map
+function updateMinimapMarkers(target) {
+	const container = document.getElementById('minimap-team-positions');
+	if (!container) {
+		return;
+	}
+	if (areMinimapPlayersHidden) {
+		if (container.innerHTML !== '') {
+			container.innerHTML = '';
+			minimapMarkersHtml = '';
+		}
+		return;
+	}
+	const now = Date.now();
+	if (now - minimapMarkersUpdatedAt < 50) {
+		return;
+	}
+	minimapMarkersUpdatedAt = now;
+	const isDominant = dominantPlayerId != 0 && dominantPlayerId == localPlayerId;
+	let html = '';
+	for (const playerId in helicopters) {
+		if (
+			playerId == 'ghost' ||
+			playerId == localPlayerId ||
+			playerId == trackedPlayerId ||
+			clones.has(+playerId)
+		) {
+			continue;
+		}
+		const { x, y } = helicopters[playerId];
+		const isTeammate = isTeamMode() && playerTeams[playerId] == localTeam;
+		const isNearby =
+			target && Math.hypot(x - target.x, y - target.y) <= NEARBY_DISTANCE;
+		if (isTeammate || isDominant || isNearby || isAdminSpectator) {
+			const color =
+				isDominant || (gameMode != GameMode.FFA && !isTeammate)
+					? toCssColor(getPlayerColor(playerId))
+					: 'gray';
+			html += `<div class="minimap-position" style="left: ${(x / mapWidth) * 100}%; top: ${(y / mapHeight) * 100}%; background-color: ${color} !important;"></div>`;
+		}
+	}
+	if (html !== minimapMarkersHtml) {
+		container.innerHTML = html;
+		minimapMarkersHtml = html;
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Deaths
+// ---------------------------------------------------------------------------
+
+function handlePlayerDeath(view) {
+	const playerId = view.getInt32(1);
+	const cause = view.getUint8(5);
+	const killerId = view.getInt32(6);
+	// Older servers leave out the last two.
+	const blastRadius = view.byteLength >= 14 ? view.getFloat32(10) : 50;
+	const creditedId = view.byteLength >= 18 ? view.getInt32(14) : 0;
+	const helicopter = helicopters[playerId];
+	const isDuelOver = gameMode == GameMode.DUEL && cause == DeathCause.DUEL_OVER;
+	const isKilledByLocalPlayer =
+		(cause == DeathCause.KILLED || cause == DeathCause.EXPLODED) &&
+		killerId == localPlayerId;
+	if (playerId == localPlayerId) {
+		deaths++;
+	}
+	if (
+		isKilledByLocalPlayer ||
+		(cause == DeathCause.CRASHED && creditedId == localPlayerId) ||
+		killerId == localCloneId
+	) {
+		kills++;
+	}
+	if (isTeamMode()) {
+		try {
+			announceTeamDeath(playerId, cause, killerId, creditedId);
+		} catch {}
+		if (helicopter && cause != DeathCause.DISCONNECTED) {
+			showBlast(helicopter.x, helicopter.y, blastRadius);
+		}
+	} else {
+		removeTerritory(playerId);
+		if (playerId != localPlayerId && helicopter) {
+			announceDeath(playerId, cause, killerId, creditedId);
+		}
+	}
+	if (playerId == localPlayerId) {
+		endLife(cause, killerId);
+	} else if (playerId == trackedPlayerId && helicopter) {
+		spectatePosition = helicopter.position;
+	}
+	if (gameMode == GameMode.DUEL && helicopter) {
+		if (!isDuelOver) {
+			helicopter.visible = false;
+			helicopter.usernameText.visible = false;
+			if (helicopter.badge) {
+				helicopter.badge.visible = false;
+			}
+		}
+		helicopter.moving = false;
+		helicopter.sx = 0;
+		helicopter.sy = 0;
+	}
+	if (helicopter && !isDuelOver) {
+		showExplosion(getPlayerColor(playerId), helicopter.x, helicopter.y, {
+			count: 10,
+			size: playerRadius * 0.5,
+			distance: 6,
+		});
+	}
+	if (gameMode != GameMode.DUEL) {
+		delete assignedColors[playerId];
+		if (isKilledByLocalPlayer && helicopter) {
+			showFloatingText(
+				helicopter.x,
+				helicopter.y,
+				gameMode == GameMode.DEFUSE ? '+1000' : '+500',
+			);
+		}
+	}
+}
+
+function announceKill(action, playerId) {
+	showAnnouncement(`${action} ${playerNames[playerId]}!`);
+	addInfoMessage(
+		`<span>${action} </span>${getNameHtml(playerId)}<span> (kills: ${kills})</span>`,
+	);
+}
+
+// In team modes with the color of the team
+function getNameHtml(playerId) {
+	return isTeamMode()
+		? formatPlayerName(playerId)
+		: `<span>${escapeText(playerNames[playerId])}</span>`;
+}
+
+function announceCrash(playerId, creditedId) {
+	const isCredited = creditedId == localPlayerId;
+	if (!isInfoLogDisabled) {
+		addInfoMessage(
+			`${getNameHtml(playerId)}<span> crashed into a wall</span>` +
+				(isCredited ? '<span> (you get the kill)</span>' : ''),
+		);
+	}
+	if (isCredited) {
+		showAnnouncement(`You killed ${playerNames[playerId]}!`);
+	}
+}
+
+function announceDeath(playerId, cause, killerId, creditedId) {
+	const isOwnKill = killerId == localPlayerId;
+	// The name may be gone: in duels, players can leave before their death arrives.
+	const announce = (message) => {
+		if (!isInfoLogDisabled) {
+			addInfoMessage(`${getNameHtml(playerId)}<span> ${message}</span>`);
+		}
+	};
+	switch (cause) {
+		case DeathCause.KILLED:
+			if (isOwnKill) {
+				announceKill('You killed', playerId);
+			} else {
+				announce('has been killed');
+			}
+			break;
+		case DeathCause.CRASHED:
+			announceCrash(playerId, creditedId);
+			break;
+		case DeathCause.COLLISION:
+			announce('died in a collision');
+			break;
+		case DeathCause.EXPLODED:
+			if (isOwnKill) {
+				announceKill('You exploded', playerId);
+			} else {
+				announce('has been exploded');
+			}
+			break;
+	}
+}
+
+// Only if somebody of the own team has to do with it
+function announceTeamDeath(playerId, cause, killerId, creditedId) {
+	const isRelevant =
+		playerTeams[playerId] == localTeam || (isTourney && isAdminSpectator);
+	switch (cause) {
+		case DeathCause.KILLED:
+			if (!isRelevant && playerTeams[killerId] != localTeam) {
+				break;
+			}
+			if (killerId == localPlayerId) {
+				announceKill('You killed', playerId);
+			} else if (!isInfoLogDisabled) {
+				addInfoMessage(
+					`${getNameHtml(playerId)}<span> has been killed by </span>${getNameHtml(killerId)}`,
+				);
+			}
+			break;
+		case DeathCause.CRASHED:
+			if (isRelevant || creditedId == localPlayerId) {
+				announceCrash(playerId, creditedId);
+			}
+			break;
+		case DeathCause.COLLISION:
+			if (isRelevant && !isInfoLogDisabled) {
+				addInfoMessage(
+					`${getNameHtml(playerId)}<span> died colliding with </span>${getNameHtml(killerId)}`,
+				);
+			}
+			break;
+	}
+}
+
+function getDeathReason(cause, killerId) {
+	const killer = playerNames[killerId] && escapeText(playerNames[killerId]);
+	switch (cause) {
+		case DeathCause.DISCONNECTED:
+			return 'The connection with the server has been lost';
+		case DeathCause.KILLED:
+			return `You were killed by ${killer || 'an unknown player'}`;
+		case DeathCause.CRASHED: {
+			const owner = isTeamMode()
+				? `Team ${teamColorNames[killerId - 1]}`
+				: killer || 'somebody';
+			return `You crashed into ${owner}'s wall`;
+		}
+		case DeathCause.COLLISION:
+			return `You collided with ${killer || 'an unknown player'}`;
+		case DeathCause.EXPLODED:
+			return `You were exploded by ${killer || 'an unknown player'}`;
+	}
+}
+
+let isDeathAnimationPlaying = false;
+
+// The local player has died.
+function endLife(cause, killerId) {
+	gamesPlayed++;
+	try {
+		localStorage.setItem('gamesPlayed', gamesPlayed);
+	} catch (error) {
+		console.log(error);
+	}
+	const helicopter = helicopters[localPlayerId];
+	spectatePosition = helicopter?.position ?? {
+		x: mapWidth / 2,
+		y: mapHeight / 2,
+	};
+	deathTurn = currentTurn;
+	activeDot = null;
+	previewLine.visible = false;
+	previewDot.visible = false;
+	if (
+		helicopter &&
+		(gameMode != GameMode.DUEL || cause != DeathCause.DUEL_OVER)
+	) {
+		helicopter.visible = false;
+	}
+	const getHtml = (id) => document.getElementById(id).innerHTML;
+	const setHtml = (id, html) => {
+		document.getElementById(id).innerHTML = html;
+	};
+	if (gameMode == GameMode.DUEL) {
+		pendingInputs = [];
+		inputState.moving = false;
+		helicopter.moving = false;
+		moveKeys.fill(false);
+		setHtml('gm-1v1-fight-duration', formatTimeAlive());
+		duelOpponentId = 0;
+	} else if (gameMode == GameMode.DEFUSE) {
+		setHtml('respawn-kill-reason-gm2', getDeathReason(cause, killerId));
+		setHtml('respawn-score-gm2', getHtml('lb-player-points'));
+		setHtml('respawn-kills-gm2', kills);
+		kills = 0;
+		setHtml('respawn-deaths-gm2', deaths);
+		setHtml('respawn-rounds-won-gm2', `${roundsWon}/${roundsPlayed}`);
+	} else {
+		setHtml('respawn-kill-reason', getDeathReason(cause, killerId));
+		setHtml('respawn-score', getHtml('lb-player-points'));
+		setHtml('respawn-map', `${getHtml('map-control-value')}%`);
+		setHtml('respawn-alive', formatTimeAlive());
+		setHtml('respawn-level', getHtml('level-value'));
+	}
+	hideElement('choose-superpower');
+	hideElement('xp-block');
+	hideElement('upgrade-block');
+	hideElement('respawn-panel-earnings');
+	hideElement('buy-screen');
+	document.getElementById('game-won')?.remove();
+	isDeathAnimationPlaying = true;
+	setTimeout(() => {
+		isDeathAnimationPlaying = false;
+		if (isAdminSpectator) {
+			return;
+		}
+		if (gameMode == GameMode.DUEL) {
+			returnTo1v1Lobby();
+		} else if (gameMode != GameMode.DEFUSE) {
+			showElement('respawn');
+		} else if (roundState != RoundState.ENDED) {
+			showElement('respawn-gm2');
+		}
+	}, 1500);
+}
+
+// With the result of the duel above the lobby
+function returnTo1v1Lobby() {
+	showFadeScreen(() => {
+		hideElement('gm-1v1-button-back');
+		document.getElementById('gm-1v1-button-continue').style.display =
+			'inline-block';
+		document.getElementById('gm-1v1-main').style.gridTemplateRows = '100% 50%';
+		show1v1Lobby();
+		showElement('gm-1v1-result');
+		hideElement('gm-1v1-noresult');
+		renderChatHistory();
+		const chatHistoryElement = document.getElementById('chat-history-full');
+		chatHistoryElement.scrollTop = chatHistoryElement.scrollHeight;
+		hideFadeScreen();
+	});
+}
+
+function handleRespawnLevel(view) {
+	const level = view.getInt32(1);
+	document.getElementById('respawn-button').innerHTML =
+		level > 0 ? `Respawn<div>at level ${level}</div>` : 'Respawn';
+}
+
+function requestRespawn() {
+	const packet = createPacket(ClientMessage.RESPAWN, 5);
+	packet.setInt32(1, selectedSkin);
+	socket.send(packet.buffer);
+}
+
+function respawn() {
+	requestRespawn();
+	kills = 0;
+	document.getElementById('respawn-spinner').style.display = 'inline-block';
+	hideElement('respawn-button');
+	showElement('xp-bar');
+}
+
+// ---------------------------------------------------------------------------
+// Defuse
+// ---------------------------------------------------------------------------
+
+let bombSpots = [];
+const capturePrompt = 'You reached 80%, now kill everyone to win!';
+
+const roundEndMessages = [
+	'You win! You protected your bomb spots until the end',
+	'You win! All enemies have been killed!',
+	'You win! The bomb exploded',
+	'You win! You defused the bomb',
+	'You lose! You failed to plant the bomb before the countdown',
+	'You lose! All your teammates have been killed',
+	'You lose! You failed to defuse the bomb',
+	'You lose! The enemy defused the bomb',
+];
+
+function handleBombSpot(view) {
+	const spotId = view.getInt32(1);
+	const x = view.getFloat32(5);
+	const y = view.getFloat32(9);
+	const radius = view.getFloat32(13);
+	const letter = spotId == 0 ? 'A' : 'B';
+	const progress = new PIXI.Graphics();
+	progress.position.set(x, y);
+	progress.visible = false;
+	progress.alpha = 0.5;
+	dotLayer.addChild(progress);
+	const sprite = new PIXI.Sprite(textures[`capture-blue-${letter}`]);
+	sprite.position.set(x, y);
+	sprite.width = radius * 2;
+	sprite.height = radius * 2;
+	sprite.anchor.set(0.5);
+	dotLayer.addChild(sprite);
+	bombSpots[spotId] = { x, y, type: spotId, radius, progress, sprite };
+	if (x >= -12 && y >= -12 && x <= mapWidth + 12 && y <= mapHeight + 12) {
+		const marker = document.createElement('div');
+		marker.innerHTML = letter;
+		marker.style.left = `${(x / mapWidth) * 100}%`;
+		marker.style.top = `${(y / mapHeight) * 100}%`;
+		document.getElementById('minimap-target-positions').appendChild(marker);
+	}
+}
+
+function handleRoundState(view) {
+	const previousState = roundState;
+	roundState = view.getUint8(1);
+	roundTimeLeft = view.getFloat32(2);
+	showElement('countdown');
+	renderRoundCountdown();
+	clearTimeout(spectateHintTimeout);
+	spectateHintTimeout = null;
+	if (roundState == previousState) {
+		return;
+	}
+	const isBlueTeam = playerTeams[localPlayerId] == BLUE_TEAM;
+	switch (roundState) {
+		case RoundState.STARTING:
+			showAlert('Round will start shortly', (roundTimeLeft - 1) * 1000);
+			if (!isAdminSpectator) {
+				prepareRound();
+			}
+			break;
+		case RoundState.PLAYING:
+			showAlert(
+				isBlueTeam
+					? 'Protect the blue bomb spots or kill every red player to win'
+					: 'Plant the bomb at blue spots or kill every blue player to win',
+				10000,
+			);
+			break;
+		case RoundState.ENDED:
+			endRound(view.getUint8(6), view.getUint8(7));
+			break;
+		case RoundState.BOMB_PLANTED:
+			showAlert(
+				isBlueTeam
+					? 'The bomb has been planted! Defuse it by staying still inside the bomb spot'
+					: 'Your team planted the bomb, defend it until the countdown reaches 0',
+				10000,
+			);
+			document.getElementById('countdown-value').className =
+				'animated pulse bigger';
+			showElement('countdown-bomb-message');
+			break;
+	}
+}
+
+function prepareRound() {
+	spectatePosition = null;
+	trackedPlayerId = 0;
+	activeDot = null;
+	if (helicopters[localPlayerId]) {
+		helicopters[localPlayerId].visible = true;
+	}
+	hideElement('respawn-gm2');
+	document.getElementById('bs-kills').innerHTML = kills;
+	document.getElementById('bs-deaths').innerHTML = deaths;
+	document.getElementById('bs-rounds-won').innerHTML =
+		`${roundsWon}/${roundsPlayed}`;
+	showElement('buy-screen');
+	moveKeys.fill(false);
+	updateMoveDirection();
+}
+
+function endRound(winnerTeam, reason) {
+	if (reason == RoundEndReason.BOMB_EXPLODED) {
+		isScreenShaking = true;
+		screenShakeStartedAt = Date.now();
+	}
+	const isWinner = winnerTeam == localTeam;
+	showAlert(roundEndMessages[(isWinner ? 0 : 4) + reason], 5000);
+	if (isWinner) {
+		roundsWon++;
+	}
+	roundsPlayed++;
+	document.getElementById('countdown-value').className = '';
+	hideElement('countdown-bomb-message');
+	hideElement('respawn-gm2');
+}
+
+function renderRoundCountdown() {
+	let minutes = Math.max(0, Math.floor(roundTimeLeft / 60));
+	let seconds = Math.ceil(roundTimeLeft % 60);
+	if (seconds == 60) {
+		seconds = 0;
+		minutes++;
+	}
+	document.getElementById('countdown-value').textContent =
+		`0${minutes}:${seconds > 9 ? seconds : `0${seconds}`}`;
+}
+
+function updateRoundTime(secondsPassed) {
+	const newTimeLeft = roundTimeLeft - secondsPassed;
+	if (
+		roundState == RoundState.BOMB_PLANTED &&
+		roundTimeLeft > 20 &&
+		newTimeLeft <= 20
+	) {
+		document.getElementById('countdown-value').className =
+			'animated pulse huge';
+	}
+	if (
+		roundState == RoundState.ENDED &&
+		roundTimeLeft > 0.5 &&
+		newTimeLeft <= 0.5
+	) {
+		showFadeScreen();
+	}
+	roundTimeLeft = newTimeLeft;
+	renderRoundCountdown();
+	const canUseBombSpot =
+		(localTeam == BLUE_TEAM && roundState == RoundState.BOMB_PLANTED) ||
+		(localTeam == RED_TEAM && roundState == RoundState.PLAYING);
+	if (!inputState.moving || spectatePosition || !canUseBombSpot) {
+		return;
+	}
+	const helicopter = helicopters[localPlayerId];
+	for (const spot of bombSpots) {
+		if (roundState == RoundState.BOMB_PLANTED && !spot.progress.visible) {
+			continue;
+		}
+		const distance = Math.sqrt(
+			(spot.x - helicopter.x) ** 2 + (spot.y - helicopter.y) ** 2,
+		);
+		if (distance < spot.radius) {
+			showAlert(
+				localTeam == BLUE_TEAM
+					? 'Stay still to defuse the bomb'
+					: 'Stay still to plant the bomb',
+				100,
+			);
+		}
+	}
+}
+
+// The circle that fills while a bomb is being planted and empties while it is defused
+function handleBombProgress(view) {
+	const status = view.getUint8(1);
+	const { progress, radius } = bombSpots[view.getUint8(2)];
+	const duration = view.getInt32(3);
+	if (status == BombProgress.STARTED) {
+		progress.clear();
+		progress.visible = true;
+		clearInterval(progress.animInterval);
+		const startedAt = Date.now();
+		progress.animInterval = setInterval(() => {
+			const elapsed = Date.now() - startedAt;
+			const fraction = Math.min(elapsed, duration) / duration;
+			progress.clear();
+			drawBombProgress(
+				progress,
+				radius,
+				roundState == RoundState.BOMB_PLANTED ? 1 - fraction : fraction,
+			);
+			if (elapsed > duration) {
+				clearInterval(progress.animInterval);
+			}
+		}, 20);
+	} else if (status == BombProgress.STOPPED) {
+		progress.visible = false;
+	} else if (status == BombProgress.DONE) {
+		clearInterval(progress.animInterval);
+		progress.clear();
+		drawBombProgress(progress, radius, 1);
+	}
+}
+
+function drawBombProgress(progress, radius, fraction) {
+	if (fraction > 0) {
+		const startAngle = -Math.PI / 2;
+		progress.beginFill(teamColors[2]);
+		progress.arc(0, 0, radius, startAngle, startAngle + Math.PI * 2 * fraction);
+		progress.lineTo(0, 0);
+		progress.endFill();
+	}
+}
+
+// The shop of defuse games
+function handleMoney(view) {
+	document.getElementById('money-left-gm2').innerHTML = view.getFloat32(1);
+	document.getElementById('money-spent-gm2').innerHTML = view.getFloat32(5);
+	document.getElementById('money-earned-gm2').innerHTML = view.getFloat32(9);
+	const vehicle = view.getUint8(13);
+	for (let i = 0; i <= 5; i++) {
+		document.getElementById(`vehicule-${i}-gm2`).className =
+			vehicle == i ? 'selected' : '';
+	}
+	for (let i = 0; i < 5; i++) {
+		document.getElementById(`gear-${100 + i}-gm2`).innerHTML = view.getUint8(
+			14 + i,
+		);
+	}
+	hideFadeScreen();
+}
+
+function tradeGear(gear, isSold) {
+	const packet = createPacket(ClientMessage.GEAR, 3);
+	packet.setUint8(1, gear);
+	packet.setUint8(2, isSold ? 1 : 0);
+	socket.send(packet.buffer);
+}
+
+// ---------------------------------------------------------------------------
+// Duels (1v1)
+// ---------------------------------------------------------------------------
+
+let is1v1LobbyReady = false;
+let lobbySortColumn = 0;
+const SortOrder = { NONE: 0, ASCENDING: 1, DESCENDING: 2 };
+let lobbySortOrder = SortOrder.NONE;
+const lobbySortKeys = ['name', 'kills', 'deaths', 'statusText'];
+let selected1v1PlayerId = 0;
+let canChallengeSelectedPlayer = false;
+
+function handleLobbyPlayers(view) {
+	const isFirstList = !is1v1LobbyReady;
+	if (isFirstList) {
+		setUp1v1Lobby();
+	}
+	const count = view.getInt32(1);
+	for (let i = 0; i < count; i++) {
+		const offset = 5 + i * 13;
+		const playerId = view.getInt32(offset);
+		const name = playerNames[playerId];
+		const status = view.getUint8(offset + 12);
+		if (!isFirstList && !lobbyPlayers[playerId]) {
+			addInfoMessage(`${escapeText(name)} entered the lobby`);
+		}
+		lobbyPlayers[playerId] = {
+			name,
+			kills: view.getInt32(offset + 4),
+			deaths: view.getInt32(offset + 8),
+			status,
+		};
+		if (
+			selected1v1PlayerId == playerId &&
+			status == (canChallengeSelectedPlayer ? 1 : 0)
+		) {
+			hideDuelConfirmation(); // No longer the right button for the player
+		}
+	}
+	render1v1Lobby();
+}
+
+function setUp1v1Lobby() {
+	hideElement('homepage');
+	show1v1Lobby();
+	addInfoMessage(
+		'Welcome to the 1v1 lobby. Click a player to challenge them.' +
+			(isChatDisabled || isMobile ? '' : ' Press ENTER to chat.'),
+	);
+	const onClick = (id, listener) => {
+		document.getElementById(id).addEventListener('click', listener);
+	};
+	onClick('gm-1v1-button-continue', continueTo1v1Lobby);
+	onClick('gm-1v1-button-back', backToHomepage);
+	onClick('gm-1v1-button-back2', backToHomepage);
+	onClick('back-to-1v1-lobby-button', () => {
+		spectatePlayer(-1);
+		show1v1Lobby();
+	});
+	onClick('spectate-1v1-previous-button', () => spectatePlayer(0, true));
+	onClick('spectate-1v1-next-button', () => spectatePlayer(0, false));
+	const headers = document.querySelectorAll('#gm-1v1-players-header th');
+	headers.forEach((header, column) => {
+		header.addEventListener('click', () => sortLobbyBy(column));
+	});
+	is1v1LobbyReady = true;
+}
+
+function show1v1Lobby() {
+	showElement('gm-1v1-lobby');
+	document.getElementById('chat-block').classList.add('typing', 'gm-1v1-lobby');
+	hideElement('spectate-1v1-ui');
+}
+
+function render1v1Lobby() {
+	for (const player of Object.values(lobbyPlayers)) {
+		if (player.challenged) {
+			player.statusText = 'Asked';
+		} else {
+			player.statusText = player.status == 0 ? 'Lobby' : 'Arena';
+		}
+	}
+	const playerIds = Object.keys(lobbyPlayers);
+	if (lobbySortOrder != SortOrder.NONE) {
+		const key = lobbySortKeys[lobbySortColumn];
+		const direction = lobbySortOrder == SortOrder.ASCENDING ? 1 : -1;
+		playerIds.sort((idA, idB) => {
+			const a = lobbyPlayers[idA][key];
+			const b = lobbyPlayers[idB][key];
+			return (typeof a === 'string' ? a.localeCompare(b) : a - b) * direction;
+		});
+	}
+	document
+		.querySelectorAll('#gm-1v1-players-header th')
+		.forEach((header, column) => {
+			header.className = '';
+			if (lobbySortColumn == column && lobbySortOrder != SortOrder.NONE) {
+				header.className =
+					lobbySortOrder == SortOrder.ASCENDING ? 'sortA' : 'sortD';
+			}
+		});
+	let html = '';
+	for (const playerId of playerIds) {
+		const { name, kills, deaths, statusText } = lobbyPlayers[playerId];
+		const className =
+			playerId == localPlayerId ? 'class="is-local-player" ' : '';
+		html += `<tr ${className}onclick="defly.select1v1Player(${playerId});"><td>${escapeText(name)}</td><td>${kills}</td><td>${deaths}</td><td>${statusText}</td></tr>`;
+	}
+	document.getElementById('gm-1v1-players').innerHTML = html;
+}
+
+function sortLobbyBy(column) {
+	if (lobbySortColumn == column) {
+		lobbySortOrder = (lobbySortOrder + 1) % 3;
+	} else {
+		lobbySortColumn = column;
+		lobbySortOrder = SortOrder.ASCENDING;
+	}
+	render1v1Lobby();
+}
+
+function handleLobbyPlayerLeft(view) {
+	const playerId = view.getInt32(1);
+	addInfoMessage(`${escapeText(lobbyPlayers[playerId].name)} left the lobby`);
+	delete lobbyPlayers[playerId];
+	render1v1Lobby();
+	delete assignedColors[playerId];
+	delete playerNames[playerId];
+	if (selected1v1PlayerId == playerId) {
+		hideDuelConfirmation();
+	}
+}
+
+function leaveLobby() {
+	hideElement('gm-1v1-lobby');
+	document
+		.getElementById('chat-block')
+		.classList.remove('typing', 'gm-1v1-lobby');
+	document.getElementById('chat-input').blur();
+}
+
+function select1v1Player(playerId) {
+	if (!playerId || playerId == localPlayerId) {
+		showDuelConfirmation(false);
+		return;
+	}
+	selected1v1PlayerId = playerId;
+	const player = lobbyPlayers[playerId];
+	if (player.challenged) {
+		return;
+	}
+	const isFighting = player.status == 1;
+	canChallengeSelectedPlayer = !isFighting;
+	setDuelQuestion(
+		`${isFighting ? 'Spectate' : 'Challenge'} ${escapeText(player.name)} ?`,
+	);
+	showDuelConfirmation(true);
+}
+
+// The answer to the question of select1v1Player
+function confirmChallenge(isConfirmed) {
+	const playerId = selected1v1PlayerId;
+	if (isConfirmed && canChallengeSelectedPlayer) {
+		const player = lobbyPlayers[playerId];
+		addChatMessage(`You challenged ${escapeText(player.name)}`, 'bold');
+		const packet = createPacket(ClientMessage.CHALLENGE, 5);
+		packet.setInt32(1, playerId);
+		socket.send(packet.buffer);
+		player.challenged = true;
+		render1v1Lobby();
+	} else if (isConfirmed) {
+		spectatePlayer(playerId);
+	}
+	selected1v1PlayerId = 0;
+	showDuelConfirmation(false);
+}
+
+function setDuelQuestion(html) {
+	document.getElementById('gm-1v1-confirm-duel-text').innerHTML = html;
+}
+
+function showDuelConfirmation(isShown) {
+	document.getElementById('gm-1v1-confirm-duel').style.visibility = isShown
+		? 'visible'
+		: 'hidden';
+}
+
+function hideDuelConfirmation() {
+	document.getElementById('gm-1v1-confirm-duel').style.visibility = 'hidden';
+}
+
+function handleChallenges(view) {
+	const newestChallengerId = view.getInt32(1);
+	if (newestChallengerId) {
+		const name = escapeText(lobbyPlayers[newestChallengerId].name);
+		addChatMessage(`${name} is challenging you!`, 'bold');
+	}
+	const count = view.getInt32(5);
+	let html = '';
+	for (let i = 0; i < count; i++) {
+		const playerId = view.getInt32(9 + i * 4);
+		const name = escapeText(lobbyPlayers[playerId].name);
+		const createButton = (label, answer, className) =>
+			`<div onclick="if (event.isTrusted) defly.answerChallenge(${playerId}, ${answer});" class="${className}">${label}</div>`;
+		html +=
+			`<div><div class="duel-text">${name} is challenging you, accept?</div> ` +
+			`${createButton('YES', true, 'button accent')} ${createButton('NO', false, 'button')}</div>`;
+	}
+	document.getElementById('gm-1v1-duel-list').innerHTML = html;
+}
+
+function answerChallenge(playerId, isAccepted) {
+	const packet = createPacket(ClientMessage.ANSWER_CHALLENGE, 6);
+	packet.setInt32(1, playerId);
+	packet.setUint8(5, isAccepted ? 1 : 0);
+	socket.send(packet.buffer);
+	const name = escapeText(lobbyPlayers[playerId].name);
+	addChatMessage(
+		`You ${isAccepted ? 'accepted' : 'rejected'} the challenge from ${name}`,
+		'bold',
+	);
+}
+
+function handleChallengeAnswer(view) {
+	const playerId = view.getInt32(1);
+	const answer = view.getUint8(5);
+	const isRejected = answer == 0;
+	const isAccepted = answer == 1;
+	const hasAcceptedOther = answer == 2; // The local player has accepted.
+	if (isRejected || isAccepted) {
+		const name = escapeText(lobbyPlayers[playerId].name);
+		addChatMessage(
+			`${name} ${isAccepted ? 'accepted' : 'rejected'} your challenge`,
+			'bold',
+		);
+		lobbyPlayers[playerId].challenged = false;
+		render1v1Lobby();
+	}
+	if (isAccepted || hasAcceptedOther) {
+		duelOpponentId = playerId;
+		for (const player of Object.values(lobbyPlayers)) {
+			player.challenged = false;
+		}
+	}
+}
+
+// "1v1RESULT/<outcome>/<loser>/<winner>"
+function showDuelResult(text) {
+	const [, outcome, loserId, winnerId] = text
+		.split('/')
+		.map((part) => parseInt(part));
+	const isLoser = loserId == localPlayerId;
+	const isWinner = winnerId == localPlayerId;
+	const getName = (playerId) => escapeText(playerNames[playerId]);
+	let message;
+	if (outcome == 2) {
+		message =
+			isLoser || isWinner
+				? 'Your match was cancelled'
+				: `Match between ${getName(loserId)} and ${getName(winnerId)} was cancelled`;
+	} else if (outcome == 1) {
+		message = `${isLoser ? 'You' : getName(loserId)} and ${isWinner ? 'you' : getName(winnerId)} stupidly collided`;
+	} else {
+		message = `${isWinner ? 'You are' : `${getName(winnerId)} is`} victorious over ${isLoser ? 'you' : getName(loserId)}`;
+	}
+	if (isLoser || isWinner) {
+		addChatMessage(message, 'bold');
+	} else {
+		addInfoMessage(message);
+	}
+}
+
+// Makes room for the lobby below the result of a duel.
+function shrink1v1Result() {
+	const main = document.getElementById('gm-1v1-main');
+	const progress = { left: 1 };
+	anime({
+		targets: progress,
+		left: 0,
+		easing: 'easeOutQuad',
+		duration: 500,
+		update: () => {
+			main.style.gridTemplateRows = `${50 + progress.left * 50}% 50%`;
+		},
+		complete: () => {
+			main.style.gridTemplateRows = '50% 50%';
+			hideElement('gm-1v1-continue-spinner');
+			hideElement('gm-1v1-button-continue');
+			document.getElementById('gm-1v1-button-back').style.display =
+				'inline-block';
+		},
+	});
+}
+
+function continueTo1v1Lobby() {
+	document.getElementById('gm-1v1-continue-spinner').style.display =
+		'inline-block';
+	hideElement('gm-1v1-button-continue');
+	shrink1v1Result();
+}
+
+// ---------------------------------------------------------------------------
+// Building
+// ---------------------------------------------------------------------------
+
+let lastBuildAt = 0;
+let hasPendingBuild = false;
+
+function createBuildPreview() {
+	const color = getPlayerColor(localPlayerId);
+	previewLine = new PIXI.Sprite(textures['wall-line']);
+	previewLine.anchor.set(0.5);
+	previewLine.height = lineThickness;
+	previewLine.alpha = 0.2;
+	previewLine.tint = color;
+	previewLine.visible = false;
+	lineLayer.addChild(previewLine);
+	previewDot = createSprite(textures.dot1, dotRadius * 2);
+	previewDot.alpha = 0.2;
+	previewDot.tint = color;
+	previewDot.visible = false;
+	dotLayer.addChild(previewDot);
+}
+
+// The transparent dot where the next one would be built, and the line to it
+function updateBuildPreview(camera) {
+	if (!camera) {
+		if (previewLine) {
+			previewLine.visible = false;
+			previewDot.visible = false;
+		}
+		return;
+	}
+	const canBuild = !isSpectating() && !inputState.shooting;
+	const position = getBuildPosition(camera);
+	const x = snapToGrid(position.x);
+	const y = snapToGrid(position.y);
+	if (activeDot) {
+		const angle = Math.atan2(y - activeDot.y, x - activeDot.x);
+		const startRadius = activeDot.size * 0.9;
+		const endRadius = (previewDot.width * 0.9) / 2;
+		previewLine.rotation = angle;
+		previewLine.x =
+			(activeDot.x +
+				Math.cos(angle) * startRadius +
+				x -
+				Math.cos(angle) * endRadius) /
+			2;
+		previewLine.y =
+			(activeDot.y +
+				Math.sin(angle) * startRadius +
+				y -
+				Math.sin(angle) * endRadius) /
+			2;
+		previewLine.width =
+			Math.sqrt((activeDot.x - x) ** 2 + (activeDot.y - y) ** 2) -
+			(activeDot.size + previewDot.width / 2) * 0.9;
+		const distance = activeDot.position.dst(position);
+		previewLine.visible = canBuild && distance < maxLineLength;
+		// Gets thinner when it is almost too long.
+		previewLine.height =
+			distance > maxLineLength * 0.8
+				? ((1 - distance / maxLineLength) / 0.2) * lineThickness
+				: lineThickness;
+	} else {
+		previewLine.visible = false;
+	}
+	previewDot.visible = canBuild;
+	if (canBuild) {
+		previewDot.position.set(x, y);
+	}
+}
+
+// Where a dot would be built now
+function getBuildPosition(origin = helicopters[localPlayerId]) {
+	if (spectatePosition) {
+		return spectatePosition;
+	}
+	let distance = upgrades[BUILD_DISTANCE_UPGRADE] / 2;
+	if (!isMobile && inputState.aimDistance > 0) {
+		distance = Math.min(inputState.aimDistance, distance);
+	}
+	const position = new PIXI.Point(
+		origin.x + distance * Math.cos(inputState.aimDirection),
+		origin.y + distance * Math.sin(inputState.aimDirection),
+	);
+	clampToMap(position);
+	return position;
+}
+
+function snapToGrid(value) {
+	return gridSnapEnabled
+		? Math.round(value / gridCellSize) * gridCellSize
+		: value;
+}
+
+function buildDot() {
+	if (spectatePosition) {
+		return;
+	}
+	if (isMapEditor) {
+		buildEditorDot();
+	} else {
+		socket.send(createPacket(ClientMessage.BUILD_DOT).buffer);
+		hasPendingBuild = false;
+	}
+}
+
+// At most one every 200 ms. One that comes too early is built later.
+function buildDotSoon() {
+	const now = Date.now();
+	if (now - lastBuildAt > 200) {
+		buildDot();
+		lastBuildAt = now;
+	} else {
+		hasPendingBuild = true;
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Input
+// ---------------------------------------------------------------------------
+
+let lastInputSentAt = 0;
+let lastAimSentAt = 0;
+let hasUnsentInput = false;
+
+function sendInput() {
+	const { shooting, moving, aimDirection, moveDirection } = inputState;
+	const input = { shooting, moving, aimDirection, moveDirection };
+	if (
+		socket?.readyState == WebSocket.OPEN &&
+		((helicopters[localPlayerId] && !spectatePosition) || isAdminSpectator)
+	) {
+		const ping = averagePing || 0;
+		const packet = createPacket(ClientMessage.INPUT, 20);
+		packet.setUint8(1, (shooting ? 1 : 0) + (moving ? 2 : 0));
+		packet.setFloat32(2, moveDirection);
+		packet.setFloat32(6, aimDirection);
+		packet.setInt16(10, ping);
+		packet.setFloat32(12, inputState.aimDistance);
+		socket.send(packet.buffer);
+		lastInputSentAt = Date.now();
+		pingSendTimes.push(lastInputSentAt);
+		pendingInputs.push({ turn: currentTurn + (ping * 60) / 1000, input });
+		hasUnsentInput = false;
+	}
+	if (isMapEditor) {
+		pendingInputs.push({ turn: currentTurn, input });
+	}
+}
+
+// For input that changes all the time: sends it at most once every 20 ms.
+function sendInputSoon() {
+	const now = Date.now();
+	if (now - lastAimSentAt > 20) {
+		sendInput();
+		lastAimSentAt = now;
+	} else {
+		hasUnsentInput = true;
+	}
+}
+
+function sendPendingInput() {
+	const now = Date.now();
+	const helicopter = helicopters[localPlayerId];
+	if (hasUnsentInput && now - lastInputSentAt >= 20) {
+		sendInput();
+	} else if ((isTurningLeft || isTurningRight) && helicopter) {
+		if (isTurningLeft) {
+			inputState.aimDirection -= 0.05;
+		}
+		if (isTurningRight) {
+			inputState.aimDirection += 0.05;
+		}
+		helicopter.rotation = inputState.aimDirection;
+		sendInput();
+	}
+	if ((!spectatePosition || isAdminSpectator) && now - lastInputSentAt > 500) {
+		sendInput();
+	}
+	if (hasPendingBuild && now - lastBuildAt > 200) {
+		buildDot();
+		lastBuildAt = now;
+	}
+}
+
+let isTurningLeft = false;
+let isTurningRight = false;
+let isBuildKeyDown = false;
+
+// Which of these keys are down: up, down, left, right
+const moveKeys = [false, false, false, false];
+const moveCommands = ['MUP', 'MDOWN', 'MLEFT', 'MRIGHT'];
+
+function updateMoveDirection() {
+	if (!isAdminSpectator && !helicopters[localPlayerId]) {
+		return;
+	}
+	const [up, down, left, right] = moveKeys;
+	if (!up && !down && !left && !right) {
+		inputState.moving = false;
+		sendInput();
+		return;
+	}
+	let x = 0;
+	let y = 0;
+	if (up) {
+		y = -1;
+	} else if (down) {
+		y = 1;
+	}
+	if (left) {
+		x = -1;
+	} else if (right) {
+		x = 1;
+	}
+	const direction = Math.atan2(y, x);
+	if (!inputState.moving || inputState.moveDirection != direction) {
+		inputState.moving = true;
+		inputState.moveDirection = direction;
+		sendInput();
+	}
+	if (isAdminSpectator) {
+		trackedPlayerId = 0;
+	}
+}
+
+function startCommand(command) {
+	if (moveCommands.includes(command)) {
+		moveKeys[moveCommands.indexOf(command)] = true;
+		updateMoveDirection();
+		return;
+	}
+	switch (command) {
+		case 'TLEFT':
+			isTurningLeft = true;
+			break;
+		case 'TRIGHT':
+			isTurningRight = true;
+			break;
+		case 'SHOOT':
+			inputState.shooting = true;
+			sendInput();
+			previewLine.visible = false;
+			break;
+		case 'BUILD':
+			if (!isBuildKeyDown && !inputState.shooting) {
+				isBuildKeyDown = true;
+				buildDotSoon();
+			}
+			break;
+		case 'SUPERPOWER':
+			if (!isSuperpowerActive) {
+				useSuperpower();
+			}
+			break;
+	}
+}
+
+function endCommand(command) {
+	if (moveCommands.includes(command)) {
+		moveKeys[moveCommands.indexOf(command)] = false;
+		updateMoveDirection();
+		return;
+	}
+	switch (command) {
+		case 'TLEFT':
+			isTurningLeft = false;
+			break;
+		case 'TRIGHT':
+			isTurningRight = false;
+			break;
+		case 'SHOOT':
+			inputState.shooting = false;
+			sendInput();
+			previewLine.visible = !!activeDot;
+			if (isMapEditor) {
+				activeDot = null;
+				previewLine.visible = false;
+				const dot = findEditorDot(() => true);
+				if (dot) {
+					destroyEditorDot(dot);
+				}
+			}
+			break;
+		case 'BUILD':
+			isBuildKeyDown = false;
+			break;
+		case 'MOVEWMOUSE':
+			if (moveWithMouseEnabled) {
+				toggleMoveWithMouse();
+			}
+			break;
+		case 'TEAMMATES':
+			if (isTeamMode()) {
+				const wereShown = areTeammateMarkersShown;
+				clearTeammateMarkers();
+				areTeammateMarkersShown = !wereShown;
+			}
+			break;
+	}
+}
+
+let moveWithMouseToggleCount = 0;
+
+function toggleMoveWithMouse() {
+	moveWithMouseToggleCount++;
+	isMovingWithMouse = !isMovingWithMouse;
+	resizeView();
+	inputState.moving = false;
+	sendInput();
+	if (moveWithMouseToggleCount < 4) {
+		const [binding] = customKeyboardCommands.MOVEWMOUSE;
+		const shortcut = isAssigned(binding)
+			? ` (shortcut: ${getBindingName(binding)})`
+			: '';
+		showAlert(
+			`Move with mouse ${isMovingWithMouse ? 'ENABLED' : 'DISABLED'}${shortcut}`,
+			2000,
+		);
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Mouse
+// ---------------------------------------------------------------------------
+
+function onMouseMove(event) {
+	if (
+		(gameState != GameState.PLAYING && !isMapEditor) ||
+		(gameMode == GameMode.DUEL && spectatePosition)
+	) {
+		return;
+	}
+	mouseX = event.clientX;
+	mouseY = event.clientY;
+	if (helicopters[localPlayerId]) {
+		aimAt(mouseX, mouseY);
+		helicopters[localPlayerId].rotation = inputState.aimDirection;
+		if (isMovingWithMouse) {
+			inputState.moveDirection = inputState.aimDirection;
+			inputState.moving = inputState.aimDistance > playerRadius * 4;
+		}
+		sendInputSoon();
+	}
+	if (isMapEditor) {
+		const position = getBuildPosition();
+		document.getElementById('defuse-editor-position').innerHTML =
+			`${snapToGrid(position.x).toFixed(2)} ${snapToGrid(position.y).toFixed(2)}`;
+	}
+}
+
+// The player is always in the middle of the screen.
+function aimAt(clientX, clientY) {
+	const x = clientX - window.innerWidth / 2;
+	const y = clientY - window.innerHeight / 2;
+	inputState.aimDirection = Math.atan2(y, x);
+	inputState.aimDistance = Math.sqrt(y ** 2 + x ** 2) / world.scale.x;
+}
+
+function onMouseDown(event) {
+	if (
+		!isAdminSpectator &&
+		isSpectating() &&
+		!isDeathAnimationPlaying &&
+		gameMode != GameMode.DEFUSE &&
+		gameMode != GameMode.DUEL
+	) {
+		showElement('respawn');
+	}
+	if (
+		(gameState != GameState.PLAYING && !isMapEditor) ||
+		(gameMode == GameMode.DUEL && spectatePosition)
+	) {
+		return;
+	}
+	if (isSpectating()) {
+		if (gameMode == GameMode.DEFUSE || isAdminSpectator || !trackedPlayerId) {
+			spectatePlayer();
+		}
+		return;
+	}
+	const command = commandsByButton[event.button];
+	if (command !== undefined) {
+		startCommand(command);
+		event.preventDefault();
+	}
+	window.focus();
+	const chatInput = document.getElementById('chat-input');
+	if (chatInput && document.activeElement == chatInput) {
+		document.getElementById('chat-block').classList.remove('typing');
+		chatInput.blur();
+	}
+}
+
+function onMouseUp(event) {
+	if (
+		(gameState != GameState.PLAYING && !isMapEditor) ||
+		(gameMode == GameMode.DUEL && spectatePosition) ||
+		(isMapEditor && event.target.parentElement?.id == 'defuse-help-content')
+	) {
+		return;
+	}
+	const command = commandsByButton[event.button];
+	if (command !== undefined) {
+		endCommand(command);
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Touch screen
+// ---------------------------------------------------------------------------
+
+function createControls() {
+	const addJoystickPart = (alpha) => {
+		const sprite = new PIXI.Sprite(textures.shoot);
+		sprite.visible = false;
+		sprite.tint = 0x000000;
+		sprite.alpha = alpha;
+		sprite.anchor.set(0.5);
+		return controlsLayer.addChild(sprite);
+	};
+	moveJoystickBase = addJoystickPart(0.1);
+	moveJoystickKnob = addJoystickPart(0.3);
+	aimJoystickBase = addJoystickPart(0.1);
+	aimJoystickKnob = addJoystickPart(0.3);
+	buildButton = new PIXI.Sprite(textures.build);
+	buildButton.visible = false;
+	buildButton.anchor.set(0.5);
+	buildButton.alpha = 0.5;
+	controlsLayer.addChild(buildButton);
+}
+
+let moveTouchStart;
+
+let aimTouchStart;
+
+let lastTouchStart;
+let lastTap;
+
+function onTouch(event) {
+	if (gameState != GameState.PLAYING) {
+		return;
+	}
+	if (
+		isSpectating() &&
+		gameMode != GameMode.DEFUSE &&
+		gameMode != GameMode.DUEL
+	) {
+		showElement('respawn');
+	}
+	if (gameMode == GameMode.DUEL && spectatePosition) {
+		return;
+	}
+	if (isSpectating()) {
+		if (gameMode == GameMode.DEFUSE || isAdminSpectator || !trackedPlayerId) {
+			spectatePlayer();
+		}
+		return;
+	}
+	const handler = {
+		touchstart: onTouchStart,
+		touchmove: onTouchMove,
+		touchend: onTouchEnd,
+		touchcancel: onTouchEnd,
+	}[event.type];
+	// Older versions of Safari cannot iterate over a list of touches.
+	for (let i = 0; i < event.changedTouches.length; i++) {
+		handler?.(event.changedTouches[i]);
+	}
+	event.preventDefault();
+}
+
+// The left half of the screen is for moving, the right one for aiming and shooting.
+function onTouchStart(touch) {
+	lastTouchStart = { ...copyTouch(touch), time: Date.now() };
+	if (isOnBuildButton(touch) && !inputState.shooting) {
+		buildDotSoon();
+		lastTouchStart = null;
+	} else if (touch.clientX <= window.innerWidth / 2) {
+		moveTouchStart = copyTouch(touch);
+		showJoystick(moveJoystickBase, moveJoystickKnob, touch);
+	} else {
+		aimTouchStart = copyTouch(touch);
+		showJoystick(aimJoystickBase, aimJoystickKnob, touch);
+	}
+}
+
+function onTouchMove(touch) {
+	if (!helicopters[localPlayerId]) {
+		return;
+	}
+	if (isSameTouch(touch, moveTouchStart)) {
+		const distance = getTouchDistance(touch, moveTouchStart);
+		const angle = getTouchAngle(moveTouchStart, touch);
+		if (distance >= pixelsPerCm * 0.2) {
+			inputState.moveDirection = angle;
+			inputState.moving = true;
+			sendInputSoon();
+		}
+		moveJoystickKnobTo(
+			moveJoystickBase,
+			moveJoystickKnob,
+			touch,
+			distance,
+			angle,
+		);
+		if (distance >= pixelsPerCm * 0.4) {
+			// The joystick follows, so that turning around never takes a long way.
+			const baseDistance = Math.min(distance, pixelsPerCm);
+			moveTouchStart.clientX =
+				touch.clientX + Math.cos(angle + Math.PI) * baseDistance;
+			moveTouchStart.clientY =
+				touch.clientY + Math.sin(angle + Math.PI) * baseDistance;
+			moveJoystickBase.position.set(
+				moveTouchStart.clientX,
+				moveTouchStart.clientY,
+			);
+		}
+	} else if (isSameTouch(touch, aimTouchStart)) {
+		const distance = getTouchDistance(touch, aimTouchStart);
+		const angle = getTouchAngle(aimTouchStart, touch);
+		inputState.aimDirection = angle;
+		helicopters[localPlayerId].rotation = angle;
+		inputState.shooting = true;
+		sendInputSoon();
+		moveJoystickKnobTo(
+			aimJoystickBase,
+			aimJoystickKnob,
+			touch,
+			distance,
+			angle,
+		);
+	}
+}
+
+function onTouchEnd(touch) {
+	if (isSameTouch(touch, moveTouchStart)) {
+		inputState.moving = false;
+		sendInput();
+		hideJoystick(moveJoystickBase, moveJoystickKnob);
+		moveTouchStart = null;
+	} else if (isSameTouch(touch, aimTouchStart)) {
+		inputState.shooting = false;
+		sendInput();
+		hideJoystick(aimJoystickBase, aimJoystickKnob);
+		aimTouchStart = null;
+	}
+	const now = Date.now();
+	const isTap =
+		isSameTouch(touch, lastTouchStart) &&
+		now - lastTouchStart.time < 250 &&
+		getTouchDistance(touch, lastTouchStart) < pixelsPerCm * 0.2;
+	if (isTap) {
+		const isDoubleTap =
+			lastTap &&
+			now - lastTap.time < 250 &&
+			getTouchDistance(touch, lastTap) < pixelsPerCm * 0.2;
+		if (isDoubleTap) {
+			const { aimDirection, aimDistance } = inputState;
+			aimAt(touch.clientX, touch.clientY);
+			useSuperpower();
+			inputState.aimDirection = aimDirection;
+			inputState.aimDistance = aimDistance;
+		}
+		lastTap = { ...copyTouch(touch), time: now };
+	}
+}
+
+function isOnBuildButton(touch) {
+	return (
+		(touch.clientX - buildButton.x) ** 2 +
+			(touch.clientY - buildButton.y) ** 2 <=
+		buildButton.width ** 2
+	);
+}
+
+function getTouchDistance(a, b) {
+	return Math.sqrt((a.clientX - b.clientX) ** 2 + (a.clientY - b.clientY) ** 2);
+}
+
+function getTouchAngle(from, to) {
+	return Math.atan2(to.clientY - from.clientY, to.clientX - from.clientX);
+}
+
+// Touch objects may change later.
+function copyTouch({ clientX, clientY, identifier }) {
+	return { clientX, clientY, identifier };
+}
+
+function isSameTouch(touch, other) {
+	return other && touch.identifier == other.identifier;
+}
+
+function showJoystick(base, knob, touch) {
+	base.width = pixelsPerCm;
+	base.height = pixelsPerCm;
+	knob.width = pixelsPerCm / 2;
+	knob.height = pixelsPerCm / 2;
+	for (const sprite of [base, knob]) {
+		sprite.position.set(touch.clientX, touch.clientY);
+		sprite.visible = true;
+	}
+}
+
+function hideJoystick(base, knob) {
+	base.visible = false;
+	knob.visible = false;
+}
+
+// The knob follows the finger, but not out of the base.
+function moveJoystickKnobTo(base, knob, touch, distance, angle) {
+	const maxDistance = pixelsPerCm * 0.4;
+	if (distance >= maxDistance) {
+		knob.x = base.x + Math.cos(angle) * pixelsPerCm * 0.4;
+		knob.y = base.y + Math.sin(angle) * pixelsPerCm * 0.4;
+	} else {
+		knob.position.set(touch.clientX, touch.clientY);
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Keyboard
+// ---------------------------------------------------------------------------
+
+// Old browsers only know the number of a key.
+function isKey(event, code, keyCode) {
+	return event.code ? event.code == code : event.keyCode == keyCode;
+}
+
+function onKeyDown(event) {
+	const chatInput = document.getElementById('chat-input');
+	if (
+		!event.isTrusted ||
+		!(event instanceof KeyboardEvent) ||
+		(gameState != GameState.PLAYING && !isMapEditor) ||
+		(gameMode == GameMode.DUEL && spectatePosition) ||
+		(chatInput && document.activeElement == chatInput) ||
+		event.metaKey
+	) {
+		return;
+	}
+	const command = event.code && commandsByCode[event.code];
+	const digit = [1, 2, 3, 4, 5, 6, 7].find((n) =>
+		isKey(event, `Digit${n}`, 48 + n),
+	);
+	if (command) {
+		startCommand(command);
+	} else if (digit) {
+		upgrade(digit - 1);
+	} else if (event.keyCode == 66) {
+		dimPanel('xp-block'); // B
+	} else if (event.keyCode == 76) {
+		dimPanel('leaderboard-block'); // L
+	} else if (event.keyCode == 73) {
+		toggleElement('settings-popup'); // I
+	}
+}
+
+function onKeyUp(event) {
+	const isIn1v1Lobby = gameMode == GameMode.DUEL && !!spectatePosition;
+	if (
+		!event.isTrusted ||
+		!(event instanceof KeyboardEvent) ||
+		(gameState != GameState.PLAYING && !isMapEditor && !isIn1v1Lobby)
+	) {
+		return;
+	}
+	const chatInput = document.getElementById('chat-input');
+	const isEnter = event.keyCode == 13;
+	const command = event.code && commandsByCode[event.code];
+	if (chatInput && document.activeElement == chatInput) {
+		if (isEnter) {
+			if (chatInput.value.length > 0) {
+				sendChatMessage(chatInput.value);
+			}
+			chatInput.value = '';
+			chatInput.blur();
+			if (!isIn1v1Lobby) {
+				document.getElementById('chat-block').classList.remove('typing');
+			}
+		}
+	} else if (isIn1v1Lobby) {
+		if (isEnter) {
+			showChatInput();
+		}
+	} else if (command) {
+		endCommand(command);
+	} else if (isAdminSpectator && handleAdminKey(event)) {
+		return;
+	} else if (isEnter) {
+		showChatInput();
+	} else if (event.code == 'KeyP') {
+		gridVersion = (gridVersion + 1) % 2;
+		showAlert(`grid version = ${gridVersion}`, 3000);
+		resizeView();
+	} else if (event.code == 'KeyO' && !isMapEditor) {
+		isInterpolationEnabled = !isInterpolationEnabled;
+		showAlert(`interpolation = ${isInterpolationEnabled}`, 3000);
+	}
+}
+
+// Keys for the organizer of a tournament. Returns whether it was one of them.
+function handleAdminKey(event) {
+	const minimap = document.getElementById('minimap');
+	const resizeMinimap = (width, height, scale) => {
+		minimap.style.width = `${width}px`;
+		minimap.style.height = `${height}px`;
+		minimapCanvas.style.transform = scale == 1 ? 'none' : `scale(${scale})`;
+	};
+	if (isKey(event, 'KeyJ', 74)) {
+		toggleTeamBars();
+	} else if (isKey(event, 'KeyI', 73)) {
+		toggleElement('fps');
+	} else if (isKey(event, 'KeyO', 79)) {
+		sendAdminCommand(AdminCommand.NEXT_PLAYER);
+	} else if (isKey(event, 'KeyR', 82)) {
+		sendAdminCommand(AdminCommand.FOLLOW_LEADER);
+	} else if (isKey(event, 'KeyT', 84)) {
+		clearInterval(followLeaderInterval);
+		followLeaderInterval = null;
+	} else if (isKey(event, 'KeyY', 89)) {
+		clearInterval(playerListInterval);
+	} else if (isKey(event, 'KeyN', 78)) {
+		sendAdminCommand(AdminCommand.RESTART);
+	} else if (event.keyCode == 77) {
+		// M: the large or the small minimap
+		const { width, height } = minimapCanvas;
+		const scale =
+			minimapCanvas.style.transform == 'none'
+				? MINIMAP_SIZE / LARGE_MINIMAP_SIZE
+				: 1;
+		resizeMinimap(width * scale, height * scale, scale);
+	} else if (event.keyCode == 70) {
+		// F: as large as the screen
+		const { width, height } = minimapCanvas;
+		const size = Math.min(window.innerWidth, window.innerHeight) - 32;
+		resizeMinimap(size, (size / width) * height, size / LARGE_MINIMAP_SIZE);
+	} else if (isKey(event, 'KeyH', 72)) {
+		const playerList = document.getElementById('admin-player-list');
+		if (playerList) {
+			playerList.remove();
+		} else {
+			sendAdminCommand(AdminCommand.LIST_PLAYERS);
+		}
+	} else {
+		return false;
+	}
+	return true;
+}
+
+// Half transparent first, then invisible, then visible again
+function dimPanel(id) {
+	const { style } = document.getElementById(id);
+	const nextOpacity = { 0.5: 0, 0: 1 };
+	style.opacity = nextOpacity[style.opacity] ?? 0.5;
+}
+
+// ---------------------------------------------------------------------------
+// Turns of the game
+// ---------------------------------------------------------------------------
+
+// One turn (1/60 second) of the game
+function updateGame(timestep) {
+	if (gameState == GameState.PLAYING || isMapEditor) {
+		currentTurn++;
+		moveEverything();
+	}
+	const allDots = Object.values(dots);
+	for (const dot of allDots) {
+		if (dot.shield) {
+			updateShield(dot, allDots[allDots.length - 1]);
+		}
+	}
+	if (selectedSuperpowerId >= 0) {
+		superpowerCharge += 100 / (superpowerCooldowns[selectedSuperpowerId] * 60);
+		if (!isSuperpowerActive) {
+			renderSuperpowerLabel();
+		}
+	}
+	sendPendingInput();
+	if (gameMode == GameMode.DEFUSE && roundTimeLeft > 0) {
+		updateRoundTime(timestep / 1000);
+	}
+}
+
+function moveEverything() {
+	let hasAppliedUpdate = false;
+	while (pendingServerUpdates[0]?.turn <= currentTurn) {
+		applyPlayerUpdate(pendingServerUpdates[0].dv);
+		hasAppliedUpdate = true;
+		pendingServerUpdates.shift();
+	}
+	const isRoundStarting =
+		gameMode == GameMode.DEFUSE && roundState == RoundState.STARTING;
+	if (!hasAppliedUpdate && !isRoundStarting) {
+		moveOtherHelicopters();
+	}
+	moveBullets();
+	const helicopter = helicopters[localPlayerId];
+	if (spectatePosition) {
+		if (!hasAppliedUpdate && helicopter && !helicopter.visible) {
+			moveHelicopter(helicopter, true);
+		}
+		return;
+	}
+	while (pendingInputs[0]?.turn <= currentTurn) {
+		const { input } = pendingInputs.shift();
+		if (helicopter) {
+			Object.assign(helicopter, input);
+		}
+	}
+	if (
+		!hasAppliedUpdate &&
+		!hasConnectionIssue &&
+		(!isSuperpowerActive || selectedSuperpowerId != Superpower.TELEPORT) &&
+		!isRoundStarting &&
+		(gameMode != GameMode.DUEL || currentTurn >= DUEL_START_TURN)
+	) {
+		moveHelicopter(helicopter, true);
+	}
+}
+
+// One turn (1/60 second) of a helicopter that is controlled here, as the server does it
+function moveHelicopter(helicopter, isLocal) {
+	helicopter.lastX = helicopter.x;
+	helicopter.lastY = helicopter.y;
+	let speedFactor = 1;
+	if (isLocal) {
+		const boost =
+			selectedSuperpowerId == Superpower.SPEED_BOOST && isSuperpowerActive
+				? 1.5
+				: 1;
+		speedFactor = (1 + (upgrades[SPEED_UPGRADE] * 0.3) / 8) * boost;
+	}
+	if (helicopter.moving) {
+		const { moveDirection } = helicopter;
+		helicopter.sx +=
+			(Math.cos(moveDirection) * playerAcceleration * speedFactor) / 60;
+		helicopter.sy +=
+			(Math.sin(moveDirection) * playerAcceleration * speedFactor) / 60;
+	} else {
+		const slowdown = Math.min(
+			getSpeed(helicopter),
+			(playerFriction * speedFactor) / 60,
+		);
+		const angle = Math.atan2(helicopter.sy, helicopter.sx) + Math.PI;
+		helicopter.sx += Math.cos(angle) * slowdown;
+		helicopter.sy += Math.sin(angle) * slowdown;
+	}
+	const speedLimit = maxPlayerSpeed * speedFactor;
+	if (getSpeed(helicopter) > speedLimit) {
+		const angle = Math.atan2(helicopter.sy, helicopter.sx);
+		helicopter.sx = Math.cos(angle) * speedLimit;
+		helicopter.sy = Math.sin(angle) * speedLimit;
+	}
+	helicopter.x += helicopter.sx / 60;
+	helicopter.y += helicopter.sy / 60;
+	clampToMap(helicopter.position);
+	if (
+		helicopter.moving &&
+		(mapWallTeams >= 1 || gameMode == GameMode.DEFUSE) &&
+		playerTeams[helicopter.playerId] != MAP_OWNER
+	) {
+		stopAtWalls(helicopter);
+	}
+}
+
+// One turn of the helicopters of the others, straight on
+function moveOtherHelicopters() {
+	for (const [playerId, helicopter] of Object.entries(helicopters)) {
+		if (playerId == localPlayerId) {
+			continue;
+		}
+		helicopter.lastX = helicopter.x;
+		helicopter.lastY = helicopter.y;
+		helicopter.x += helicopter.sx / 60;
+		helicopter.y += helicopter.sy / 60;
+		clampToMap(helicopter.position);
+		if (
+			(gameMode == GameMode.DEFUSE || gameMode == GameMode.DUEL) &&
+			(helicopter.sx != 0 || helicopter.sy != 0) &&
+			playerTeams[playerId] != MAP_OWNER
+		) {
+			stopAtWalls(helicopter);
+		}
+	}
+}
+
+// Helicopters cannot fly through the walls of the map.
+function stopAtWalls(helicopter) {
+	for (const line of getLinesNear(helicopter.position, 1)) {
+		if (line.owner != MAP_OWNER) {
+			continue;
+		}
+		const normal = getCollisionNormal(
+			line.dot1.position,
+			line.dot2.position,
+			helicopter.position,
+			(playerRadius / playerSpriteScale) * playerHitboxScale,
+		);
+		if (normal) {
+			helicopter.x = helicopter.lastX + normal.x * lineThickness * -0.25;
+			helicopter.y = helicopter.lastY + normal.y * lineThickness * -0.25;
+			return;
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Drawing
+// ---------------------------------------------------------------------------
+
+let gridVersion = 1; // The second grid. The live client starts with 0.
+
+// Fits the view to the window, and draws everything that depends on its size.
+function resizeView() {
+	renderer.resize(window.innerWidth, window.innerHeight);
+	visibleWidth = viewWidth;
+	visibleHeight = viewHeight;
+	const aspectRatio = window.innerWidth / window.innerHeight;
+	if (visibleWidth < visibleHeight * aspectRatio) {
+		visibleHeight = visibleWidth / aspectRatio;
+	} else {
+		visibleWidth = visibleHeight * aspectRatio;
+	}
+	if (isMobile) {
+		pixelsPerCm = Math.min(getPixelsPerCm(), window.innerHeight / 6);
+		visibleWidth *= 0.75;
+		visibleHeight *= 0.75;
+		if (buildButton) {
+			buildButton.width = pixelsPerCm;
+			buildButton.height = pixelsPerCm;
+			buildButton.x = window.innerWidth - pixelsPerCm * 0.75;
+			buildButton.y = window.innerHeight - pixelsPerCm * 0.75;
+			buildButton.visible = true;
+		}
+	}
+	if (gameState != GameState.PLAYING && !isMapEditor) {
+		return;
+	}
+	const center =
+		helicopters[localPlayerId] ||
+		helicopters[trackedPlayerId] ||
+		spectatePosition;
+	let scaleX;
+	let scaleY;
+	if (center) {
+		const left = center.x - visibleWidth / 2;
+		const top = center.y - visibleHeight / 2;
+		scaleX = window.innerWidth / visibleWidth;
+		scaleY = window.innerHeight / visibleHeight;
+		world.setTransform(-left * scaleX, -top * scaleY, scaleX, scaleY);
+	}
+	drawGrid(scaleX, scaleY);
+	drawBorder(1 / scaleX);
+	for (const child of nameLayer.children) {
+		if (child instanceof PIXI.Text) {
+			child.scale.set(1 / world.scale.x);
+			child.style.fontSize = Math.round(window.innerHeight / 60);
+		}
+	}
+	if (mouseMoveCircle) {
+		controlsLayer.removeChild(mouseMoveCircle);
+	}
+	if (isMovingWithMouse) {
+		mouseMoveCircle = createSprite(
+			textures.shoot,
+			playerRadius * 4 * 2 * world.scale.x,
+			playerRadius * 4 * 2 * world.scale.y,
+		);
+		mouseMoveCircle.tint = isDarkTheme ? 0xffffff : 0x000000;
+		mouseMoveCircle.alpha = 0.1;
+		mouseMoveCircle.position.set(window.innerWidth / 2, window.innerHeight / 2);
+		controlsLayer.addChild(mouseMoveCircle);
+	}
+}
+
+function drawGrid(scaleX, scaleY) {
+	gridLayer.removeChildren();
+	const pixelSize = 1 / scaleX;
+	if (!(pixelSize <= 1)) {
+		return; // Too small, or nothing to look at yet
+	}
+	// A whole number of pixels, so that all lines look the same
+	const cellSize = Math.round(gridCellSize / pixelSize) * pixelSize || 0.000001;
+	const columns = Math.floor(window.innerWidth / cellSize / scaleX) + 2;
+	const rows = Math.floor(window.innerHeight / cellSize / scaleY) + 2;
+	if (gridVersion == 0) {
+		drawFirstGrid(cellSize, columns, rows, scaleX, scaleY);
+	} else {
+		drawSecondGrid(cellSize, columns, rows, pixelSize);
+	}
+}
+
+function drawFirstGrid(cellSize, columns, rows, scaleX, scaleY) {
+	const addLine = (x, y, width, height, isEdge) => {
+		const line = new PIXI.Sprite(textures.gridpixel);
+		line.width = width;
+		line.height = height;
+		line.position.set(x, y);
+		if (isEdge && mapShape == MapShape.RECTANGLE) {
+			line.tint = 0x444444;
+		} else {
+			line.tint = isDarkTheme ? 0x222222 : 0xdddddd;
+		}
+		gridLayer.addChild(line);
+	};
+	for (let i = 0; i <= columns && i * cellSize <= mapWidth; i++) {
+		const x = i * cellSize;
+		const height = Math.min(mapHeight, rows * cellSize);
+		const isEdge = i == 0 || i == columns || x == mapWidth;
+		addLine(x, 0, 1 / scaleX, height, isEdge);
+	}
+	for (let i = 0; i <= rows && i * cellSize <= mapHeight; i++) {
+		const y = i * cellSize;
+		const width = Math.min(mapWidth, columns * cellSize);
+		const isEdge = i == 0 || i == rows || y == mapHeight;
+		addLine(0, y, width, 1 / scaleY, isEdge);
+	}
+	// The left edge, above the lines that cross it
+	gridLayer.addChild(gridLayer.children[0]);
+}
+
+function drawSecondGrid(cellSize, columns, rows, pixelSize) {
+	const grid = new PIXI.Graphics();
+	const drawLine = (x1, y1, x2, y2, isEdge) => {
+		if (isEdge && mapShape == MapShape.RECTANGLE) {
+			grid.lineStyle(pixelSize, isDarkTheme ? 0x888888 : 0x444444);
+		} else {
+			grid.lineStyle(pixelSize / 2 / 2, isDarkTheme ? 0x444444 : 0x888888);
+		}
+		grid.moveTo(x1, y1).lineTo(x2, y2);
+	};
+	const right = columns * cellSize;
+	const bottom = rows * cellSize;
+	if (mapWidth >= right && mapHeight >= bottom) {
+		for (let i = 0; i <= columns; i++) {
+			const x = i * cellSize;
+			drawLine(x, 0, x, bottom, i == 0 || i == columns);
+		}
+		for (let i = 0; i <= rows; i++) {
+			const y = i * cellSize;
+			drawLine(0, y, right, y, i == 0 || i == rows);
+		}
+	} else {
+		// Not in the live client: on a map smaller than the screen, its second grid sticks
+		// out past the left and top edge. This one is cut at the edge of the map.
+		const mapRight = Math.min(mapWidth, right);
+		const mapBottom = Math.min(mapHeight, bottom);
+		for (let i = 0; i * cellSize < mapRight; i++) {
+			const x = i * cellSize;
+			drawLine(x, 0, x, mapBottom, i == 0);
+		}
+		for (let i = 0; i * cellSize < mapBottom; i++) {
+			const y = i * cellSize;
+			drawLine(0, y, mapRight, y, i == 0);
+		}
+		drawLine(mapRight, 0, mapRight, mapBottom, true);
+		drawLine(0, mapBottom, mapRight, mapBottom, true);
+	}
+	gridLayer.addChild(grid);
+}
+
+// The grid is the border of a rectangular map.
+function drawBorder(lineWidth) {
+	borderLayer.removeChildren();
+	if (mapShape == MapShape.RECTANGLE) {
+		return;
+	}
+	const border = new PIXI.Graphics();
+	border.lineStyle(lineWidth, 0x444444, 1, 0.5);
+	if (mapShape == MapShape.HEXAGON) {
+		border
+			.moveTo(0, mapHeight / 2)
+			.lineTo(mapWidth / 4, 0)
+			.lineTo((mapWidth * 3) / 4, 0)
+			.lineTo(mapWidth, mapHeight / 2)
+			.lineTo((mapWidth * 3) / 4, mapHeight)
+			.lineTo(mapWidth / 4, mapHeight)
+			.lineTo(0, mapHeight / 2);
+	} else {
+		border.drawEllipse(
+			mapWidth / 2,
+			mapHeight / 2,
+			mapWidth / 2,
+			mapHeight / 2,
+		);
+	}
+	borderLayer.addChild(border);
+}
+
+let lastCameraPosition;
+let hasConnectionIssue = false;
+let isInterpolationEnabled = false;
+let lastDrawAt = 0;
+
+function drawGame(interpolation) {
+	const now = performance.now();
+	const sinceLastDraw = lastDrawAt ? now - lastDrawAt : 0;
+	lastDrawAt = now;
+
+	renderer.view.style.cursor = isSpectating() ? 'default' : 'crosshair';
+	document.body.classList.toggle('spectating', isSpectating());
+	const camera = getCamera(interpolation);
+	if (camera) {
+		moveWorld(camera);
+	}
+	updateBuildPreview(camera);
+	if (isInterpolationEnabled) {
+		interpolatePositions(Object.values(helicopters), interpolation);
+		interpolatePositions(Object.values(bullets), interpolation);
+	}
+	for (const helicopter of Object.values(helicopters)) {
+		updateRotors(helicopter, sinceLastDraw);
+		updateAttachments(helicopter);
+	}
+	fadeOutOwnName();
+	if (isTeamMode() && areTeammateMarkersShown) {
+		updateTeammateMarkers();
+	}
+
+	renderer.render(world);
+	renderer.render(announcementLayer, undefined, false);
+	if (isInterpolationEnabled) {
+		restorePositions(Object.values(helicopters));
+		restorePositions(Object.values(bullets));
+	}
+	if (isMobile || isMovingWithMouse) {
+		renderer.render(controlsLayer, undefined, false);
+	}
+	if (confetti) {
+		renderer.render(confetti, undefined, false);
+	}
+	checkConnection();
+}
+
+// The position in the middle of the screen
+function getCamera(interpolation) {
+	const target =
+		helicopters[trackedPlayerId] ||
+		helicopters[localPlayerId] ||
+		spectatePosition;
+	if (!target) {
+		return null;
+	}
+	let camera = { x: target.x, y: target.y };
+	if (spectatePosition) {
+		// After a death it stays there for a while, and then moves to the next player.
+		const turnsSinceDeath = currentTurn - deathTurn;
+		if (turnsSinceDeath <= 90) {
+			camera = spectatePosition;
+		} else if (turnsSinceDeath < 120) {
+			const progress = (turnsSinceDeath - 90) / 30;
+			camera = {
+				x: mix(spectatePosition.x, target.x, progress),
+				y: mix(spectatePosition.y, target.y, progress),
+			};
+		}
+	}
+	if (isInterpolationEnabled) {
+		const { x, y } = camera;
+		if (lastCameraPosition) {
+			camera.x = mix(lastCameraPosition.x, x, interpolation);
+			camera.y = mix(lastCameraPosition.y, y, interpolation);
+		}
+		lastCameraPosition = { x, y };
+	}
+	return camera;
+}
+
+function moveWorld(camera) {
+	const left = camera.x - visibleWidth / 2;
+	const top = camera.y - visibleHeight / 2;
+	const shake = getScreenShake();
+	world.position.set(
+		(-left + shake.x) * world.scale.x,
+		(-top + shake.y) * world.scale.y,
+	);
+	// The grid is only as large as the screen, and moves along cell by cell.
+	gridLayer.position.set(
+		Math.max(0, Math.floor(left / gridCellSize) * gridCellSize),
+		Math.max(0, Math.floor(top / gridCellSize) * gridCellSize),
+	);
+	if (gridLayer.x + gridLayer.width > mapWidth) {
+		gridLayer.x = mapWidth - gridLayer.width;
+	}
+	if (gridLayer.y + gridLayer.height > mapHeight) {
+		gridLayer.y = mapHeight - gridLayer.height;
+	}
+	if (gridVersion == 0) {
+		// Its lines are exactly on the pixels of the screen.
+		const pixelSize = 1 / world.scale.x;
+		const offsetX = (world.x % 1) * pixelSize;
+		const offsetY = (world.y % 1) * pixelSize;
+		gridLayer.x = Math.round(gridLayer.x / pixelSize) * pixelSize - offsetX;
+		gridLayer.y = Math.round(gridLayer.y / pixelSize) * pixelSize - offsetY;
+	}
+}
+
+// A random looking movement, without being random
+function getShakeOffset(progress, sineFrequency, cosineFrequency) {
+	const sineAngle = progress * Math.PI * 2 * sineFrequency;
+	const cosineAngle = progress * (Math.PI * 2 * cosineFrequency + Math.PI / 2);
+	return Math.sin(sineAngle) * Math.cos(cosineAngle);
+}
+
+function getScreenShake() {
+	const time = Date.now() - screenShakeStartedAt;
+	if (isScreenShaking && time > 1000) {
+		isScreenShaking = false;
+		world.rotation = 0;
+	}
+	if (!isScreenShaking) {
+		return { x: 0, y: 0 };
+	}
+	const progress = time / 1000;
+	const strength = (1 - progress) * (1 + progress);
+	return {
+		x: getShakeOffset(progress, Math.PI, Math.PI / 2) * strength,
+		y: getShakeOffset(progress, Math.PI * 0.33, Math.PI * 0.66) * strength,
+	};
+}
+
+// Moves the sprites to where they are between two turns. After drawing, they go back.
+function interpolatePositions(sprites, interpolation) {
+	for (const sprite of sprites) {
+		sprite.realX = sprite.x;
+		sprite.realY = sprite.y;
+		if (sprite.lastVisualX) {
+			sprite.x = mix(sprite.lastVisualX, sprite.x, interpolation);
+			sprite.y = mix(sprite.lastVisualY, sprite.y, interpolation);
+		}
+		sprite.lastVisualX = sprite.realX;
+		sprite.lastVisualY = sprite.realY;
+	}
+}
+
+function restorePositions(sprites) {
+	for (const sprite of sprites) {
+		sprite.x = sprite.realX;
+		sprite.y = sprite.realY;
+	}
+}
+
+function turnRotor(rotor, helicopterRotation, milliseconds) {
+	const { sprite } = rotor;
+	if (rotor.noRotation) {
+		sprite.rotation = -helicopterRotation;
+	} else if (rotor.speed != 0) {
+		sprite.baseRotation -= (rotor.speed * milliseconds) / 1000;
+		sprite.rotation = rotor.fixedRotation
+			? sprite.baseRotation
+			: sprite.baseRotation - helicopterRotation;
+	}
+}
+
+function updateRotors(helicopter, sinceLastDraw) {
+	const isLocal = helicopter == helicopters[localPlayerId];
+	const isMoving = isLocal
+		? helicopter.moving
+		: helicopter.sx != 0 || helicopter.sy != 0;
+	for (const rotor of helicopter.rotors) {
+		turnRotor(rotor, helicopter.rotation, sinceLastDraw);
+		// The skin editor saves the number as a text.
+		if (rotor.visibility == RotorVisibility.MOVING) {
+			rotor.sprite.visible = isMoving;
+			if (isCreeperMode && !isLocal) {
+				helicopter.usernameText.visible = isMoving;
+				if (helicopter.badge) {
+					helicopter.badge.visible = isMoving;
+				}
+			}
+		} else if (rotor.visibility == RotorVisibility.STANDING) {
+			rotor.sprite.visible = !isMoving;
+		}
+	}
+}
+
+// The shield, name and badge are in other layers than the helicopter.
+function updateAttachments({ x, y, shield, usernameText, badge }) {
+	shield.position.set(x, y);
+	usernameText.position.set(x, y - playerRadius * 1.3);
+	if (badge) {
+		badge.position.set(
+			x - usernameText.width / 2 - badge.width / 2 - playerRadius * 0.5,
+			usernameText.y,
+		);
+	}
+}
+
+// The own name disappears after five seconds.
+function fadeOutOwnName() {
+	const helicopter = helicopters[localPlayerId];
+	if (helicopter && currentTurn > 300) {
+		const alpha = currentTurn > 360 ? 0 : 1 - (currentTurn - 300) / 60;
+		helicopter.usernameText.alpha = alpha;
+		if (helicopter.badge) {
+			helicopter.badge.alpha = alpha;
+		}
+	}
+}
+
+let isLowFrameRate = false;
+let shownPing = '-';
+let pingShownAt = 0;
+
+function endFrame(fps, isPanicking) {
+	// The average moves with every answer, which is too fast to read.
+	if (averagePing && Date.now() - pingShownAt >= 2000) {
+		pingShownAt = Date.now();
+		shownPing = Math.round(averagePing);
+	}
+	document.getElementById('fps').textContent =
+		`server: ${serverUri} fps: ${Math.round(fps)} ping: ${shownPing}` +
+		(showFrameShift ? ` net-shift: ${frameShift}` : '');
+	if (isPanicking) {
+		console.log('panic: simulation is too late, dropping updates');
+		MainLoop.resetFrameDelta();
+		if (!isMapEditor) {
+			currentTurn = serverTurn;
+		}
+	}
+	isLowFrameRate = fps < 30;
+}
+
+// ---------------------------------------------------------------------------
+// Markers of teammates outside of the screen
+// ---------------------------------------------------------------------------
+
+let teammateMarkers = [];
+let areTeammateMarkersShown = false;
+
+function updateTeammateMarkers() {
+	for (const playerId of Object.keys(helicopters)) {
+		if (
+			playerTeams[playerId] == localTeam &&
+			!teammateMarkers.some((marker) => marker.playerId == playerId)
+		) {
+			teammateMarkers.push(createTeammateMarker(playerId));
+		}
+	}
+	teammateMarkers = teammateMarkers.filter((marker) => {
+		const helicopter = helicopters[marker.playerId];
+		if (helicopter) {
+			placeTeammateMarker(marker, helicopter.position);
+			return true;
+		}
+		removeTeammateMarker(marker);
+		return false;
+	});
+}
+
+// An arrow and a name at the edge of the screen, for a teammate who is outside
+function createTeammateMarker(playerId) {
+	const marker = new PIXI.Sprite(textures.marker2);
+	marker.width = playerRadius;
+	marker.height = (marker.width / marker.texture.width) * marker.texture.height;
+	marker.anchor.set(0.5);
+	marker.tint = getPlayerColor(playerId);
+	marker.playerId = playerId;
+	overlayLayer.addChild(marker);
+	const nameText = new PIXI.Text(playerNames[playerId] || '', {
+		fontFamily: 'Arial',
+		fontSize: Math.round(window.innerHeight / 60),
+		fill: isDarkTheme ? 0xffffff : 0x000000,
+		align: 'center',
+	});
+	nameText.anchor.set(0.5);
+	nameText.scale.set(1 / world.scale.x);
+	marker.playerText = nameText;
+	overlayLayer.addChild(nameText);
+	return marker;
+}
+
+function placeTeammateMarker(marker, position) {
+	const { playerText } = marker;
+	const screenPosition = world.localTransform.apply(position, new PIXI.Point());
+	const isOnScreen =
+		screenPosition.x >= 0 &&
+		screenPosition.y >= 0 &&
+		screenPosition.x <= window.innerWidth &&
+		screenPosition.y <= window.innerHeight;
+	if (isOnScreen) {
+		marker.visible = false;
+		playerText.visible = false;
+		return;
+	}
+	const edge = projectToScreenEdge(screenPosition);
+	if (!edge) {
+		return;
+	}
+	marker.visible = true;
+	playerText.visible = true;
+	world.localTransform.applyInverse(
+		new PIXI.Point(edge.x, edge.y),
+		marker.position,
+	);
+	marker.rotation = Math.atan2(
+		screenPosition.y - window.innerHeight / 2,
+		screenPosition.x - window.innerWidth / 2,
+	);
+	const backX = Math.cos(marker.rotation + Math.PI);
+	const backY = Math.sin(marker.rotation + Math.PI);
+	switch (edge.side) {
+		case ScreenSide.RIGHT:
+			marker.x -= marker.width / 2;
+			playerText.x = marker.x - marker.width / 2 - playerText.width / 2;
+			playerText.y = marker.y + backY * marker.width * 1.2;
+			break;
+		case ScreenSide.LEFT:
+			marker.x += marker.width / 2;
+			playerText.x = marker.x + marker.width / 2 + playerText.width / 2;
+			playerText.y = marker.y + backY * marker.width * 1.2;
+			break;
+		case ScreenSide.TOP:
+			marker.y += marker.height / 2;
+			playerText.x = marker.x + backX * marker.height * 1.2;
+			playerText.y = marker.y + marker.height + playerText.height / 2;
+			break;
+		case ScreenSide.BOTTOM:
+			marker.y -= marker.height / 2;
+			playerText.x = marker.x + backX * marker.height * 1.2;
+			playerText.y = marker.y - marker.height - playerText.height / 2;
+			break;
+	}
+}
+
+function removeTeammateMarker(marker) {
+	overlayLayer.removeChild(marker.playerText);
+	overlayLayer.removeChild(marker);
+}
+
+function clearTeammateMarkers() {
+	teammateMarkers.forEach(removeTeammateMarker);
+	teammateMarkers = [];
+	areTeammateMarkersShown = false;
+}
+
+const ScreenSide = { RIGHT: 0, TOP: 1, LEFT: 2, BOTTOM: 3 };
+
+// Where the line from the middle of the screen to a point outside leaves the screen
+function projectToScreenEdge(point) {
+	const centerX = window.innerWidth / 2;
+	const centerY = window.innerHeight / 2;
+	const slope = (point.y - centerY) / (point.x - centerX);
+	const edgeY = slope * centerX;
+	const edgeX = centerY / slope;
+	if (-centerY <= edgeY && edgeY <= centerY) {
+		return point.x > centerX
+			? { x: window.innerWidth, y: centerY + edgeY, side: ScreenSide.RIGHT }
+			: { x: 0, y: centerY - edgeY, side: ScreenSide.LEFT };
+	}
+	if (-centerX <= edgeX && edgeX <= centerX) {
+		return point.y > centerY
+			? { x: centerX + edgeX, y: window.innerHeight, side: ScreenSide.BOTTOM }
+			: { x: centerX - edgeX, y: 0, side: ScreenSide.TOP };
+	}
+	return null;
+}
+
+// ---------------------------------------------------------------------------
+// Skin editor (?skin-editor)
+// ---------------------------------------------------------------------------
+
+let skinEditorInterval;
+let skinEditorRenderer;
+const EDITOR_SKIN_ID = 999;
+const EDITOR_PLAYER_ID = -2;
+let isEditorHelicopterMoving = true;
+let skinEditorImages = {};
+
+function saveSkinEditorImages() {
+	localStorage.setItem('skinEditorImages', JSON.stringify(skinEditorImages));
+}
+
+function importSkinImage(file) {
+	readAsDataUrl(file, (dataUrl) => {
+		skinEditorImages[file.name] = dataUrl;
+		textures[file.name] = PIXI.Texture.fromImage(dataUrl);
+		saveSkinEditorImages();
+		renderSkinEditor();
+	});
+}
+
+function createEmptySkin() {
+	return { base: '', notint: '', rotors: [], size: 1 };
+}
+
+function renderEditorHelicopter() {
+	const skin = defaultSkins[EDITOR_SKIN_ID];
+	const { stage } = skinEditorRenderer;
+	delete helicopters[EDITOR_PLAYER_ID];
+	playerSkins[EDITOR_PLAYER_ID] = EDITOR_SKIN_ID;
+	const helicopter = createHelicopter(EDITOR_PLAYER_ID);
+	stage.removeChildren();
+	stage.addChild(helicopter);
+	if (document.getElementById('show-collision-circle').checked) {
+		const circle = new PIXI.Graphics();
+		circle.lineStyle(1, 0xff0000);
+		circle.drawCircle(
+			0,
+			0,
+			(playerRadius / playerSpriteScale) * playerHitboxScale,
+		);
+		helicopter.addChild(circle);
+	}
+	stage.setTransform(
+		skinEditorRenderer.width / 2 / skinEditorRenderer.resolution,
+		skinEditorRenderer.height / 2 / skinEditorRenderer.resolution,
+		1 / skin.size,
+		1 / skin.size,
+	);
+	localStorage.setItem('skinEditorSkinModel', JSON.stringify(skin));
+}
+
+function createImageOptions(names, selectedName) {
+	return names
+		.map(
+			(name) =>
+				`<option ${name == selectedName ? 'selected ' : ''}name="${name}">${name}</option>`,
+		)
+		.join('');
+}
+
+// A row with the settings of one rotor
+function createRotorEditor(rotor, index) {
+	const container = document.createElement('div');
+	const addLabel = (text) => {
+		const label = document.createElement('span');
+		label.innerHTML = text;
+		container.appendChild(label);
+	};
+	const addInput = (label, attributes) => {
+		addLabel(label);
+		const input = document.createElement('input');
+		for (const [name, value] of Object.entries(attributes)) {
+			input.setAttribute(name, value);
+		}
+		input.addEventListener('input', applyChanges);
+		container.appendChild(input);
+		return input;
+	};
+	const addNumber = (label, value, attributes) =>
+		addInput(label, { type: 'number', ...attributes, value });
+	const addCheckbox = (label, isChecked, title) =>
+		addInput(label, {
+			type: 'checkbox',
+			title,
+			...(isChecked && { checked: '' }),
+		});
+
+	addLabel('Rotor: ');
+	const imageSelect = document.createElement('select');
+	imageSelect.innerHTML =
+		'<option name=""></option>' +
+		createImageOptions(Object.keys(skinEditorImages), rotor.img);
+	imageSelect.addEventListener('change', applyChanges);
+	container.appendChild(imageSelect);
+	const step = '0.1';
+	const xInput = addNumber(' X: ', rotor.x, { step });
+	const yInput = addNumber(' Y: ', rotor.y, { step });
+	const speedInput = addNumber(' RPS: ', rotor.speed / Math.PI / 2, { step });
+	const sizeInput = addNumber(' Size: ', rotor.size, { step });
+	const layerInput = addNumber(' Layer: ', rotor.layer);
+	const visibilityInput = addNumber(' Visibility: ', rotor.visibility, {
+		title: '0=always\n1=only when moving\n2=only when standing still',
+	});
+	const fixedRotationInput = addCheckbox(
+		' FixedRot',
+		rotor.fixedRotation,
+		'on = rotation is not cumulative with copter hull',
+	);
+	const noRotationInput = addCheckbox(
+		' NoRot',
+		rotor.noRotation,
+		'on = the rotor does not rotate and has fixed direction independent from copter direction',
+	);
+	const tintedInput = addCheckbox(
+		' Tinted',
+		rotor.tinted,
+		'on = rotor is tinted with player color',
+	);
+	function applyChanges() {
+		rotor.img = imageSelect.value;
+		rotor.x = parseFloat(xInput.value);
+		rotor.y = parseFloat(yInput.value);
+		rotor.speed = parseFloat(speedInput.value) * Math.PI * 2;
+		rotor.size = parseFloat(sizeInput.value);
+		rotor.layer = Math.max(0, layerInput.value);
+		rotor.visibility = visibilityInput.value;
+		rotor.fixedRotation = fixedRotationInput.checked;
+		rotor.noRotation = noRotationInput.checked;
+		rotor.tinted = tintedInput.checked;
+		renderEditorHelicopter();
+	}
+
+	const removeButton = document.createElement('button');
+	removeButton.className = 'button';
+	removeButton.innerHTML = 'remove';
+	removeButton.addEventListener('click', () => {
+		defaultSkins[EDITOR_SKIN_ID].rotors.splice(index, 1);
+		renderEditorHelicopter();
+		renderSkinEditor();
+	});
+	container.appendChild(removeButton);
+	return container;
+}
+
+function renderSkinEditor() {
+	const skin = defaultSkins[EDITOR_SKIN_ID];
+	const baseSelect = document.getElementById('skin-editor-base');
+	const notintSelect = document.getElementById('skin-editor-notint');
+	const options =
+		'<option name=""></option>' +
+		createImageOptions(Object.keys(skinEditorImages));
+	baseSelect.innerHTML = options;
+	notintSelect.innerHTML = options;
+	document.getElementById('skin-editor-size').value = skin.size;
+	const addButton = document.createElement('button');
+	addButton.innerHTML = 'Add rotor';
+	addButton.className = 'button';
+	addButton.addEventListener('click', () => {
+		skin.rotors.push({
+			img: 'rotor1',
+			x: 0,
+			y: 0,
+			speed: Math.PI * 4,
+			size: 1,
+		});
+		renderSkinEditor();
+	});
+	document
+		.getElementById('skin-editor-rotors')
+		.replaceChildren(...skin.rotors.map(createRotorEditor), addButton);
+	baseSelect.value = skin.base;
+	notintSelect.value = skin.notint;
+}
+
+function restoreEditorSkin() {
+	defaultSkins[EDITOR_SKIN_ID] = createEmptySkin();
+	try {
+		const skin = localStorage.getItem('skinEditorSkinModel');
+		if (skin) {
+			defaultSkins[EDITOR_SKIN_ID] = JSON.parse(skin);
+		}
+		const images = localStorage.getItem('skinEditorImages');
+		if (images) {
+			skinEditorImages = JSON.parse(images);
+			for (const [name, url] of Object.entries(skinEditorImages)) {
+				textures[name] = PIXI.Texture.fromImage(url);
+			}
+		}
+	} catch {}
+}
+
+function openSkinEditor() {
+	playerRadius = 64;
+	const renderer = PIXI.autoDetectRenderer(128, 128, {
+		antialias: true,
+		transparent: false,
+		resolution: quality * pixelRatio,
+	});
+	disablePlugins(renderer);
+	renderer.backgroundColor = 0xf2f2f2;
+	renderer.stage = new PIXI.Container();
+	renderer.stage.setTransform(
+		renderer.width / 2 / quality,
+		renderer.height / 2 / quality,
+	);
+	skinEditorRenderer = renderer;
+	document.getElementById('skin-editor-canvas').appendChild(renderer.view);
+	restoreEditorSkin();
+	renderSkinEditor();
+	playerSkins[EDITOR_PLAYER_ID] = EDITOR_SKIN_ID;
+	assignedColors[EDITOR_PLAYER_ID] = getSelectedColor();
+	setTimeout(renderEditorHelicopter, 0);
+	skinEditorInterval = setInterval(drawSkinEditor, 1000 / 60);
+	addSkinEditorListeners();
+	defly.closeSkinEditor = closeSkinEditor;
+	defly.saveSkin = saveEditorSkin;
+	defly.clearSkin = clearEditorSkin;
+	showElement('skin-editor');
+}
+
+function drawSkinEditor() {
+	const helicopter = helicopters[EDITOR_PLAYER_ID];
+	for (const rotor of helicopter.rotors) {
+		turnRotor(rotor, helicopter.rotation, 1000 / 60);
+		// As in the live client, a visibility that was changed here is a text and has no
+		// effect before the skin is used in the game.
+		if (rotor.visibility === RotorVisibility.MOVING) {
+			rotor.sprite.visible = isEditorHelicopterMoving;
+		} else if (rotor.visibility === RotorVisibility.STANDING) {
+			rotor.sprite.visible = !isEditorHelicopterMoving;
+		}
+	}
+	skinEditorRenderer.render(skinEditorRenderer.stage);
+}
+
+function addSkinEditorListeners() {
+	const skinInput = document.getElementById('skin-upload-input');
+	skinInput.addEventListener('change', loadEditorSkin);
+	const imagesInput = document.getElementById('skin-editor-input');
+	imagesInput.addEventListener('change', () => {
+		for (const file of imagesInput.files) {
+			importSkinImage(file);
+		}
+	});
+
+	const onChange = (id, type, change) => {
+		const input = document.getElementById(id);
+		input.addEventListener(type, () => {
+			change(defaultSkins[EDITOR_SKIN_ID], input.value);
+			renderEditorHelicopter();
+		});
+	};
+	onChange('skin-editor-size', 'input', (skin, value) => {
+		skin.size = parseFloat(value);
+	});
+	onChange('skin-editor-base', 'change', (skin, value) => {
+		skin.base = value;
+	});
+	onChange('skin-editor-notint', 'change', (skin, value) => {
+		skin.notint = value;
+	});
+	document
+		.getElementById('show-collision-circle')
+		.addEventListener('change', renderEditorHelicopter);
+
+	const idleButton = document.getElementById('stance-idle');
+	const movingButton = document.getElementById('stance-moving');
+	const setMoving = (isMoving) => {
+		isEditorHelicopterMoving = isMoving;
+		idleButton.classList.toggle('back', isMoving);
+		movingButton.classList.toggle('back', !isMoving);
+	};
+	idleButton.addEventListener('click', () => setMoving(false));
+	movingButton.addEventListener('click', () => setMoving(true));
+
+	// Replaces a picture of the game.
+	const spriteSelect = document.getElementById('skin-editor-game-sprites');
+	spriteSelect.innerHTML = createImageOptions(Object.keys(textures));
+	const spriteInput = document.getElementById('skin-editor-input2');
+	spriteInput.addEventListener('change', () => {
+		readAsDataUrl(spriteInput.files[0], (dataUrl) => {
+			textures[spriteSelect.value] = PIXI.Texture.fromImage(dataUrl);
+			spriteInput.value = '';
+		});
+	});
+}
+
+function closeSkinEditor() {
+	clearInterval(skinEditorInterval);
+	hideElement('skin-editor');
+	changeSkin(EDITOR_SKIN_ID);
+}
+
+function clearEditorSkin() {
+	localStorage.removeItem('skinEditorImages');
+	localStorage.removeItem('skinEditorSkinModel');
+	defaultSkins[EDITOR_SKIN_ID] = createEmptySkin();
+	skinEditorImages = {};
+	renderEditorHelicopter();
+	renderSkinEditor();
+}
+
+function saveEditorSkin() {
+	const spec = defaultSkins[EDITOR_SKIN_ID];
+	const names = [spec.base, spec.notint, ...spec.rotors.map(({ img }) => img)];
+	const images = Object.fromEntries(
+		names.map((name) => [name, skinEditorImages[name]]),
+	);
+	saveAs(
+		new Blob([JSON.stringify({ spec, images })], {
+			type: 'text/plain;charset=utf-8',
+		}),
+		`${new Date().toISOString()} defly.io skin.txt`,
+	);
+}
+
+function loadEditorSkin() {
+	const input = document.getElementById('skin-upload-input');
+	readAsText(input.files[0], (text) => {
+		const { spec, images } = JSON.parse(text);
+		defaultSkins[EDITOR_SKIN_ID] = spec;
+		for (const [name, url] of Object.entries(images)) {
+			skinEditorImages[name] = url;
+			textures[name] = PIXI.Texture.fromImage(url);
+		}
+		saveSkinEditorImages();
+		renderEditorHelicopter();
+		renderSkinEditor();
+		input.value = '';
+	});
+}
+
+// ---------------------------------------------------------------------------
+// Map editor (?map-editor)
+// ---------------------------------------------------------------------------
+
+let isMapEditor = false;
+let nextEditorId = 1;
+let editorBombSpots = []; // A, B
+let editorSpawnAreas = []; // by team
+
+function placeBombSpot(index, x, y) {
+	if (!editorBombSpots[index]) {
+		editorBombSpots[index] = createSprite(
+			textures[`capture-blue-${index == 0 ? 'A' : 'B'}`],
+			12,
+		);
+		dotLayer.addChild(editorBombSpots[index]);
+	}
+	editorBombSpots[index].position.set(x, y);
+}
+
+const SPAWN_AREA_SIZE = 9;
+
+// For an arrow to the left, right, up and down
+const spawnArrowRotations = [Math.PI, 0, -Math.PI / 2, Math.PI / 2];
+
+// Shows the places in the order in which the players get them.
+function drawSpawnPlaces(area, color) {
+	const direction = area.spawnDirection;
+	area.removeChildren();
+	for (let i = 0; i < 16; i++) {
+		const row = Math.floor(i / 4) * 3;
+		const place = (i % 4) * 3;
+		const number = new PIXI.Text(i + 1, {
+			fontSize: 24,
+			fill: color,
+			align: 'center',
+		});
+		number.scale.set(1 / 24);
+		number.anchor.set(0.5);
+		if (direction >= 2) {
+			number.position.set(place, direction == 3 ? SPAWN_AREA_SIZE - row : row);
+		} else {
+			number.position.set(direction == 1 ? SPAWN_AREA_SIZE - row : row, place);
+		}
+		area.addChild(number);
+	}
+	const arrow = new PIXI.Sprite(textures.marker);
+	arrow.anchor.set(0.5);
+	arrow.position.set(SPAWN_AREA_SIZE / 2);
+	arrow.rotation = spawnArrowRotations[direction];
+	arrow.scale.set(0.25 / 24);
+	arrow.tint = color;
+	area.addChild(arrow);
+}
+
+// The same position again turns the area.
+function placeSpawnArea(team, x, y, direction = 0) {
+	const color = defuseColors[team];
+	let area = editorSpawnAreas[team];
+	if (!area) {
+		area = new PIXI.Graphics();
+		area.beginFill(color, 0.5);
+		area.drawRect(0, 0, SPAWN_AREA_SIZE, SPAWN_AREA_SIZE);
+		area.spawnDirection = direction;
+		editorSpawnAreas[team] = area;
+		dotLayer.addChild(area);
+		drawSpawnPlaces(area, color);
+	} else if (area.x == x && area.y == y) {
+		area.spawnDirection = (area.spawnDirection + 1) % 4;
+		drawSpawnPlaces(area, color);
+	}
+	area.position.set(x, y);
+}
+
+// The direction in which a line leaves one of its dots
+function getLineAngleFrom(line, dot) {
+	if (line.dot1 == dot) {
+		return line.rotation;
+	}
+	return line.rotation > 0 ? line.rotation - Math.PI : line.rotation + Math.PI;
+}
+
+// Ordered by their direction
+function getLinesOfDot(dot) {
+	const getAngle = (line) => normalizeAngle(getLineAngleFrom(line, dot));
+	return Object.values(lines)
+		.filter((line) => line.dot1 == dot || line.dot2 == dot)
+		.sort((a, b) => getAngle(b) - getAngle(a));
+}
+
+function findLine(dotA, dotB) {
+	return Object.values(lines).find(
+		({ dot1, dot2 }) =>
+			(dot1 == dotA && dot2 == dotB) || (dot1 == dotB && dot2 == dotA),
+	);
+}
+
+function areDotsConnected(dotA, dotB) {
+	return findLine(dotA, dotB) !== undefined;
+}
+
+// The lines along a loop of dots. The last one goes back to the first dot.
+function getLoopPath(dots) {
+	return dots.map((dot, i) => findLine(dot, dots[(i + 1) % dots.length]));
+}
+
+function isLoopClockwise(dots, path = getLoopPath(dots)) {
+	const angles = path.map((line, i) => getLineAngleFrom(line, dots[i]));
+	let clockwiseSum = 0;
+	let counterclockwiseSum = 0;
+	angles.forEach((angle, i) => {
+		const nextAngle = angles[(i + 1) % angles.length];
+		clockwiseSum += normalizeAngle(
+			normalizeAngle(angle) - normalizeAngle(nextAngle + Math.PI),
+		);
+		counterclockwiseSum += normalizeAngle(
+			normalizeAngle(nextAngle) - normalizeAngle(angle + Math.PI),
+		);
+	});
+	return clockwiseSum > counterclockwiseSum;
+}
+
+function addEditorZone(dots) {
+	const path = getLoopPath(dots);
+	const isClockwise = isLoopClockwise(dots, path);
+	const message = createPacket(ServerMessage.ZONE_SILENT, 15 + path.length * 5);
+	message.setInt32(1, nextEditorId++);
+	message.setInt32(5, dots[0].owner);
+	message.setFloat32(9, 0); // area score
+	message.setInt16(13, path.length);
+	path.forEach((line, i) => {
+		const isForward = line.dot1 == dots[i];
+		message.setInt32(15 + i * 5, line.lineId);
+		message.setUint8(19 + i * 5, isForward == isClockwise ? 0 : 1);
+	});
+	handleZoneAdded(message, false);
+}
+
+// Two dots of different teams can be at the same place, with a line between them that
+// has no length.
+function getSquaredDistanceTo({ dot1, dot2 }, point) {
+	const start = dot1.position;
+	const end = dot2.position;
+	const lengthSquared = start.dst2(end);
+	const fraction =
+		((point.x - start.x) * (end.x - start.x) +
+			(point.y - start.y) * (end.y - start.y)) /
+		lengthSquared;
+	if (lengthSquared == 0 || fraction < 0) {
+		return start.dst2(point);
+	}
+	if (fraction > 1) {
+		return end.dst2(point);
+	}
+	return point.dst2XY(
+		start.x + fraction * (end.x - start.x),
+		start.y + fraction * (end.y - start.y),
+	);
+}
+
+// Fills the area around the cursor that is enclosed by lines, or clears it again.
+function toggleEditorZone() {
+	const position = getBuildPosition();
+	let nearestLine = null;
+	let nearestDistance = Infinity;
+	for (const line of Object.values(lines)) {
+		const distance = getSquaredDistanceTo(line, position);
+		if (distance < nearestDistance) {
+			nearestDistance = distance;
+			nearestLine = line;
+		}
+	}
+	if (!nearestLine) {
+		return;
+	}
+	const { dot1, dot2, leftZoneId, rightZoneId } = nearestLine;
+	const isLeftSide = getSideOfLine(position, dot1.position, dot2.position) >= 0;
+	const zoneId = isLeftSide ? leftZoneId : rightZoneId;
+	if (zoneId > 0) {
+		removeZone(zones[zoneId]);
+		return;
+	}
+	const loop = followLines(nearestLine, isLeftSide);
+	if (loop.length > 2 && isLoopClockwise(loop) == isLeftSide) {
+		addEditorZone(loop);
+	}
+}
+
+// Goes along the lines from a dot back to it, always turning to the same side.
+// Returns the dots.
+function followLines(startLine, isLeftSide) {
+	const startDot = startLine.dot1;
+	const loop = [startDot];
+	let line = startLine;
+	let dot = startLine.dot2;
+	while (dot != startDot) {
+		if (loop.includes(dot)) {
+			loop.length = loop.indexOf(dot); // It was a dead end.
+		}
+		loop.push(dot);
+		const dotLines = getLinesOfDot(dot);
+		const step = isLeftSide ? dotLines.length - 1 : 1;
+		line = dotLines[(dotLines.indexOf(line) + step) % dotLines.length];
+		dot = line.dot1 == dot ? line.dot2 : line.dot1;
+	}
+	return loop;
+}
+
+// Each row is a kind of thing and its values. The server reads the same files.
+function getMapText() {
+	const rows = [
+		`MAP_WIDTH ${mapWidth}`,
+		`MAP_HEIGHT ${mapHeight}`,
+		`MAP_SHAPE ${mapShape}`,
+	];
+	if (isKothMap) {
+		const { x1, y1, x2, y2 } = kothCoordinates;
+		rows.push(`KOTH ${x1} ${y1} ${x2} ${y2}`);
+	}
+	editorBombSpots.forEach(({ x, y }, index) => {
+		rows.push(`t ${index} ${x} ${y}`);
+	});
+	editorSpawnAreas.forEach(({ x, y, spawnDirection }, team) => {
+		rows.push(`s ${team} ${x} ${y} ${spawnDirection}`);
+	});
+	for (const { dotId, x, y, owner } of Object.values(dots)) {
+		rows.push(`d ${dotId} ${x} ${y}` + (owner == MAP_OWNER ? '' : ` ${owner}`));
+	}
+	for (const { dot1, dot2 } of Object.values(lines)) {
+		rows.push(`l ${dot1.dotId} ${dot2.dotId}`);
+	}
+	for (const { linePath } of Object.values(zones)) {
+		const dotIds = linePath.map(({ dot1, dot2 }, i) => {
+			const previousLine = linePath[(i || linePath.length) - 1];
+			const isShared = dot1 == previousLine.dot1 || dot1 == previousLine.dot2;
+			return (isShared ? dot1 : dot2).dotId;
+		});
+		rows.push(['z', ...dotIds].join(' '));
+	}
+	return `${rows.join('\n')}\n`;
+}
+
+// A hexagon and a circle have a fixed shape: the side that is too small grows.
+function fitMapToShape() {
+	if (mapShape == MapShape.HEXAGON) {
+		if (mapHeight > (Math.sqrt(3) * mapWidth) / 2) {
+			mapWidth = (mapHeight / Math.sqrt(3)) * 2;
+		} else if (mapWidth > (mapHeight / Math.sqrt(3)) * 2) {
+			mapHeight = (Math.sqrt(3) * mapWidth) / 2;
+		}
+	} else if (mapShape == MapShape.CIRCLE) {
+		mapWidth = Math.max(mapWidth, mapHeight);
+		mapHeight = mapWidth;
+	}
+}
+
+function loadMapText(text) {
+	dotLayer.removeChildren();
+	lineLayer.removeChildren();
+	zoneLayer.removeChildren();
+	lineLayer.addChild(previewLine);
+	dotLayer.addChild(previewDot);
+	dots = {};
+	lines = {};
+	zones = {};
+	activeDot = null;
+	previewDot.visible = true;
+	previewLine.visible = false;
+	editorBombSpots = [];
+	editorSpawnAreas = [];
+	nextEditorId = 1;
+	mapShape = parseInt(/^MAP_SHAPE (\d)/m.exec(text)?.[1]) || 0;
+	for (const row of text.split(/\r?\n/)) {
+		loadMapRow(...row.split(' '));
+	}
+	helicopters[localPlayerId].position.set(mapWidth / 2, mapHeight / 2);
+	resizeView();
+}
+
+function loadMapRow(kind, ...values) {
+	switch (kind) {
+		case 'MAP_WIDTH':
+			mapWidth = parseFloat(values[0]);
+			break;
+		case 'MAP_HEIGHT':
+			mapHeight = parseFloat(values[0]);
+			fitMapToShape();
+			updateMapGeometry();
+			break;
+		case 'KOTH': {
+			const [x1, y1, x2, y2] = values.map(parseFloat);
+			kothCoordinates = { x1, y1, x2, y2 };
+			isKothMap = true;
+			break;
+		}
+		case 't': {
+			const [index, x, y] = values.map(parseFloat);
+			placeBombSpot(index, x, y);
+			break;
+		}
+		case 's': {
+			const [team, x, y, direction] = values.map(parseFloat);
+			placeSpawnArea(team, x, y, direction);
+			break;
+		}
+		case 'd': {
+			const [dotId, x, y, owner = MAP_OWNER] = values.map(parseFloat);
+			addEditorDot(owner, x, y, dotId);
+			nextEditorId = Math.max(nextEditorId, dotId + 1);
+			break;
+		}
+		case 'l': {
+			const [dot1, dot2] = values.map((dotId) => dots[parseInt(dotId)]);
+			if (dot1 && dot2 && !areDotsConnected(dot1, dot2)) {
+				addEditorLine(dot1.owner, dot1.dotId, dot2.dotId);
+			}
+			break;
+		}
+		case 'z': {
+			const loop = values
+				.map((dotId) => dots[parseInt(dotId)])
+				.filter((dot) => dot);
+			if (loop.length >= 3) {
+				addEditorZone(loop);
+			}
+			break;
+		}
+	}
+}
+
+const editorMenuButtons = {
+	downloadMap: 'Download the map file',
+	loadMap: 'Load a map file',
+	mapDim: 'Change map dimensions',
+	mapShape: 'Switch map shape',
+	kothBounds: 'Edit KOTH Bounds',
 };
 
-function oL(z) {
-  if (z.code) {
-    return z.code.replace(/^Key/, "");
-  } else if (z.keyCode) {
-    if (keys[z.keyCode]) {
-      return keys[z.keyCode];
-    } else {
-      return z.keyCode;
-    }
-  } else if (z.button !== undefined) {
-    if (z.button == 0) {
-      return "Left Click";
-    } else if (z.button == 1) {
-      return "Middle Click";
-    } else if (z.button == 2) {
-      return "Right Click";
-    } else {
-      return "Mouse button " + z.button;
-    }
-  } else {
-    return "&nbsp;";
-  }
+const editorKeyHelp = [
+	'WASD: move',
+	'Right-Click/space: build a tower',
+	'Left-Click: remove tower/cancel wall',
+	'+/- and mouse wheel: zoom',
+	'=: Reset zoom',
+	'F: color grey enclosed area (grey areas appear on the minimap)',
+	'G: snap cursor to grid',
+	'X: view/hide helicopter',
+	'Y: (DEFUSE) place bomb spot A',
+	'U: (DEFUSE) place bomb spot B',
+	'R: (DEFUSE) place blue spawn area / rotate blue spawn',
+	'T: (DEFUSE) place red spawn area / rotate red spawn',
+	'N: Change Team Color',
+	'B: Load background image trace',
+];
+
+function createEditorMenu() {
+	const buttons = Object.entries(editorMenuButtons).map(
+		([action, label]) =>
+			`<div onclick="defly.editor.${action}();" class="button">${label}</div>`,
+	);
+	const keys = editorKeyHelp.map((text) => `<li>${text}</li>`);
+	const menu = document.createElement('div');
+	menu.id = 'defuse-editor-help';
+	menu.innerHTML =
+		'<div style="text-align:center">' +
+		'<div id="defuse-help-hide" class="button" onclick="defly.editor.toggleHelp();">Hide menu</div>' +
+		'<div style="display:none" id="defuse-help-show" class="button" onclick="defly.editor.toggleHelp();">Show menu</div>' +
+		'</div>' +
+		'<div id="defuse-help-content">' +
+		buttons.join('') +
+		'<div style="margin-top:16px;">Key bindings:</div>' +
+		`<ul>${keys.join('')}</ul>` +
+		'</div>';
+	document.body.appendChild(menu);
+	const position = document.createElement('div');
+	position.id = 'defuse-editor-position';
+	document.body.appendChild(position);
 }
 
-var ZL;
-var FL;
-var KL;
-var nL = 0;
-
-function promptKeyboardCommand(z, V, l) {
-  if (!(new Date().getTime() - nL < 500)) {
-    z.innerHTML = "Press a key / click";
-    z.className = "waiting";
-    window.addEventListener("keydown", TL, true);
-    window.addEventListener("mousedown", $L, true);
-    ZL = z;
-    FL = V;
-    KL = l;
-    customKeyboardCommands[V][l] = {};
-  }
+function startMapEditor() {
+	isMapEditor = true;
+	updateCommandMaps();
+	if (teamColors[0] !== WALL_COLOR) {
+		teamColors.unshift(WALL_COLOR);
+		teamColorNames.unshift('Walls');
+	}
+	mapWidth = 210;
+	mapHeight = 120;
+	playerRadius = playerSpriteScale;
+	dotRadius = 0.6;
+	bulletRadius = 0.3;
+	playerHitboxScale = 0.6763066483560869;
+	lineThickness = 0.6;
+	maxLineLength = 1000;
+	resetEditorZoom();
+	upgrades = [128, 8, 8, 8, 2048, 8, 8];
+	localTeam = MAP_OWNER;
+	textures['tower-kh'] = PIXI.Texture.fromImage('img/tower-kh.png');
+	inputState = {
+		shooting: false,
+		moving: false,
+		aimDirection: 0,
+		moveDirection: 0,
+	};
+	createEditorMenu();
+	MainLoop.start();
+	hideElement('homepage');
+	renderer.view.style.display = 'block';
+	gameMode = GameMode.DEFUSE;
+	localPlayerId = 1;
+	playerTeams[localPlayerId] = MAP_OWNER;
+	const helicopter = createHelicopter(localPlayerId);
+	helicopter.visible = false;
+	helicopter.position.set(mapWidth / 2, mapHeight / 2);
+	createBuildPreview();
+	resizeView();
+	editorBackgroundLayer = new PIXI.Container();
+	world.addChildAt(editorBackgroundLayer, 0);
+	window.addEventListener('wheel', onEditorWheel, true);
+	window.addEventListener('keydown', onEditorKeyDown, true);
+	window.defly.editor = {
+		toggleHelp: toggleEditorHelp,
+		downloadMap: downloadEditorMap,
+		loadMap: loadEditorMap,
+		mapDim: changeEditorMapSize,
+		mapShape: changeEditorMapShape,
+		kothBounds: changeEditorKothArea,
+	};
 }
 
-function TL(z) {
-  if (
-    z.code == "KeyB" ||
-    z.code == "KeyI" ||
-    z.code == "KeyL" ||
-    z.code == "Enter"
-  ) {
-    dl("This key is reserved");
-    QL({
-      keyCode: 27,
-    });
-  } else {
-    QL({
-      code: z.code,
-      keyCode: z.keyCode,
-    });
-  }
-  z.preventDefault();
-  z.stopPropagation();
-  z.returnValue = false;
+let editorBackgroundLayer;
+
+// The helicopter is as fast on the screen with every zoom.
+function resetEditorZoom() {
+	viewWidth = 70;
+	viewHeight = 40;
+	maxPlayerSpeed = 7;
+	playerAcceleration = 96;
+	playerFriction = 48;
 }
 
-function $L(z) {
-  QL({
-    button: z.button,
-  });
-  z.preventDefault();
-  z.stopPropagation();
-  z.returnValue = false;
+function zoomEditor(isCloser) {
+	const zoom = (value) => (isCloser ? value / 1.1 : value * 1.1);
+	viewWidth = zoom(viewWidth);
+	viewHeight = zoom(viewHeight);
+	maxPlayerSpeed = zoom(maxPlayerSpeed);
+	playerAcceleration = zoom(playerAcceleration);
+	playerFriction = zoom(playerFriction);
+	resizeView();
 }
 
-function QL(z) {
-  window.removeEventListener("keydown", TL, true);
-  window.removeEventListener("mousedown", $L, true);
-  ZL.className = "";
-  nL = new Date().getTime();
-  if (z.keyCode !== undefined && z.keyCode == 27) {
-    ZL.innerHTML = "&nbsp;";
-  } else {
-    customKeyboardCommands[FL][KL] = z;
-    ZL.innerHTML = oL(z);
-  }
-  localStorage.setItem("keyBindings", JSON.stringify(customKeyboardCommands));
-  if (e > 0) {
-    xL();
-  }
-}
-var dL = {};
-var sL = {};
-var JL = {};
-function xL() {
-  dL = {};
-  sL = {};
-  JL = {};
-  for (var z in customKeyboardCommands) {
-    for (var V = 0; V < customKeyboardCommands[z].length; V++) {
-      var l = customKeyboardCommands[z][V];
-      if (l) {
-        if (l.code !== undefined) {
-          dL[l.code] = z;
-        }
-        if (l.keyCode !== undefined) {
-          sL[l.keyCode] = z;
-        }
-        if (l.button !== undefined) {
-          JL[l.button] = z;
-        }
-      }
-    }
-  }
+function onEditorWheel(event) {
+	if (event.deltaY != 0) {
+		zoomEditor(event.deltaY < 0);
+	}
 }
 
-var isMapEditor = false;
-var RL = 1;
-var yL = [];
-var bL = [];
-
-function XL(z, V, l) {
-  if (!yL[z]) {
-    yL[z] = new PIXI.Sprite(F["capture-blue-" + (z == 0 ? "A" : "B")]);
-    yL[z].width = 12;
-    yL[z].height = 12;
-    yL[z].anchor.set(0.5);
-    a.addChild(yL[z]);
-  }
-  yL[z].position.set(V, l);
+function onEditorKeyDown(event) {
+	const position = getBuildPosition();
+	const x = snapToGrid(position.x);
+	const y = snapToGrid(position.y);
+	const center = SPAWN_AREA_SIZE / 2;
+	switch (event.key) {
+		case '+':
+			zoomEditor(true);
+			break;
+		case '-':
+			zoomEditor(false);
+			break;
+		case '=':
+			resetEditorZoom();
+			resizeView();
+			break;
+		case 'g':
+			gridSnapEnabled = !gridSnapEnabled;
+			break;
+		case 'x': {
+			const helicopter = helicopters[localPlayerId];
+			helicopter.visible = !helicopter.visible;
+			break;
+		}
+		case 'n':
+			changeEditorTeam();
+			break;
+		case 'b':
+			pickFile('image/*', showEditorBackground);
+			break;
+		case 'y':
+			placeBombSpot(0, x, y);
+			break;
+		case 'u':
+			placeBombSpot(1, x, y);
+			break;
+		case 'r':
+			placeSpawnArea(1, x - center, y - center);
+			break;
+		case 't':
+			placeSpawnArea(2, x - center, y - center);
+			break;
+		case 'f':
+			toggleEditorZone();
+			break;
+	}
 }
 
-function HL(z, V, l, D) {
-  function v(z, V, l) {
-    z.removeChildren();
-    for (var D = 0; D < 16; D++) {
-      var v = new PIXI.Text(D + 1, {
-        fontSize: 24,
-        fill: V,
-        align: "center",
-      });
-      v.scale.set(1 / 24, 1 / 24);
-      v.anchor.set(0.5, 0.5);
-      v.position.x = l >= 2 ? (D % 4) * 3 : (Math.floor(D / 4) % 4) * 3;
-      v.position.y = l >= 2 ? (Math.floor(D / 4) % 4) * 3 : (D % 4) * 3;
-      if (l == 1) {
-        v.position.x = 9 - v.position.x;
-      }
-      if (l == 3) {
-        v.position.y = 9 - v.position.y;
-      }
-      z.addChild(v);
-    }
-    var c = new PIXI.Sprite(F.marker);
-    c.anchor.set(0.5, 0.5);
-    c.position.set(4.5, 4.5);
-    c.rotation =
-      l == 0 ? Math.PI : l == 1 ? 0 : l == 2 ? -Math.PI / 2 : Math.PI / 2;
-    c.scale.set(0.25 / 24, 0.25 / 24);
-    c.tint = V;
-    z.addChild(c);
-  }
-  if (bL[z]) {
-    if (bL[z].position.x == V && bL[z].position.y == l) {
-      bL[z].spawnDirection = (bL[z].spawnDirection + 1) % 4;
-      v(bL[z], defuseColors[z], bL[z].spawnDirection);
-    }
-  } else {
-    bL[z] = new PIXI.Graphics();
-    bL[z].beginFill(defuseColors[z], 0.5);
-    bL[z].drawRect(0, 0, 9, 9);
-    a.addChild(bL[z]);
-    bL[z].spawnDirection = D === undefined ? 0 : D;
-    v(bL[z], defuseColors[z], bL[z].spawnDirection);
-  }
-  bL[z].position.set(V, l);
+function changeEditorTeam() {
+	const team = window.prompt(
+		'Team ID? 1=grey, 2 = blue, etc up to 13',
+		localTeam,
+	);
+	if (team) {
+		localTeam = team;
+		previewLine.tint = getTeamColor(localTeam);
+		previewDot.tint = getTeamColor(localTeam);
+		activeDot = null;
+	}
 }
 
-function rL(z, V, l) {
-  var D = z.dst2(V);
-  if (D == 0) {
-    return z;
-  }
-  var v = ((l.x - z.x) * (V.x - z.x) + (l.y - z.y) * (V.y - z.y)) / D;
-  if (v < 0) {
-    return z;
-  } else if (v > 1) {
-    return V;
-  } else {
-    return new PIXI.Point(z.x + v * (V.x - z.x), z.y + v * (V.y - z.y));
-  }
+// A picture under the map, as large as fits into it
+function showEditorBackground(file) {
+	const reader = new FileReader();
+	reader.onload = () => {
+		const image = new Image();
+		image.onload = () => {
+			const texture = new PIXI.Texture(new PIXI.BaseTexture(image));
+			const background = createSprite(
+				texture,
+				mapWidth,
+				(mapWidth / texture.width) * texture.height,
+			);
+			if (background.height > mapHeight) {
+				background.height = mapHeight;
+				background.width = (mapHeight / texture.height) * texture.width;
+			}
+			background.position.set(mapWidth / 2, mapHeight / 2);
+			editorBackgroundLayer.removeChildren();
+			editorBackgroundLayer.addChild(background);
+		};
+		image.src = reader.result;
+	};
+	reader.readAsDataURL(file);
 }
 
-function ML(z, V) {
-  if (z.dot1 == V) {
-    return z.rotation;
-  } else if (z.rotation > 0) {
-    return z.rotation - Math.PI;
-  } else {
-    return z.rotation + Math.PI;
-  }
+function toggleEditorHelp() {
+	for (const part of ['content', 'hide', 'show']) {
+		const { style } = document.getElementById(`defuse-help-${part}`);
+		style.display = style.display === 'none' ? '' : 'none';
+	}
 }
 
-function uL(z) {
-  var V = [];
-  for (var l in lines) {
-    if (lines[l].dot1 == z || lines[l].dot2 == z) {
-      V.push(lines[l]);
-    }
-  }
-  V.sort((V, l) => {
-    var D = ec(ML(V, z));
-    return ec(ML(l, z)) - D;
-  });
-  return V;
+function downloadEditorMap() {
+	saveAs(
+		new Blob([getMapText()], { type: 'text/plain;charset=utf-8' }),
+		`${new Date().toISOString()} defly.io map.txt`,
+	);
 }
 
-function EL(z, V) {
-  for (var l = uL(z), D = 0; D < l.length; D++) {
-    if (l[D].dot1 == V || l[D].dot2 == V) {
-      return true;
-    }
-  }
-  return false;
+function loadEditorMap() {
+	pickFile('.txt', (file) => {
+		readAsText(file, (text) => {
+			loadMapText(text);
+			showToast(`File loaded: ${file.name}`);
+		});
+	});
 }
 
-function _L(z, V, l = []) {
-  var D = [];
-  for (var v = 0; v < z.length; v++) {
-    var c = z[v];
-    var P = z[(v + 1) % z.length];
-    if (V !== undefined) {
-      var L = V[v];
-    } else {
-      for (var W in lines) {
-        if (
-          (lines[W].dot1 == c && lines[W].dot2 == P) ||
-          (lines[W].dot1 == P && lines[W].dot2 == c)
-        ) {
-          L = lines[W];
-          break;
-        }
-      }
-    }
-    D[v] = ML(L, c);
-    l[v] = L.dot1 == c;
-  }
-  var g = 0;
-  var q = 0;
-  for (v = 0; v < D.length; v++) {
-    g += ec(ec(D[v]) - ec(D[(v + 1) % D.length] + Math.PI));
-    q += ec(ec(D[(v + 1) % D.length]) - ec(D[v] + Math.PI));
-  }
-  return g > q;
+function changeEditorMapSize() {
+	const width = parseInt(prompt('Map Width?', mapWidth));
+	const height = width && parseInt(prompt('Map Height?', mapHeight));
+	if (height) {
+		mapWidth = width;
+		mapHeight = height;
+		const helicopter = helicopters[localPlayerId];
+		helicopter.x = Math.min(helicopter.x, mapWidth);
+		helicopter.y = Math.min(helicopter.y, mapHeight);
+		resizeView();
+	}
 }
 
-function iL(z) {
-  var V = [];
-  var l = null;
-  for (var D = 0; D < z.length; D++) {
-    var v = z[D];
-    if (l) {
-      for (var c in lines) {
-        if (
-          (lines[c].dot1 == v && lines[c].dot2 == l) ||
-          (lines[c].dot2 == v && lines[c].dot1 == l)
-        ) {
-          V.push(lines[c]);
-          break;
-        }
-      }
-    }
-    l = v;
-  }
-  for (var c in lines) {
-    if (
-      (lines[c].dot1 == z[0] && lines[c].dot2 == l) ||
-      (lines[c].dot2 == z[0] && lines[c].dot1 == l)
-    ) {
-      V.push(lines[c]);
-      break;
-    }
-  }
-  var P = [];
-  var L = _L(z, V, P);
-  var W = new DataView(new ArrayBuffer(15 + z.length * 5));
-  W.setInt32(1, RL++);
-  W.setInt32(5, z[0].owner);
-  W.setFloat32(9, 0);
-  W.setInt16(13, z.length);
-  for (D = 0; D < V.length; D++) {
-    var g = V[D];
-    W.setInt32(15 + D * 5, g.lineId);
-    W.setUint8(15 + D * 5 + 4, (L && P[D]) || (!L && !P[D]) ? 0 : 1);
-  }
-  updateZones(W, false);
+function changeEditorMapShape() {
+	mapShape = (mapShape + 1) % 3;
+	if (mapShape == MapShape.HEXAGON) {
+		mapHeight = (Math.sqrt(3) * mapWidth) / 2;
+	} else if (mapShape == MapShape.CIRCLE) {
+		mapHeight = mapWidth;
+	}
+	updateMapGeometry();
+	resizeView();
 }
 
-function getMap() {
-  var z =
-    "MAP_WIDTH " + Oz + "\nMAP_HEIGHT " + ez + "\nMAP_SHAPE " + iV + "\n";
-  if (tV) {
-    z +=
-      "KOTH " +
-      kothCoordinates.x1 +
-      " " +
-      kothCoordinates.y1 +
-      " " +
-      kothCoordinates.x2 +
-      " " +
-      kothCoordinates.y2 +
-      "\n";
-  }
-  for (var V = 0; V < yL.length; V++) {
-    if (yL[V]) {
-      z += "t " + V + " " + yL[V].x + " " + yL[V].y + "\n";
-    }
-  }
-  for (V = 0; V < bL.length; V++) {
-    if (bL[V]) {
-      z +=
-        "s " +
-        V +
-        " " +
-        bL[V].x +
-        " " +
-        bL[V].y +
-        " " +
-        bL[V].spawnDirection +
-        "\n";
-    }
-  }
-  for (var l in dots) {
-    z +=
-      "d " +
-      l +
-      " " +
-      dots[l].x +
-      " " +
-      dots[l].y +
-      (dots[l].owner == 1 ? "" : " " + dots[l].owner) +
-      "\n";
-  }
-  for (var l in lines) {
-    z += "l " + lines[l].dot1.dotId + " " + lines[l].dot2.dotId + "\n";
-  }
-  for (var l in zones) {
-    z += "z";
-    var D = zones[l].linePath;
-    var v = D[D.length - 1];
-    for (V = 0; V < D.length; V++) {
-      var c = D[V];
-      z += " " + (c.dot1 == v.dot1 || c.dot1 == v.dot2 ? c.dot1 : c.dot2).dotId;
-      v = c;
-    }
-    z += "\n";
-  }
-  return z;
+function changeEditorKothArea() {
+	const ask = (question, name) =>
+		prompt(question, kothCoordinates ? kothCoordinates[name] : '');
+	const x1 = ask(
+		'Upper-left X coordinate? (empty to remove KOTH bounds)',
+		'x1',
+	);
+	if (x1) {
+		const y1 = ask('Upper-left Y coordinate?', 'y1');
+		const x2 = ask('Lower-right X coordinate?', 'x2');
+		const y2 = ask('Lower-right Y coordinate?', 'y2');
+		kothCoordinates = {
+			x1: parseFloat(x1),
+			y1: parseFloat(y1),
+			x2: parseFloat(x2),
+			y2: parseFloat(y2),
+		};
+		isKothMap = true;
+	} else {
+		kothCoordinates = null;
+		isKothMap = false;
+	}
+	for (const dot of Object.values(dots)) {
+		const wasKothDot = dot.tint == KOTH_COLOR;
+		const isKothDot = isKothMap && isInKothArea(dot);
+		dot.texture = textures[isKothDot ? 'tower-kh' : 'dot1'];
+		dot.tint = isKothDot ? KOTH_COLOR : getTeamColor(dot.owner);
+		if (wasKothDot != isKothDot) {
+			for (const line of dot.lines) {
+				line.tint = dot.tint;
+			}
+		}
+	}
 }
 
-function wL() {
-  var z;
-  var V;
-  isMapEditor = true;
-  xL();
-  if (AV[0] !== 5066061) {
-    AV.splice(0, 0, 5066061);
-    colorNamesNew.splice(0, 0, "Walls");
-  }
-  Oz = 210;
-  ez = 120;
-  kz = 1;
-  Iz = 0.6;
-  Az = 0.3;
-  QV = 0.6763066483560869;
-  dV = 0.6;
-  fV = 7;
-  TV = 96;
-  $V = 48;
-  (kz *= GV) * 2;
-  lengthOfLine = 1000;
-  Nz = 70;
-  zV = 40;
-  MV = 1;
-  F["tower-kh"] = PIXI.Texture.fromImage("img/tower-kh.png");
-  K = {
-    shooting: false,
-    moving: false,
-    aimDirection: 0,
-    moveDirection: 0,
-  };
-  (z = document.createElement("div")).setAttribute("id", "defuse-editor-help");
-  z.innerHTML = `<div style="text-align:center"><div id="defuse-help-hide" class="button" onclick="defly.editor.toggleHelp();">Hide menu</div><div style="display:none" id="defuse-help-show" class="button" onclick="defly.editor.toggleHelp();">Show menu</div></div><div id="defuse-help-content"><div onclick="defly.editor.downloadMap();" class="button">Download the map file</div><div onclick="defly.editor.loadMap();" class="button">Load a map file</div><div onclick="defly.editor.mapDim();" class="button">Change map dimensions</div><div onclick="defly.editor.mapShape();" class="button">Switch map shape</div><div onclick="defly.editor.kothBounds();" class="button">Edit KOTH Bounds</div><div style="margin-top:16px;">Key bindings:</div><ul><li> WASD: move</li><li>Right-Click/space: build a tower</li><li>Left-Click: remove tower/cancel wall</li><li>+/- and mouse wheel: zoom</li><li>=: Reset zoom</li><li>F: color grey enclosed area (grey areas appear on the minimap)</li><li>G: snap cursor to grid</li><li>X: view/hide helicopter</li><li>Y: (DEFUSE) place bomb spot A</li><li>U: (DEFUSE) place bomb spot B</li><li>R: (DEFUSE) place blue spawn area / rotate blue spawn</li><li>T: (DEFUSE) place red spawn area / rotate red spawn</li><li>N: Change Team Color</li><li>B: Load background image trace</li></ul></div>`;
-  document.body.appendChild(z);
-  (z = document.createElement("div")).setAttribute(
-    "id",
-    "defuse-editor-position",
-  );
-  document.body.appendChild(z);
-  MainLoop.start();
-  document.getElementById("homepage").style.display = "none";
-  h.view.style.display = "block";
-  gameMode = 2;
-  uV[(HV = 1)] = 1;
-  gD(HV);
-  XV[HV].visible = false;
-  XV[HV].position.set(Oz / 2, ez / 2);
-  (playerLine = new PIXI.Sprite(F["wall-line"])).anchor.set(0.5);
-  playerLine.height = dV;
-  playerLine.alpha = 0.2;
-  playerLine.tint = generateColor(HV);
-  playerLine.visible = false;
-  B.addChild(playerLine);
-  (wz = new PIXI.Sprite(F.dot1)).anchor.set(0.5);
-  wz.width = Iz * 2;
-  wz.height = Iz * 2;
-  wz.alpha = 0.2;
-  wz.tint = generateColor(HV);
-  a.addChild(wz);
-  upgrades = [128, 8, 8, 8, 2048, 8, 8];
-  kc();
-  window.addEventListener(
-    "wheel",
-    (z) => {
-      if (z.deltaY < 0) {
-        Nz /= 1.1;
-        zV /= 1.1;
-        fV /= 1.1;
-        TV /= 1.1;
-        $V /= 1.1;
-        kc();
-      }
-      if (z.deltaY > 0) {
-        Nz *= 1.1;
-        zV *= 1.1;
-        fV *= 1.1;
-        TV *= 1.1;
-        $V *= 1.1;
-        kc();
-      }
-    },
-    true,
-  );
-  var l = new PIXI.Container();
-  U.addChildAt(l, 0);
-  window.addEventListener(
-    "keydown",
-    (z) => {
-      if (z.key == "+") {
-        Nz /= 1.1;
-        zV /= 1.1;
-        fV /= 1.1;
-        TV /= 1.1;
-        $V /= 1.1;
-        kc();
-      } else if (z.key == "-") {
-        Nz *= 1.1;
-        zV *= 1.1;
-        fV *= 1.1;
-        TV *= 1.1;
-        $V *= 1.1;
-        kc();
-      } else if (z.key == "=") {
-        Nz = 70;
-        zV = 40;
-        fV = 7;
-        TV = 96;
-        $V = 48;
-        kc();
-      } else if (z.key == "g") {
-        gridSnapEnabled = !gridSnapEnabled;
-      } else if (z.key == "x") {
-        XV[HV].visible = !XV[HV].visible;
-      } else if (z.key == "n") {
-        var D = window.prompt("Team ID? 1=grey, 2 = blue, etc up to 13", MV);
-        if (D) {
-          MV = D;
-          playerLine.tint = generateColorWithTeams(MV);
-          wz.tint = generateColorWithTeams(MV);
-          ownPlayer = null;
-        }
-      } else if (z.key == "b") {
-        (o = document.createElement("input")).setAttribute("type", "file");
-        o.setAttribute("accept", "image/*");
-        o.addEventListener("change", () => {
-          var z = new FileReader();
-          z.onload = () => {
-            var D = z.result;
-            var v = new Image();
-            v.onload = () => {
-              var z = new PIXI.Texture(new PIXI.BaseTexture(v));
-              (V = new PIXI.Sprite(z)).anchor.set(0.5, 0.5);
-              V.width = Oz;
-              V.height = (Oz / z.width) * z.height;
-              if (V.height > ez) {
-                V.height = ez;
-                V.width = (ez / z.height) * z.width;
-              }
-              V.x = Oz / 2;
-              V.y = ez / 2;
-              l.removeChildren();
-              l.addChild(V);
-            };
-            v.src = D;
-          };
-          z.readAsDataURL(o.files[0]);
-        });
-        setTimeout(() => {
-          o.click();
-        }, 200);
-      } else if (z.key == "y") {
-        XL(
-          0,
-          snapToGrid((v = getLocationWithBuildDistance()).x),
-          snapToGrid(v.y),
-        );
-      } else if (z.key == "u") {
-        XL(
-          1,
-          snapToGrid((v = getLocationWithBuildDistance()).x),
-          snapToGrid(v.y),
-        );
-      } else if (z.key == "r") {
-        HL(
-          1,
-          snapToGrid((v = getLocationWithBuildDistance()).x) - 4.5,
-          snapToGrid(v.y) - 4.5,
-        );
-      } else if (z.key == "t") {
-        HL(
-          2,
-          snapToGrid((v = getLocationWithBuildDistance()).x) - 4.5,
-          snapToGrid(v.y) - 4.5,
-        );
-      } else if (z.key == "f") {
-        var v = getLocationWithBuildDistance();
-        var c = null;
-        var P = Number.MAX_VALUE;
-        for (var L in lines) {
-          var W = rL((m = lines[L]).dot1.position, m.dot2.position, v).dst2(v);
-          if (W < P) {
-            P = W;
-            c = m;
-          }
-        }
-        if (c) {
-          var g;
-          var q = vP(v, c.dot1.position, c.dot2.position) >= 0;
-          if (q && c.leftZoneId > 0) {
-            (g = new DataView(new ArrayBuffer(5))).setInt32(1, c.leftZoneId);
-            _v(g);
-            return;
-          }
-          if (!q && c.rightZoneId > 0) {
-            (g = new DataView(new ArrayBuffer(5))).setInt32(1, c.rightZoneId);
-            _v(g);
-            return;
-          }
-          for (
-            var m, h = [(m = c).dot1], U = m, t = m.dot1, j = m.dot2, a = false;
-            j != t;
-          ) {
-            if (j != t) {
-              var B = h.indexOf(j);
-              if (B != -1) {
-                while (h.length > B) {
-                  h.splice(B, 1);
-                }
-              }
-              var C = uL(j);
-              var p = C.indexOf(U);
-              if (p === -1) {
-                console.error("currentLine not found");
-                return;
-              }
-              if (q) {
-                var Y = C[(p - 1 + C.length) % C.length];
-              } else {
-                Y = C[(p + 1) % C.length];
-              }
-              h.push(j);
-              U = Y;
-              if ((j = Y.dot1 == j ? Y.dot2 : Y.dot1) == t) {
-                if (q == _L(h)) {
-                  a = true;
-                  break;
-                }
-              }
-            }
-          }
-          if (j == t && h.length > 2 && a) {
-            iL(h);
-          }
-        }
-      }
-      var o;
-    },
-    true,
-  );
-  window.defly.editor = {
-    toggleHelp: () => {
-      for (const part of ["content", "hide", "show"]) {
-        const style = document.getElementById(`defuse-help-${part}`).style;
-        style.display = style.display === "none" ? "" : "none";
-      }
-    },
-    downloadMap: () => {
-      const mapString = getMap();
-      var skinBlob = new Blob([mapString], {
-        type: "text/plain;charset=utf-8",
-      });
-      saveAs(skinBlob, new Date().toISOString() + " defly.io map.txt");
-    },
-    loadMap: () => {
-      var z = document.createElement("input");
-      z.setAttribute("type", "file");
-      z.setAttribute("accept", ".txt");
-      z.addEventListener("change", () => {
-        var V = new FileReader();
-        V.onload = () => {
-          // Split file content by line
-          var l = V.result.split(/\r?\n/);
-
-          // Reset and prepare containers and variables
-          a.removeChildren();
-          B.removeChildren();
-          C.removeChildren();
-          B.addChild(playerLine);
-          a.addChild(wz);
-          dots = {};
-          lines = {};
-          zones = {};
-          ownPlayer = null;
-          wz.visible = true;
-          playerLine.visible = false;
-          yL = [];
-          bL = [];
-          RL = 1;
-          iV = parseInt(/^MAP_SHAPE (\d)/m.exec(V.result)?.[1]) || 0;
-
-          // Parse each line
-          for (var D = 0; D < l.length; D++) {
-            var v = l[D].split(" ");
-            switch (v[0]) {
-              case "MAP_WIDTH":
-                Oz = parseFloat(v[1]);
-                break;
-              case "MAP_HEIGHT":
-                ez = parseFloat(v[1]);
-                if (iV === 1) {
-                  if (ez > (Math.sqrt(3) * Oz) / 2) {
-                    Oz = (ez / Math.sqrt(3)) * 2;
-                  } else if (Oz > (ez / Math.sqrt(3)) * 2) {
-                    ez = (Math.sqrt(3) * Oz) / 2;
-                  }
-                } else if (iV === 2) {
-                  if (Oz >= ez) {
-                    ez = Oz;
-                  } else {
-                    Oz = ez;
-                  }
-                }
-                jD();
-                break;
-              case "KOTH":
-                kothCoordinates = {
-                  x1: parseFloat(v[1]),
-                  y1: parseFloat(v[2]),
-                  x2: parseFloat(v[3]),
-                  y2: parseFloat(v[4]),
-                };
-                tV = true;
-                break;
-              case "t":
-                XL(
-                  parseInt(v[1]),
-                  parseFloat(v[2]),
-                  parseFloat(v[3]),
-                  v.length >= 5 && parseInt(v[4]),
-                );
-                break;
-              case "s":
-                HL(
-                  parseInt(v[1]),
-                  parseFloat(v[2]),
-                  parseFloat(v[3]),
-                  v.length >= 5 ? parseInt(v[4]) : 0,
-                );
-                break;
-              case "d": {
-                // Create a DataView for dot info
-                var c = new DataView(new ArrayBuffer(27));
-                c.setInt32(1, parseInt(v[1]));
-                c.setInt32(5, v.length >= 5 ? parseInt(v[4]) : 1);
-                c.setFloat32(9, parseFloat(v[2]));
-                c.setFloat32(13, parseFloat(v[3]));
-                c.setUint8(17, 1);
-                c.setUint8(18, 1);
-                c.setFloat32(19, 0);
-                c.setInt32(23, 0);
-                Pv(c);
-                RL = Math.max(RL, parseInt(v[1]) + 1);
-                break;
-              }
-              case "l": {
-                if (!v[1] || !v[2]) break;
-                var P = dots[parseInt(v[1])];
-                var L = dots[parseInt(v[2])];
-                if (P && L && !EL(P, L)) {
-                  var c = new DataView(new ArrayBuffer(25));
-                  c.setInt32(1, RL++);
-                  c.setInt32(5, P.owner);
-                  c.setInt32(9, P.dotId);
-                  c.setInt32(13, L.dotId);
-                  c.setInt32(17, 0);
-                  c.setInt32(21, 0);
-                  gv(c);
-                }
-                break;
-              }
-              case "z": {
-                var W = [];
-                for (var g = 1; g < v.length; g++) {
-                  if (!v[g] || v[g].trim() === "") continue;
-                  var dId = parseInt(v[g]);
-                  if (!isNaN(dId) && dots[dId]) {
-                    W.push(dots[dId]);
-                  }
-                }
-                if (W.length >= 3) {
-                  iL(W);
-                }
-                break;
-              }
-            }
-          }
-          XV[HV].position.set(Oz / 2, ez / 2);
-          kc();
-          xD("File loaded: " + z.files[0].name);
-        };
-        V.readAsText(z.files[0]);
-      });
-      setTimeout(() => {
-        z.click();
-      }, 200);
-    },
-    mapDim: () => {
-      var z = parseInt(prompt("Map Width?", Oz));
-      if (z) {
-        var V = parseInt(prompt("Map Height?", ez));
-        if (V) {
-          Oz = z;
-          ez = V;
-          if (XV[HV].x > Oz) {
-            XV[HV].x = Oz;
-          }
-          if (XV[HV].y > ez) {
-            XV[HV].y = ez;
-          }
-          kc();
-        }
-      }
-    },
-    mapShape: () => {
-      if ((iV = (iV + 1) % 3) == 1) {
-        ez = (Math.sqrt(3) * Oz) / 2;
-      } else if (iV == 2) {
-        ez = Oz;
-      }
-      jD();
-      kc();
-    },
-    kothBounds: () => {
-      var z = prompt(
-        "Upper-left X coordinate? (empty to remove KOTH bounds)",
-        kothCoordinates ? kothCoordinates.x1 : "",
-      );
-      if (z) {
-        var V = prompt(
-          "Upper-left Y coordinate?",
-          kothCoordinates ? kothCoordinates.y1 : "",
-        );
-        var l = prompt(
-          "Lower-right X coordinate?",
-          kothCoordinates ? kothCoordinates.x2 : "",
-        );
-        var D = prompt(
-          "Lower-right Y coordinate?",
-          kothCoordinates ? kothCoordinates.y2 : "",
-        );
-        kothCoordinates = {
-          x1: parseFloat(z),
-          y1: parseFloat(V),
-          x2: parseFloat(l),
-          y2: parseFloat(D),
-        };
-        tV = true;
-      } else {
-        kothCoordinates = null;
-        tV = false;
-      }
-      for (var v in dots) {
-        var c = dots[v];
-        var P = c.tint == 15642415;
-        if (
-          tV &&
-          c.x >= kothCoordinates.x1 &&
-          c.x <= kothCoordinates.x2 &&
-          c.y >= kothCoordinates.y1 &&
-          c.y <= kothCoordinates.y2
-        ) {
-          c.texture = F["tower-kh"];
-          c.tint = 15642415;
-        } else {
-          c.texture = F.dot1;
-          c.tint = generateColorWithTeams(c.owner);
-        }
-        if (P ^ (c.tint == 15642415)) {
-          for (var L = 0; L < c.lines.length; L++) {
-            c.lines[L].tint = c.tint;
-          }
-        }
-      }
-    },
-  };
-}
-function GL() {
-  z = null;
-  const [mode, ...server] = window.location.hash.replace(/^#/, "").split("-");
-  if (server.length > 0) {
-    // A shared link: the server itself is always the same, only the mode counts.
-    gameMode = [0, 1, 2, 4].includes(parseInt(mode)) ? parseInt(mode) : 0;
-    il();
-    bl(); // The list of this mode; the one of FFA may already be loading
-    z = server.join("-");
-  }
+function buildEditorDot() {
+	const existingDot = findEditorDot((dot) => dot.owner == localTeam);
+	if (existingDot) {
+		if (
+			activeDot &&
+			activeDot != existingDot &&
+			!areDotsConnected(existingDot, activeDot)
+		) {
+			addEditorLine(existingDot.owner, activeDot.dotId, existingDot.dotId);
+		}
+		activeDot = existingDot;
+		previewLine.visible = true;
+		return;
+	}
+	const position = getBuildPosition();
+	const dotId = addEditorDot(
+		localTeam,
+		snapToGrid(position.x),
+		snapToGrid(position.y),
+	);
+	if (activeDot != null) {
+		addEditorLine(localTeam, activeDot.dotId, dotId);
+	}
+	activeDot = dots[dotId];
+	previewLine.visible = true;
+	hasPendingBuild = false;
 }
 
+// Returns the dot in the map editor that the next one would be built on.
+function findEditorDot(isCandidate) {
+	const position = getBuildPosition();
+	position.x = snapToGrid(position.x);
+	position.y = snapToGrid(position.y);
+	return Object.values(dots).find(
+		(dot) => isCandidate(dot) && dot.position.dst(position) < dotRadius,
+	);
+}
 
+// The map editor makes the messages that the server would send.
+function addEditorDot(owner, x, y, dotId = nextEditorId++) {
+	const message = createPacket(ServerMessage.DOT, 27);
+	message.setInt32(1, dotId);
+	message.setInt32(5, owner);
+	message.setFloat32(9, x);
+	message.setFloat32(13, y);
+	message.setUint8(17, 1); // hit points
+	message.setUint8(18, 1);
+	handleDotAdded(message);
+	return dotId;
+}
+
+function addEditorLine(owner, dot1Id, dot2Id, lineId = nextEditorId++) {
+	const message = createPacket(ServerMessage.LINE, 25);
+	message.setInt32(1, lineId);
+	message.setInt32(5, owner);
+	message.setInt32(9, dot1Id);
+	message.setInt32(13, dot2Id);
+	handleLineAdded(message);
+	return lineId;
+}
+
+function destroyEditorDot(dot) {
+	const message = createPacket(ServerMessage.DOT_DESTROYED, 9);
+	message.setInt32(1, dot.dotId);
+	handleDotDestroyed(message);
+}
+
+// ---------------------------------------------------------------------------
+// Start of the page
+// ---------------------------------------------------------------------------
+
+function readSharedLink() {
+	sharedServer = null;
+	const [mode, ...server] = window.location.hash.replace(/^#/, '').split('-');
+	if (server.length > 0) {
+		// A shared link: the server itself is always the same, only the mode counts.
+		const isKnownMode = Object.values(GameMode).includes(parseInt(mode));
+		gameMode = isKnownMode ? parseInt(mode) : GameMode.FFA;
+		highlightGameMode();
+		loadServerList(); // The list of this mode; the one of FFA may already be loading
+		sharedServer = server.join('-');
+	}
+}
+
+function readPageOptions() {
+	const options = new URLSearchParams(window.location.search);
+	if (options.has('playEpicTourney') || options.has('streamEpicTourney')) {
+		isTourney = true;
+		isEpicTourney = true;
+		gameMode = GameMode.TEAM;
+		hideElement('gamemode-0');
+		hideElement('gamemode-2');
+		hideElement('gamemode-4');
+		document.getElementById('gamemode-1').classList.add('selected');
+	}
+	if (options.has('streamTourney') || options.has('streamEpicTourney')) {
+		isTourneyOrganizer = true;
+		isTourney = true;
+	}
+}
+
+// At the start, and when the browser has thrown away the graphics
 function recreateRenderer() {
-  var z = "none";
-  if (h && h.view) {
-    document.body.removeChild(h.view);
-    z = h.view.style.display;
-  }
-  PIXI.utils.isWebGLSupported();
-  if (
-    (h = PIXI.autoDetectRenderer(256, 256, {
-      antialias: true,
-      transparent: false,
-      resolution: zz * Ul,
-    })).plugins.interaction
-  ) {
-    h.plugins.interaction.destroy();
-    h.plugins.interaction = null;
-  }
-  if (h.plugins.accessibility) {
-    h.plugins.accessibility.destroy();
-    h.plugins.accessibility = null;
-  }
-  h.view.addEventListener("touchstart", fc, true);
-  h.view.addEventListener("touchmove", fc, true);
-  h.view.addEventListener("touchend", fc, true);
-  h.view.addEventListener("touchcancel", fc, true);
-  h.view.addEventListener("mousedown", Jc, true);
-  h.view.tabindex = 1;
-  h.backgroundColor = PV ? 0 : 15923199;
-  h.view.style.position = "fixed";
-  h.view.style.top = 0;
-  h.view.style.left = 0;
-  h.autoResize = true;
-  h.view.style.display = z;
-  h.view.oncontextmenu = (z) => {
-    z.preventDefault();
-    return false;
-  };
-  document.body.appendChild(h.view);
-  kc();
-  h.view.addEventListener(
-    "webglcontextlost",
-    (z) => {
-      console.error("WebGL context lost", z);
-      z.preventDefault();
-      MainLoop.stop();
-      setTimeout(() => {
-        if (h.view.getContext("webgl").isContextLost()) {
-          console.error("Context was not restored after 1 second, recreating");
-          recreateRenderer();
-          MainLoop.start();
-        }
-      }, 1000);
-    },
-    false,
-  );
-  h.view.addEventListener(
-    "webglcontextrestored",
-    () => {
-      console.error("WebGL context restored, recreating");
-      recreateRenderer();
-      MainLoop.start();
-    },
-    false,
-  );
+	let display = 'none';
+	if (renderer) {
+		display = renderer.view.style.display;
+		renderer.view.remove();
+	}
+	renderer = PIXI.autoDetectRenderer(256, 256, {
+		antialias: true,
+		transparent: false,
+		resolution: quality * pixelRatio,
+	});
+	disablePlugins(renderer);
+	renderer.backgroundColor = getBackgroundColor();
+	renderer.autoResize = true;
+	const { view } = renderer;
+	Object.assign(view.style, { position: 'fixed', top: 0, left: 0, display });
+	for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
+		view.addEventListener(type, onTouch, true);
+	}
+	view.addEventListener('mousedown', onMouseDown, true);
+	view.oncontextmenu = preventContextMenu;
+	view.addEventListener('webglcontextlost', (event) => {
+		console.error('WebGL context lost', event);
+		event.preventDefault();
+		MainLoop.stop();
+		setTimeout(() => {
+			if (renderer.view.getContext('webgl').isContextLost()) {
+				console.error('Context was not restored after 1 second, recreating');
+				recreateRenderer();
+				MainLoop.start();
+			}
+		}, 1000);
+	});
+	view.addEventListener('webglcontextrestored', () => {
+		console.error('WebGL context restored, recreating');
+		recreateRenderer();
+		MainLoop.start();
+	});
+	document.body.appendChild(view);
+	resizeView();
 }
+
+// Not needed, as the game has its own listeners
+function disablePlugins(renderer) {
+	for (const name of ['interaction', 'accessibility']) {
+		renderer.plugins[name]?.destroy();
+		renderer.plugins[name] = null;
+	}
+}
+
+function preventContextMenu(event) {
+	event.preventDefault();
+	return false;
+}
+
+// From the bottom to the top
+function createLayers() {
+	const addLayer = () => world.addChild(new PIXI.Container());
+	world = new PIXI.Container();
+	gridLayer = addLayer();
+	borderLayer = addLayer();
+	zoneLayer = addLayer();
+	lineLayer = addLayer();
+	dotLayer = addLayer();
+	nameLayer = addLayer();
+	overlayLayer = addLayer();
+	bulletLayer = addLayer();
+	helicopterLayer = addLayer();
+	// These do not move with the world.
+	controlsLayer = new PIXI.Container();
+	announcementLayer = new PIXI.Container();
+}
+
+function addListeners() {
+	window.addEventListener('resize', resizeView, true);
+	window.addEventListener('mousemove', onMouseMove, true);
+	window.addEventListener('mouseup', onMouseUp, true);
+	window.addEventListener('keydown', onKeyDown, true);
+	document.addEventListener('keydown', closePopup);
+	window.addEventListener('keyup', onKeyUp, true);
+	window.oncontextmenu = preventContextMenu;
+	window.addEventListener(
+		'blur',
+		() => {
+			if (gameState == GameState.PLAYING) {
+				moveKeys.fill(false);
+				updateMoveDirection();
+			}
+		},
+		true,
+	);
+	document.getElementById('chat-input').onpaste = (event) => {
+		event.preventDefault();
+	};
+	document
+		.getElementById('redo-last-upgrade-yes-button')
+		.addEventListener('click', () => {
+			answerRedoUpgrades(true);
+		});
+	document
+		.getElementById('redo-last-upgrade-no-button')
+		.addEventListener('click', () => {
+			answerRedoUpgrades(false);
+		});
+}
+
+function onAssetsLoaded(_loader, resources) {
+	readPageOptions();
+	loadServerList();
+	const failed = Object.values(resources).find(({ error }) => error);
+	if (failed) {
+		console.error('error loading asset', failed.error);
+	}
+	textures = resources['img/spritesheet9.json'].textures;
+	Object.assign(textures, resources['img/spritesheet92.json'].textures);
+	textures.gridpixel = resources.gridpixel.texture;
+	textures.gridpixel.baseTexture.mipmap = false;
+	textures['wall-line'] = resources['wall-line'].texture;
+
+	hideElement('homepage-loading');
+	showElement('homepage-loaded');
+	readSharedLink();
+	showSkins();
+	createControls();
+	if (window.location.search == '?skin-editor') {
+		openSkinEditor();
+	}
+	PIXI.loader.load(addMoreSkins);
+	if (window.location.search == '?map-editor') {
+		startMapEditor();
+	}
+}
+
 function onLoad() {
-  try {
-    var D = localStorage.getItem("quality");
-    if (D) {
-      setQuality(D);
-    }
-  } catch (z) {
-    console.error(z);
-  }
-  try {
-    if (typeof Storage != "undefined") {
-      if (localStorage.getItem("keyBindings")) {
-        customKeyboardCommands = JSON.parse(
-          localStorage.getItem("keyBindings"),
-        );
-      } else if (localStorage.getItem("trackPadFriendlyMode")) {
-        if (localStorage.getItem("trackPadFriendlyMode") == "1") {
-          customKeyboardCommands.MUP = [
-            {
-              code: "KeyW",
-              keyCode: 87,
-            },
-          ];
-          customKeyboardCommands.MDOWN = [
-            {
-              code: "KeyS",
-              keyCode: 83,
-            },
-          ];
-          customKeyboardCommands.MLEFT = [
-            {
-              code: "KeyA",
-              keyCode: 65,
-            },
-          ];
-          customKeyboardCommands.MRIGHT = [
-            {
-              code: "KeyD",
-              keyCode: 68,
-            },
-          ];
-          customKeyboardCommands.SHOOT = [
-            {
-              button: 0,
-            },
-            {
-              code: "ArrowUp",
-              keyCode: 38,
-            },
-          ];
-          customKeyboardCommands.TLEFT = [
-            {
-              code: "ArrowLeft",
-              keyCode: 37,
-            },
-          ];
-          customKeyboardCommands.TRIGHT = [
-            {
-              code: "ArrowRight",
-              keyCode: 39,
-            },
-          ];
-        }
-        localStorage.removeItem("trackPadFriendlyMode");
-        localStorage.setItem(
-          "keyBindings",
-          JSON.stringify(customKeyboardCommands),
-        );
-      }
-      if (localStorage.getItem("moveWithMouse")) {
-        vV = localStorage.getItem("moveWithMouse") == "1";
-        document.getElementById("controls-mwm").checked = vV;
-        cV = vV;
-      }
-      if (localStorage.getItem("colorBlindMode")) {
-        aV = localStorage.getItem("colorBlindMode") == "1";
-        document.getElementById("controls-colorblind").checked = aV;
-      }
-      const savedMin = parseInt(localStorage.getItem("networkFrameShiftMin"));
-      if (!isNaN(savedMin)) {
-        frameShiftMin = savedMin;
-        document.getElementById("controls-nfs-min").value = savedMin;
-      }
-      const savedMax = parseInt(localStorage.getItem("networkFrameShiftMax"));
-      if (!isNaN(savedMax)) {
-        frameShiftMax = savedMax;
-        document.getElementById("controls-nfs-max").value = savedMax;
-      }
-      if (localStorage.getItem("darkTheme")) {
-        PV = localStorage.getItem("darkTheme") == "1";
-        document.getElementById("theme-radio1").checked = !PV;
-        document.getElementById("theme-radio2").checked = PV;
-        CD();
-      }
-      if (localStorage.getItem("chatDisabled")) {
-        LV = localStorage.getItem("chatDisabled") == "1";
-        document.getElementById("settings-disablechat").checked = LV;
-      }
-      if (localStorage.getItem("infologDisabled")) {
-        WV = localStorage.getItem("infologDisabled") == "1";
-        document.getElementById("settings-disableinfolog").checked = WV;
-      }
-      if (localStorage.getItem("chatSize")) {
-        gV = parseInt(localStorage.getItem("chatSize"));
-        for (
-          var v = document.getElementsByName("settings-chat-size"), c = 0;
-          c < v.length;
-          c++
-        ) {
-          v[c].checked = v[c].value == gV;
-        }
-        document.getElementById("chat-history").className = "size" + gV;
-      }
-      if (localStorage.getItem("gameMode")) {
-        gameMode = parseInt(localStorage.getItem("gameMode"));
-        if (gameMode == 3) {
-          gameMode = 0; // Experimental FFA no longer exists
-        }
-        il();
-      } else if (localStorage.getItem("initialGameMode")) {
-        initialGameMode = parseInt(localStorage.getItem("initialGameMode"));
-      } else if (!localStorage.getItem("gameMode")) {
-        localStorage.setItem("initialGameMode", initialGameMode);
-        localStorage.setItem("gameMode", initialGameMode);
-        gameMode = initialGameMode;
-        il();
-      }
-      var P = document.getElementById("settings-bindings");
-      for (var L in keyboardCommands) {
-        var W = document.createElement("div");
-        W.className = "binding";
-        var g = document.createElement("div");
-        g.className = "name";
-        g.innerHTML = keyboardCommands[L];
-        W.appendChild(g);
-        var q = document.createElement("div");
-        q.className = "value";
-        W.appendChild(q);
-        var m = document.createElement("div");
-        q.appendChild(m);
-        var K = document.createElement("div");
-        K.className = "value";
-        W.appendChild(K);
-        var n = document.createElement("div");
-        K.appendChild(n);
-        P.appendChild(W);
-        var f = customKeyboardCommands[L];
-        m.innerHTML =
-          f.length >= 1 && f[0] && Object.keys(f[0]).length > 0
-            ? oL(f[0])
-            : "&nbsp;";
-        n.innerHTML =
-          f.length >= 2 && f[1] && Object.keys(f[1]).length > 0
-            ? oL(f[1])
-            : "&nbsp;";
-        m.addEventListener(
-          "click",
-          ((z, V, l) => () => {
-            promptKeyboardCommand(z, V, 0);
-          })(m, L),
-          false,
-        );
-        n.addEventListener(
-          "click",
-          ((z, V, l) => () => {
-            promptKeyboardCommand(z, V, 1);
-          })(n, L),
-          false,
-        );
-      }
-    }
-  } catch (z) {
-    console.error(z);
-  }
-  PIXI.ticker.shared.stop();
-  recreateRenderer();
-
-  window.addEventListener("resize", kc, true);
-  window.addEventListener("mousemove", Kc, true);
-  window.addEventListener("mouseup", xc, true);
-  window.addEventListener("wheel", wc, true);
-  window.addEventListener("keydown", uc, true);
-  document.addEventListener("keydown", closePopup);
-  window.addEventListener("keyup", _c, true);
-  window.oncontextmenu = (z) => {
-    z.preventDefault();
-    return false;
-  };
-
-  window.addEventListener(
-    "blur",
-    () => {
-      if (e != 0) {
-        Sc = [false, false, false, false];
-        Xc();
-      }
-    },
-    true,
-  );
-
-  document.getElementById("chat-input").onpaste = (z) => {
-    z.preventDefault();
-  };
-
-  U = new PIXI.Container();
-  t = new PIXI.Container();
-  U.addChild(t);
-  j = new PIXI.Container();
-  U.addChild(j);
-  C = new PIXI.Container();
-  U.addChild(C);
-  B = new PIXI.Container();
-  U.addChild(B);
-  a = new PIXI.Container();
-  U.addChild(a);
-  Y = new PIXI.Container();
-  U.addChild(Y);
-  p = new PIXI.Container();
-  U.addChild(p);
-  o = new PIXI.Container();
-  U.addChild(o);
-  Z = new PIXI.Container();
-  U.addChild(Z);
-  R = new PIXI.Container();
-  S = new PIXI.Container();
-  MainLoop.setBegin(Ac).setUpdate(qP).setDraw(YP).setEnd($P);
-
-  PIXI.loader
-    .add("img/spritesheet9.json")
-    .add("img/spritesheet92.json")
-    .add("wall-line", "img/line1.png")
-    .add("gridpixel", "img/gridpixel.png")
-    .load((z, V) => {
-      if (
-        window.location.search.indexOf("playEpicTourney") != -1 ||
-        window.location.search.indexOf("streamEpicTourney") != -1
-      ) {
-        BV = true;
-        CV = true;
-        gameMode = 1;
-        document.getElementById("gamemode-0").style.display = "none";
-        document.getElementById("gamemode-2").style.display = "none";
-        document.getElementById("gamemode-1").classList.add("selected");
-        if (document.getElementById("gamemode-4")) {
-          document.getElementById("gamemode-4").style.display = "none";
-        }
-      }
-      const options = new URLSearchParams(window.location.search);
-      if (options.has("streamTourney") || options.has("streamEpicTourney")) {
-        isTourneyOrganizer = true;
-        BV = true;
-      }
-      bl();
-      for (var l in V) {
-        if (V[l].error) {
-          console.error("error loading asset", V[l].error);
-          ml(
-            "Error loading game images, please reload the page. Clear your browser cache if this happens repeatedly.",
-          );
-          V[l].error;
-          break;
-        }
-      }
-      F = PIXI.loader.resources["img/spritesheet9.json"].textures;
-      for (var D in PIXI.loader.resources["img/spritesheet92.json"].textures) {
-        F[D] = PIXI.loader.resources["img/spritesheet92.json"].textures[D];
-      }
-      F.gridpixel = PIXI.loader.resources.gridpixel.texture;
-      F.gridpixel.baseTexture.mipmap = false;
-      F["wall-line"] = PIXI.loader.resources["wall-line"].texture;
-
-      document.getElementById("homepage-loading").style.display = "none";
-      document.getElementById("homepage-loaded").style.display = "block";
-      GL();
-      showSkins();
-      (b = new PIXI.Sprite(F.shoot)).visible = false;
-      b.tint = 0;
-      b.alpha = 0.1;
-      b.anchor.set(0.5);
-      (X = new PIXI.Sprite(F.shoot)).visible = false;
-      X.tint = 0;
-      X.alpha = 0.3;
-      X.anchor.set(0.5);
-      R.addChild(b);
-      R.addChild(X);
-      (H = new PIXI.Sprite(F.shoot)).visible = false;
-      H.tint = 0;
-      H.alpha = 0.1;
-      H.anchor.set(0.5);
-      (r = new PIXI.Sprite(F.shoot)).visible = false;
-      r.tint = 0;
-      r.alpha = 0.3;
-      r.anchor.set(0.5);
-      R.addChild(H);
-      R.addChild(r);
-      (M = new PIXI.Sprite(F.build)).visible = false;
-      M.anchor.set(0.5);
-      M.alpha = 0.5;
-      R.addChild(M);
-      if (window.location.search == "?skin-editor") {
-        skinEditorPreview();
-      }
-      PIXI.loader.load((_z) => {
-        D = [];
-        const addSkinsWithoutPreloaded = {
-          images: addSkins.images,
-          specs: Object.keys(addSkins.specs)
-            .filter((key) => parseInt(key) >= 26)
-            .reduce((obj, key) => {
-              obj[key] = addSkins.specs[key];
-              return obj;
-            }, {}),
-        };
-        plainHelicopter = F[defaultSkins[1].base];
-        for (var v in addSkinsWithoutPreloaded.images) {
-          addSkinPicture(v, addSkins.images[v]);
-        }
-        for (var c in addSkinsWithoutPreloaded.specs) {
-          defaultSkins[parseInt(c)] = addSkins.specs[c];
-          D.push(parseInt(c));
-        }
-        showSkins(true);
-        for (var z in cachedSkins) {
-          if (XV[z] && D.indexOf(cachedSkins[z]) !== -1) {
-            var V = XV[z];
-            Z.removeChild(V);
-            Y.removeChild(V.usernameText);
-            if (V.shield) {
-              Z.removeChild(V.shield);
-            }
-            if (V.badge) {
-              Y.removeChild(V.badge);
-            }
-            gD(z);
-            XV[z].x = V.x;
-            XV[z].y = V.y;
-            XV[z].sx = V.sx;
-            XV[z].sy = V.sy;
-          }
-        }
-      });
-      if (window.location.search == "?map-editor") {
-        wL();
-      }
-      if (document.getElementById("redo-last-upgrade-yes-button")) {
-        document
-          .getElementById("redo-last-upgrade-yes-button")
-          .addEventListener("click", () => {
-            BD(true);
-          });
-      }
-      if (document.getElementById("redo-last-upgrade-no-button")) {
-        document
-          .getElementById("redo-last-upgrade-no-button")
-          .addEventListener("click", () => {
-            BD(false);
-          });
-      }
-    });
-
-  minimapCanvas = document.getElementById("minimap-canvas");
-  minimapCanvasContext = document
-    .getElementById("minimap-canvas")
-    .getContext("2d");
+	try {
+		const savedQuality = localStorage.getItem('quality');
+		if (savedQuality) {
+			setQuality(savedQuality);
+		}
+	} catch (error) {
+		console.error(error);
+	}
+	try {
+		restoreSettings();
+	} catch (error) {
+		console.error(error);
+	}
+	PIXI.ticker.shared.stop();
+	minimapCanvas = document.getElementById('minimap-canvas');
+	minimapCanvasContext = minimapCanvas.getContext('2d');
+	recreateRenderer();
+	addListeners();
+	createLayers();
+	MainLoop.setCallbacks({ update: updateGame, draw: drawGame, end: endFrame });
+	PIXI.loader
+		.add('img/spritesheet9.json')
+		.add('img/spritesheet92.json')
+		.add('wall-line', 'img/line1.png')
+		.add('gridpixel', 'img/gridpixel.png')
+		.load(onAssetsLoaded);
 }
 
-if (document.readyState !== "loading") {
-  onLoad();
-} else {
-  document.addEventListener("DOMContentLoaded", onLoad, false);
-}
-
-window.addEventListener("beforeunload", (z) => {
-  if ((e != 0 && !n && !xz) || mc || isMapEditor) {
-    z.returnValue = "Exit the game?";
-    return "Exit the game?";
-  }
+window.addEventListener('beforeunload', (event) => {
+	if (
+		(gameState == GameState.PLAYING &&
+			!spectatePosition &&
+			!wasKickedForInactivity) ||
+		isAdminSpectator ||
+		isMapEditor
+	) {
+		event.returnValue = 'Exit the game?';
+		return 'Exit the game?';
+	}
 });
-window.defly = (() => {
-  return {
-    selectMode: (V) => {
-      if (!BV) {
-        if (document.getElementById("play-button").style.display !== "none") {
-          gameMode = V;
-          il();
-          bl();
-          if (z) {
-            history.replaceState(
-              "",
-              document.title,
-              window.location.pathname + window.location.search,
-            );
-            GL();
-          }
-        }
-      }
-    },
-    clickPlay: () => {
-      if (isTourneyOrganizer) {
-        if (regions?.TR) {
-          defly.joinTourney();
-        } else {
-          dl("No tournament is open right now.");
-        }
-      } else if (true) {
-        _l();
-        try {
-          localStorage.setItem("gameMode", gameMode);
-        } catch (error) {
-          console.error(error);
-        }
-      } else {
-        dl("You must sign-in to participate in the tournament", "", () => {
-          XP();
-        });
-      }
-    },
-    backToHomepage: backToHomepage,
-    respawn: () => {
-      Ml = Wc;
 
-      Wc();
-      Rz = 0;
-      document.getElementById("respawn-spinner").style.display = "inline-block";
-      document.getElementById("respawn-button").style.display = "none";
-      document.getElementById("xp-bar").style.display = "block";
-    },
-    spectate: () => {
-      if (gameMode == 2) {
-        gc();
-      } else {
-        document.getElementById("respawn").style.display = "none";
-      }
-    },
-    upgrade: upgrade,
-    selectSuperpower: (z) => {
-      document.getElementById("choose-superpower").style.display = "none";
-      var V = new DataView(new ArrayBuffer(2));
-      V.setUint8(0, 6);
-      V.setUint8(1, z);
-      q.send(V.buffer);
-      selectedSuperpowerId = z;
-      superpowerCharge = 0;
-      document.getElementById("superpower-fuel").style.display = "block";
-      if (window.event) {
-        window.event.preventDefault();
-      }
-    },
-    setQuality: setQuality,
-    chooseSkin: () => {
-      document.getElementById("skin-popup").style.display = "block";
-      document.getElementById("homepage").classList.add("blurred");
-    },
-    closeSkinSelector: () => {
-      document.getElementById("skin-popup").style.display = "none";
-      document.getElementById("homepage").classList.remove("blurred");
-    },
-    chooseBadge: () => {
-      document.getElementById("badge-popup").style.display = "block";
-      document.getElementById("homepage").classList.add("blurred");
-    },
-    closeBadgeSelector: () => {
-      document.getElementById("badge-popup").style.display = "none";
-      document.getElementById("homepage").classList.remove("blurred");
-    },
-    changeSkinColor: changeSkinColor,
-    changeSkinTab: changeSkinTab,
-    sac: hc,
-    selectTeam: bv,
-    buyGear: (z) => {
-      var V = new DataView(new ArrayBuffer(3));
-      V.setUint8(0, 11);
-      V.setUint8(1, z);
-      V.setUint8(2, 0);
-      q.send(V.buffer);
-    },
-    sellGear: (z) => {
-      var V = new DataView(new ArrayBuffer(3));
-      V.setUint8(0, 11);
-      V.setUint8(1, z);
-      V.setUint8(2, 1);
-      q.send(V.buffer);
-    },
-    changeControls: () => {
-      aV = document.getElementById("controls-colorblind").checked;
-      vV = document.getElementById("controls-mwm").checked;
-      cV = vV;
-      const min = parseInt(document.getElementById("controls-nfs-min").value);
-      const max = parseInt(document.getElementById("controls-nfs-max").value);
-      if (
-        !isNaN(min) &&
-        !isNaN(max) &&
-        (min !== frameShiftMin || max !== frameShiftMax)
-      ) {
-        showFrameShift = true;
-        frameShiftMin = min;
-        frameShiftMax = max;
-      }
-      try {
-        localStorage.setItem("networkFrameShiftMin", frameShiftMin);
-        localStorage.setItem("networkFrameShiftMax", frameShiftMax);
-        localStorage.setItem("moveWithMouse", vV ? 1 : 0);
-        localStorage.setItem("colorBlindMode", aV ? 1 : 0);
-      } catch (z) {
-        console.log(z);
-      }
-      if (e > 0) {
-        for (var z in dots) {
-          dots[z].texture = F[Wv(dots[z].owner)];
-        }
-      }
-    },
-    changeTheme: () => {
-      PV = document.getElementById("theme-radio2").checked;
-      h.backgroundColor = PV ? 0 : 15923199;
-      try {
-        localStorage.setItem("darkTheme", PV ? 1 : 0);
-      } catch (z) {
-        console.log(z);
-      }
-      kc();
-      if (e > 0) {
-        for (var z in XV) {
-          XV[z].usernameText._style.fill = PV ? 16777215 : 0;
-        }
-      }
-      CD();
-    },
-    changeChatSettings: () => {
-      LV = document.getElementById("settings-disablechat").checked;
-      WV = document.getElementById("settings-disableinfolog").checked;
-      for (
-        var z = document.getElementsByName("settings-chat-size"), V = 0;
-        V < z.length;
-        V++
-      ) {
-        if (z[V].checked) {
-          gV = z[V].value;
-        }
-      }
-      document.getElementById("chat-history").className = `size${gV}`;
-      try {
-        localStorage.setItem("chatDisabled", LV ? 1 : 0);
-        localStorage.setItem("infologDisabled", WV ? 1 : 0);
-        localStorage.setItem("chatSize", gV);
-      } catch (z) {
-        console.log(z);
-      }
-    },
-    resetSettings: () => {
-      setQuality(1);
+// ---------------------------------------------------------------------------
+// Functions for the HTML, and the start
+// ---------------------------------------------------------------------------
 
-      document.getElementById("controls-colorblind").checked = false;
-      document.getElementById("controls-mwm").checked = false;
-      document.getElementById("controls-nfs-min").value = 0;
-      document.getElementById("controls-nfs-max").value = 2;
-      defly.changeControls();
+// What index.html and the HTML made here call
+window.defly = {
+	selectMode,
+	clickPlay,
+	backToHomepage,
+	respawn,
+	spectate,
+	upgrade,
+	selectSuperpower,
+	setQuality,
+	chooseSkin: () => openHomepagePopup('skin-popup'),
+	closeSkinSelector: () => closeHomepagePopup('skin-popup'),
+	chooseBadge: () => openHomepagePopup('badge-popup'),
+	closeBadgeSelector: () => closeHomepagePopup('badge-popup'),
+	changeSkinColor,
+	changeSkinTab,
+	sac: sendAdminCommand,
+	selectTeam,
+	buyGear: (gear) => tradeGear(gear, false),
+	sellGear: (gear) => tradeGear(gear, true),
+	changeControls,
+	changeTheme,
+	changeChatSettings,
+	resetSettings,
+	joinTourney,
+	showChatInput,
+	toggleChatInput,
+	voteForMap,
+	recreateRenderer,
+	select1v1Player,
+	confirmChallenge,
+	answerChallenge,
+};
 
-      document.getElementById("theme-radio1").checked = true;
-      document.getElementById("theme-radio2").checked = false;
-      defly.changeTheme();
+loadBadges();
 
-      document.getElementById("settings-disablechat").checked = false;
-      document.getElementById("settings-disableinfolog").checked = false;
-      document.getElementById("settings-chat-size2").checked = true;
-      defly.changeChatSettings();
-
-      customKeyboardCommands = JSON.parse(
-        JSON.stringify(defaultKeyboardCommands),
-      );
-      localStorage.setItem(
-        "keyBindings",
-        JSON.stringify(customKeyboardCommands),
-      );
-      const bindings = document.querySelectorAll(
-        "#settings-bindings .binding",
-      );
-      Object.keys(keyboardCommands).forEach((command, index) => {
-        const values = bindings[index].querySelectorAll(".value > div");
-        customKeyboardCommands[command].forEach((binding, slot) => {
-          values[slot].innerHTML =
-            binding && Object.keys(binding).length > 0
-              ? oL(binding)
-              : "&nbsp;";
-        });
-        for (
-          let slot = customKeyboardCommands[command].length;
-          slot < values.length;
-          slot++
-        ) {
-          values[slot].innerHTML = "&nbsp;";
-        }
-      });
-      if (e > 0) {
-        xL();
-      }
-    },
-    joinTourney: () => {
-      // Always allow joining tourneys
-
-      if (isTourneyOrganizer || true) {
-        if (isTourneyOrganizer) {
-          const code = window.prompt("Organizer code", "");
-          if (!code) {
-            return;
-          }
-          tourneyOrganizerCode = code.trim().toUpperCase();
-        }
-        N = true;
-        BV = true;
-        YV = true;
-        gameMode = tourneyEvent?.mode || 0;
-        for (var z = 0; z <= 4; z++) {
-          if (document.getElementById("gamemode-" + z)) {
-            document.getElementById("gamemode-" + z).style.display = "none";
-          }
-        }
-        document.getElementById("play-button").style.display = "none";
-        document.getElementById("play-spinner").style.display = "block";
-        bl();
-      }
-    },
-    showChatInput: showChatInput,
-    toggleChatInput: () => {
-      if (document.getElementById("chat-block").classList.contains("typing")) {
-        document.getElementById("chat-input").blur();
-        document.getElementById("chat-block").classList.remove("typing");
-      } else {
-        showChatInput();
-      }
-    },
-    voteForMap: (z) => {
-      document.getElementById("map-vote").style.display = "none";
-      var V = new DataView(new ArrayBuffer(2));
-      V.setUint8(0, 13);
-      V.setUint8(1, uD[z].id);
-      q.send(V.buffer);
-    },
-    recreateRenderer: recreateRenderer,
-    select1v1Player: (z) => {
-      if (z && z != HV) {
-        zv = z;
-        var V = EV[z];
-        if (V.challenged) {
-          return false;
-        }
-        switch (V.status) {
-          case 0:
-          case 2:
-            document.getElementById("gm-1v1-confirm-duel-text").innerHTML =
-              `Challenge ${escapeText(V.name)} ?`;
-            Vv = true;
-            break;
-          case 1:
-            document.getElementById("gm-1v1-confirm-duel-text").innerHTML =
-              `Spectate ${escapeText(V.name)} ?`;
-            Vv = false;
-        }
-        document.getElementById("gm-1v1-confirm-duel").style.visibility =
-          "visible";
-      } else {
-        document.getElementById("gm-1v1-confirm-duel").style.visibility =
-          "hidden";
-      }
-      return false;
-    },
-    confirmChallenge: (z) => {
-      if (Vv) {
-        if (z) {
-          XD("You challenged " + escapeText(EV[zv].name), "bold");
-          var V = new DataView(new ArrayBuffer(5));
-          V.setUint8(0, 14);
-          V.setInt32(1, zv);
-          q.send(V.buffer);
-          EV[zv].challenged = true;
-          OD();
-        }
-      } else if (z) {
-        Tc(zv);
-      }
-      zv = 0;
-      document.getElementById("gm-1v1-confirm-duel").style.visibility =
-        "hidden";
-    },
-    answerChallenge: (playerId, isAccepted) => {
-      const data = new DataView(new ArrayBuffer(6));
-      data.setUint8(0, 15);
-      data.setInt32(1, playerId);
-      data.setUint8(5, isAccepted ? 1 : 0);
-      q.send(data.buffer);
-      XD(
-        "You " +
-          (isAccepted ? "accepted" : "rejected") +
-          " the challenge from " +
-          escapeText(EV[playerId].name),
-        "bold",
-      );
-    },
-  };
-})();
+if (document.readyState !== 'loading') {
+	onLoad();
+} else {
+	document.addEventListener('DOMContentLoaded', onLoad, false);
+}

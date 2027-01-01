@@ -3,7 +3,7 @@ use defly::geom::Shape;
 use defly::maps::Map;
 use defly::room::{Config, Mode, World};
 
-/// Exactly what `getMap()` in the client writes.
+/// Exactly what `getMapText()` in the client writes.
 const EDITOR: &str = "MAP_WIDTH 80\nMAP_HEIGHT 60\nMAP_SHAPE 0\nKOTH 30 20 50 40\nt 0 60 20\nt 1 60 40\ns 1 5 25 0\ns 2 66 25 1\n\
     d 1 30 30\nd 2 40 30\nd 3 40 40\nd 9 10 50 2\nd 10 14 50 2\nl 1 2\nl 2 3\nl 3 1\nl 9 10\nz 1 2 3\n";
 

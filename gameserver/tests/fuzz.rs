@@ -36,20 +36,20 @@ fn short(b: &[u8], i: usize) -> usize {
 }
 
 impl View {
-    /// `pv` in the client: far enough off screen to be forgotten.
+    /// `isDotOutOfView` in the client: far enough off screen to be forgotten.
     fn off_screen(&self, dot: i32) -> bool {
         let Some(c) = self.camera else { return true };
         let d = self.dots[&dot];
         let cells = |a: f64, b: f32| ((a / 4.0).floor() - (b as f64 / 4.0).floor()).abs();
         cells(c.0, d.1) > 9.0 || cells(c.1, d.2) > 5.0
     }
-    /// `Fv` in the client: a tower that lost its last wall.
+    /// `removeDotIfUnused` in the client: a tower that lost its last wall.
     fn forget_dot(&mut self, dot: i32) {
         if self.dots.contains_key(&dot) && !self.lines.values().any(|l| l.1 == dot || l.2 == dot) && self.off_screen(dot) {
             self.dots.remove(&dot);
         }
     }
-    /// `ov` in the client: an area disappears, and with it what is off screen.
+    /// `removeZone` in the client: an area disappears, and with it what is off screen.
     fn drop_zone(&mut self, id: i32) {
         let Some((_, walls)) = self.zones.remove(&id) else { return };
         for w in walls {
