@@ -10,6 +10,7 @@ import {
 	mkdirSync,
 	readFileSync,
 	rmSync,
+	writeFileSync,
 } from 'node:fs';
 import http from 'node:http';
 import { createRequire } from 'node:module';
@@ -51,10 +52,22 @@ function checkOutOldVersion() {
 		maxBuffer: 2 ** 30,
 	});
 	execFileSync('tar', ['-x', '-C', oldVersion], { input: files });
-	// Made by scripts/buildSkins.ts and not in git
-	for (const file of ['skins.json', 'skin-categories.json']) {
-		copyFileSync(join(project, 'src', file), join(oldVersion, 'src', file));
-	}
+	// Made by skins/build.js and not in git. Until January 2027, they were in src/ itself.
+	const lists = existsSync(join(oldVersion, 'src/skins')) ? 'src/skins' : 'src';
+	copyFileSync(
+		join(project, 'src/skins/skins.json'),
+		join(oldVersion, lists, 'skins.json'),
+	);
+	// The tab "All" used to be "single" and then the Harp skins.
+	const skins = JSON.parse(
+		readFileSync(join(project, 'src/skins/skin-categories.json'), 'utf8'),
+	);
+	const harp = skins.categories.find(({ name }) => name == 'Harp')?.list ?? [];
+	skins.single = skins.all.filter((id) => !harp.includes(id));
+	writeFileSync(
+		join(oldVersion, lists, 'skin-categories.json'),
+		JSON.stringify(skins),
+	);
 	return commit;
 }
 
@@ -65,9 +78,11 @@ const esbuild = createRequire(vite)('esbuild');
 async function bundle(folder) {
 	const source = join(folder, 'src');
 	const shims = join(source, 'node-shims.js');
+	// Until January 2027, the client was one file.
+	const entry = existsSync(join(source, 'main.js')) ? 'main.js' : 'scripts.js';
 	const result = await esbuild.build({
 		stdin: {
-			contents: `import 'virtual:watch-pixi'; import './scripts.js';`,
+			contents: `import 'virtual:watch-pixi'; import './${entry}';`,
 			resolveDir: source,
 		},
 		bundle: true,
@@ -123,7 +138,7 @@ function getGamePage(side, game, seed) {
 				'<script src="/compare/browser.js"></script><script src="/compare/games.js"></script>',
 		)
 		.replace(
-			/<script src="\.\/src\/scripts\.js".*<\/script>/,
+			/<script src="\.\/src\/(main|scripts)\.js".*<\/script>/,
 			`<script src="/${side}/client.js" defer></script>`,
 		);
 }

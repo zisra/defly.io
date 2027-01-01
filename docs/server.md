@@ -4,7 +4,7 @@ The server in `gameserver/` is written in Rust. It runs the games, the API and t
 
 ## Rules for changes
 
-- `src/scripts.js` is the only source of truth for the protocol and the game. Where this file disagrees with it, `scripts.js` is right.
+- The client (`src/`) is the only source of truth for the protocol and the game. Where this file disagrees with it, the client is right.
 - The client's game logic, controls and packets stay as they are. The server adapts to the client. Only the home page, skins and other cosmetics may change.
 - Experimental FFA is left out on purpose.
 
@@ -129,9 +129,9 @@ The keys are the client's own and the same as on defly.io. What the live server 
 ## Files
 
 - **`data/main.db`:** settings, maps, tournaments and results. It is not part of the repository. If it does not exist, a database at the former place, `server/api/database/main.db`, is used.
-- **`gameserver/maps/library/`:** the maps that come with the server, one text file each. The format is described at the top of `src/maps.rs` and is the one of the map editor.
+- **`gameserver/maps/library/`:** the maps that come with the server, one text file each. [skins.md](skins.md#a-map-file) describes the format, which is the one of the map editor.
 - **`gameserver/maps/generated/`:** maps made from short scripts with `pnpm maps`. [maps/README.md](../maps/README.md) explains how to write them.
-- **`skins/`, `public/img/`:** see [client.md](client.md#skins).
+- **`skins/`, `public/img/`:** see [skins.md](skins.md) and [client.md](client.md#skins).
 
 ## Loading and updates
 

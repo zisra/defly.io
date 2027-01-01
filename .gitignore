@@ -4,9 +4,8 @@ dist
 # Settings, maps, tournaments and results of this computer
 /data
 .DS_Store
-# Made from skins/ by scripts/buildSkins.ts
+# Made from skins/ by skins/build.js
 public/assets
-src/skins.json
-src/skin-categories.json
+src/skins/*.json
 # Written by maps/build.js
 /maps/preview.html

@@ -955,7 +955,8 @@ window.playGame = async (name, tools) => {
 				if (mode !== 2)
 					respawn(mode, {
 						shape: o.shape ?? randomInt(0, 2),
-						flags: o.flags ?? randomInt(0, 7),
+						// Without 4, Creeper mode, which was removed in January 2027
+						flags: o.flags ?? randomInt(0, 7) & 3,
 					});
 			}
 			takeSnapshot(`${i} ${k}`, i % 3 === 0);

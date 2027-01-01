@@ -11,6 +11,7 @@ pnpm maps
 - `maps/preview.html` shows the maps that were just built. Open it in a browser.
 - Maps with a problem are not written. The script says what is wrong and where.
 - Deleting a file in `src/` removes its map on the next run.
+- [docs/skins.md](../docs/skins.md#a-map-file) describes the map files, and how maps get into a game.
 
 The maps are built into the server, so restart it afterwards (`pnpm dev`, or `pnpm serve`). The dashboard shows them under Maps → Generated. Commit `gameserver/maps/generated/` too: the live server is built from it.
 

@@ -4,15 +4,15 @@
   "type": "module",
   "scripts": {
     "dev": "pnpm run \"/^dev:/\"",
-    "dev:client": "tsx ./scripts/buildSkins.ts && vite",
+    "dev:client": "node skins/build.js && vite",
     "dev:server": "cargo run --profile fast --locked --manifest-path gameserver/Cargo.toml",
     "serve": "pnpm build:client && pnpm dev:server",
     "build": "pnpm build:client && pnpm build:server",
-    "build:client": "tsx ./scripts/buildSkins.ts && vite build",
+    "build:client": "node skins/build.js && vite build",
     "build:server": "cargo build --release --locked --manifest-path gameserver/Cargo.toml",
     "maps": "node maps/build.js",
     "start": "./gameserver/target/release/defly-server",
-    "compare": "tsx ./scripts/buildSkins.ts && node compare/run.js",
+    "compare": "node skins/build.js && node compare/run.js",
     "test": "cargo test --profile fast --locked --manifest-path gameserver/Cargo.toml"
   },
   "engines": {
@@ -25,10 +25,9 @@
     "pixi.js": "4.8.6"
   },
   "devDependencies": {
-    "@types/animejs": "^4.0.0",
+    "@types/animejs": "2.0.2",
     "@types/node": "^24.1.0",
     "@types/pixi.js": "4.8.6",
-    "tsx": "^4.20.3",
     "vite": "^6.3.5"
   }
 }

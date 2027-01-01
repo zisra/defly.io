@@ -861,3 +861,17 @@ fn a_broken_shield_keeps_its_recharge() {
     let m = read(&mut ra).into_iter().find(|m| m[0] == 24).unwrap();
     assert!((f32::from_be_bytes(m[1..5].try_into().unwrap()) - 10.94).abs() < 0.1 && m[5] == 0);
 }
+
+/// The dashboard offers every skin of the client, and no others.
+#[test]
+fn knows_the_skins_of_the_client() {
+    let list = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../skins/categories.json")).unwrap();
+    let list: Value = serde_json::from_str(&list).unwrap();
+    let skins: Vec<i64> = list["categories"].as_array().unwrap().iter()
+        .flat_map(|c| c["skins"].as_array().unwrap())
+        .map(|id| id.as_i64().unwrap())
+        .collect();
+    for id in 0..=skins.iter().max().unwrap() + 1 {
+        assert_eq!(defly::settings::skin_exists(id), skins.contains(&id), "skin {id}: update skin_exists() in src/settings.rs");
+    }
+}

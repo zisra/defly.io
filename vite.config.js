@@ -20,7 +20,7 @@ function hashedImages() {
     name: "hashed-images",
     apply: "build",
     enforce: "pre",
-    transform: (code, id) => (id.endsWith("/src/scripts.js") ? move(code) : undefined),
+    transform: (code, id) => (/\/src\/.+\.js$/.test(id) ? move(code) : undefined),
     transformIndexHtml: { order: "post", handler: move },
     writeBundle: ({ dir }) => renameSync(`${dir}/img`, `${dir}/${folder}`),
   };

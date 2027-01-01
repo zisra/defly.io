@@ -1,5 +1,5 @@
 //! Packets that only appear in special situations, checked at the offsets the
-//! client (`src/scripts.js`) reads them from.
+//! client (`src/`) reads them from.
 use bytes::Bytes;
 use defly::consts::*;
 use defly::maps::Map;

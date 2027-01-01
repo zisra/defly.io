@@ -16,20 +16,17 @@ importers:
         version: 4.8.6
     devDependencies:
       '@types/animejs':
-        specifier: ^4.0.0
-        version: 4.0.0
+        specifier: 2.0.2
+        version: 2.0.2
       '@types/node':
         specifier: ^24.1.0
         version: 24.1.0
       '@types/pixi.js':
         specifier: 4.8.6
         version: 4.8.6
-      tsx:
-        specifier: ^4.20.3
-        version: 4.20.3
       vite:
         specifier: ^6.3.5
-        version: 6.3.5(@types/node@24.1.0)(tsx@4.20.3)
+        version: 6.3.5(@types/node@24.1.0)
 
 packages:
 
@@ -294,9 +291,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@types/animejs@4.0.0':
-    resolution: {integrity: sha512-DAjSUvkZpOZ7J7I/F6mtcOhSdrBCLZvOTod43rlWSwpNWV2kIHTr3tVaXas6rZrhy9b27Mbm54CZnKVOG0ep9A==}
-    deprecated: This is a stub types definition. animejs provides its own type definitions, so you do not need this installed.
+  '@types/animejs@2.0.2':
+    resolution: {integrity: sha512-ACymFQ5qgSrZNR1Fqjk7Wv9gH6dFgejn2gpLkkceWxTKzivRJsshX4xhBVALgvF79gUdXiMCRIdusN728XpeGA==}
 
   '@types/estree@1.0.8':
     resolution: {integrity: sha512-dWHzHa2WqEXI/O1E9OjrocMTKJl2mSrEolh1Iomrv6U+JuNwaHXsXx9bLu5gG7BUWFIN0skIQJQ/L1rIex4X6w==}
@@ -337,9 +333,6 @@ packages:
     engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
     os: [darwin]
 
-  get-tsconfig@4.10.1:
-    resolution: {integrity: sha512-auHyJ4AgMz7vgS8Hp3N6HXSmlMdUyhSUrfBF16w153rxtLIEOE+HGqaBppczZvnHLqQJfiHotCYpNhl0lUROFQ==}
-
   ismobilejs@0.5.2:
     resolution: {integrity: sha512-ta9UdV60xVZk/ZafFtSFslQaE76SvNkcs1r73d2PVR21zVzx9xuYv9tNe4MxA1NN7WoeCc2RjGot3Bz1eHDx3Q==}
 
@@ -379,9 +372,6 @@ packages:
   remove-array-items@1.1.1:
     resolution: {integrity: sha512-MXW/jtHyl5F1PZI7NbpS8SOtympdLuF20aoWJT5lELR1p/HJDd5nqW8Eu9uLh/hCRY3FgvrIT5AwDCgBODklcA==}
 
-  resolve-pkg-maps@1.0.0:
-    resolution: {integrity: sha512-seS2Tj26TBVOC2NIc2rOe2y2ZO7efxITtLZcGSOnHHNOQ7CkiUBfw0Iw2ck6xkIhPwLhKNLS8BO+hEpngQlqzw==}
-
   resource-loader@2.2.4:
     resolution: {integrity: sha512-MrY0bEJN26us3h4bzJUSP0n4tFEb79lCpYBavtLjSezWCcXZMgxhSgvC9LxueuqpcxG+qPjhwFu5SQAcUNacdA==}
 
@@ -397,11 +387,6 @@ packages:
   tinyglobby@0.2.14:
     resolution: {integrity: sha512-tX5e7OM1HnYr2+a2C/4V0htOcSQcoSTH9KgJnVvNm5zm/cyEWKJ7j7YutsH9CxMdtOkkLFy2AHrMci9IM8IPZQ==}
     engines: {node: '>=12.0.0'}
-
-  tsx@4.20.3:
-    resolution: {integrity: sha512-qjbnuR9Tr+FJOMBqJCW5ehvIo/buZq7vH7qD7JziU98h6l3qGy0a/yPFjwO+y0/T7GFpNgNAvEcPPVfyT8rrPQ==}
-    engines: {node: '>=18.0.0'}
-    hasBin: true
 
   undici-types@7.8.0:
     resolution: {integrity: sha512-9UJ2xGDvQ43tYyVMpuHlsgApydB8ZKfVYTsLDhXkFL/6gfkp+U8xTGdh8pMJv1SpZna0zxG1DwsKZsreLbXBxw==}
@@ -583,9 +568,7 @@ snapshots:
   '@rollup/rollup-win32-x64-msvc@4.44.0':
     optional: true
 
-  '@types/animejs@4.0.0':
-    dependencies:
-      animejs: 2.2.0
+  '@types/animejs@2.0.2': {}
 
   '@types/estree@1.0.8': {}
 
@@ -638,10 +621,6 @@ snapshots:
   fsevents@2.3.3:
     optional: true
 
-  get-tsconfig@4.10.1:
-    dependencies:
-      resolve-pkg-maps: 1.0.0
-
   ismobilejs@0.5.2: {}
 
   mini-signals@1.2.0: {}
@@ -676,8 +655,6 @@ snapshots:
       source-map-js: 1.2.1
 
   remove-array-items@1.1.1: {}
-
-  resolve-pkg-maps@1.0.0: {}
 
   resource-loader@2.2.4:
     dependencies:
@@ -717,16 +694,9 @@ snapshots:
       fdir: 6.4.6(picomatch@4.0.2)
       picomatch: 4.0.2
 
-  tsx@4.20.3:
-    dependencies:
-      esbuild: 0.25.5
-      get-tsconfig: 4.10.1
-    optionalDependencies:
-      fsevents: 2.3.3
-
   undici-types@7.8.0: {}
 
-  vite@6.3.5(@types/node@24.1.0)(tsx@4.20.3):
+  vite@6.3.5(@types/node@24.1.0):
     dependencies:
       esbuild: 0.25.5
       fdir: 6.4.6(picomatch@4.0.2)
@@ -737,4 +707,3 @@ snapshots:
     optionalDependencies:
       '@types/node': 24.1.0
       fsevents: 2.3.3
-      tsx: 4.20.3

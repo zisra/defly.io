@@ -1,348 +1,351 @@
 # Old and new names in the client
 
-Until commit `9e71eb2`, `src/scripts.js` had many short names from the minified original. This table leads from those to the names of today, to compare the file with older versions. The live script may use other short names again.
+Until commit `9e71eb2`, `src/scripts.js` had many short names from the minified original. This table leads from those to the names of today, to compare the client with older versions. Since January 2027, the code is split into [files by topic](client.md#files-of-the-client), and `src/scripts.js` is gone. The live script may use other short names again.
 
 To see the old file: `git show 9e71eb2:src/scripts.js`. What is not in the table kept its name or is new: many functions were split into smaller ones.
 
-Names inside of functions are not listed. Numbers became names, too: the types of packets are in `ServerMessage` and `ClientMessage`, the modes in `GameMode`, and so on, all at the top of the file.
+Names inside of functions are not listed. Numbers became names, too: the types of packets are in `ServerMessage` and `ClientMessage`, the modes in `GameMode`, and so on, all in `src/core/constants.js`.
 
-| Old | Now | Section |
+The last column is the file in `src/`, without `.js`. Variables that several files change are in the object `state`.
+
+| Old | Now | File |
 | --- | --- | --- |
-| `$L` | `onBindingMouseDown` | Key bindings |
-| `$P` | `endFrame` | Drawing |
-| `$v` | `showBlast` | Effects |
-| `$V` | `playerFriction` | State |
-| `_` | `lineGrid` | State |
-| `_c` | `onKeyUp` | Keyboard |
-| `_D` | `show1v1Lobby` | Duels (1v1) |
-| `_l` | `startPlaying` | Home page |
-| `_L` | `isLoopClockwise` | Map editor (?map-editor) |
-| `_v` | `handleZoneRemoved` | Dots, lines and zones |
-| `_V` | `teamCount` | Colors and teams |
-| `a` | `dotLayer` | State |
-| `ac` | the parameter `touch` of `moveJoystickKnobTo` |  |
-| `aD` | `clampToMap` | Geometry |
-| `AD` | `sortLobbyBy` | Duels (1v1) |
-| `Al` | `spawnFailures` | Messages between client and server |
-| `aV` | `isColorBlindMode` | State |
-| `Av` | `maxLevelReachedAt` | Levels and upgrades |
-| `AV` | `teamColors` | Colors and teams |
-| `Az` | `bulletRadius` | State |
-| `b` | `moveJoystickBase` | State |
-| `B` | `lineLayer` | State |
-| `bc` | `isTurningRight` | Input |
-| `bD` | `renderChatHistory` | Chat |
-| `BD` | `answerRedoUpgrades` | Levels and upgrades |
-| `bl` | `loadServerList` | Connection |
-| `bL` | `editorSpawnAreas` | Map editor (?map-editor) |
-| `Bl` | `shadeColor` | Helpers |
-| `bv` | `selectTeam` | Teams |
-| `BV` | `isTourney` | State |
-| `bz` | `roundsWon` | State |
-| `C` | `zoneLayer` | State |
-| `cachedSkins` | `playerSkins` | State |
-| `Cc` | `aimTouchStart` | Touch screen |
-| `cD` | `textureDataUrls` | Skins |
-| `CD` | `applyTheme` | Settings |
-| `cl` | `assignedColors` | State |
-| `cL` | `skinEditorRenderer` | Skin editor (?skin-editor) |
-| `colorNamesNew` | `teamColorNames` | Colors and teams |
-| `colors1` | `playerColors` | Colors and teams |
-| `colors2` | `defaultTeamColors` | Colors and teams |
-| `cP` | `bounceOffShield` | Bullets |
-| `CP` | `isInterpolationEnabled` | Drawing |
-| `cv` | `dominantPlayerId` | Scores |
-| `cV` | `isMovingWithMouse` | State |
-| `CV` | `isEpicTourney` | State |
-| `cz` | `mouseY` | State |
-| `D` | the parameter `sessionToken` of `connectToServer` |  |
-| `dc` | `lastBuildAt` | Building |
-| `Dc` | `clearTeammateMarkers` | Markers of teammates outside of the screen |
-| `dD` | `hideFadeScreen` | Popups and short messages |
-| `dl` | `showAlertPopup` | Popups and short messages |
-| `dL` | `commandsByCode` | Key bindings |
-| `Dl` | `superpowerDurations` | State |
-| `DP` | `moveHelicopter` | Turns of the game |
-| `dv` | `showAnnouncement` | Popups and short messages |
-| `dV` | `lineThickness` | State |
-| `Dv` | `randomInteger` | Helpers |
-| `DV` | `visibleHeight` | State |
-| `Dz` | `pendingServerUpdates` | State |
-| `e` | `gameState` | State |
-| `E` | `dotGrid` | State |
-| `ec` | `normalizeAngle` | Geometry |
-| `Ec` | `moveWithMouseToggleCount` | Input |
-| `eD` | `confetti` | Effects |
-| `ED` | `continueTo1v1Lobby` | Duels (1v1) |
-| `el` | `recordPing` | Connection |
-| `El` | `joinGame` | Connection |
-| `EL` | `areDotsConnected` | Map editor (?map-editor) |
-| `Ev` | `advanceBullet` | Bullets |
-| `EV` | `lobbyPlayers` | State |
-| `ez` | `mapHeight` | State |
-| `f` | `deathTurn` | State |
-| `F` | `textures` | State |
-| `fc` | `onTouch` | Touch screen |
-| `Fc` | `hasUnsentInput` | Input |
-| `fD` | `buildErrors` | Popups and short messages |
-| `FD` | `buildErrorBanner`, a `Banner` |  |
-| `FL` | `bindingCommand` | Key bindings |
-| `fv` | `handleMinimap` | Minimap |
-| `fV` | `maxPlayerSpeed` | State |
-| `Fv` | `removeDotIfUnused` | Dots, lines and zones |
-| `FV` | `areMinimapWallsProtected` | State |
-| `gc` | `spectateInDefuse` | Spectating |
-| `Gc` | `gridVersion` | Drawing |
-| `gD` | `createHelicopter` | Helicopters |
-| `GD` | `lobbySortColumn` | Duels (1v1) |
-| `generateColor` | `getPlayerColor` | Colors and teams |
-| `generateColorWithTeams` | `getTeamColor` | Colors and teams |
-| `getLocationWithBuildDistance` | `getBuildPosition` | Building |
-| `getMap` | `getMapText` |  |
-| `gL` | `renderEditorHelicopter` | Skin editor (?skin-editor) |
-| `GL` | `readSharedLink` | Start of the page |
-| `gP` | `isDotInZone` | Dots, lines and zones |
-| `gv` | `handleLineAdded` | Dots, lines and zones |
-| `gV` | `chatSize` | State |
-| `Gv` | `spectateHintTimeout` | Spectating |
-| `GV` | `playerSpriteScale` | State |
-| `Gz` | `forcedSkins` | State |
-| `h` | `renderer` | State |
-| `H` | `aimJoystickBase` | State |
-| `hc` | `sendAdminCommand` | Connection |
-| `Hc` | `isBuildKeyDown` | Input |
-| `hD` | `followLeaderInterval` | Teams |
-| `HD` | `sendChatMessage` | Chat |
-| `hl` | `getPixelsPerCm` |  |
-| `HL` | `placeSpawnArea` | Map editor (?map-editor) |
-| `hP` | `getScreenShake` |  |
-| `HP` | `toCssColor` | Helpers |
-| `Hv` | `showExplosion` | Effects |
-| `HV` | `localPlayerId` | State |
-| `Hz` | `isScreenShaking` | State |
-| `Ic` | `showFloatingText` | Popups and short messages |
-| `iD` | `shrink1v1Result` | Duels (1v1) |
-| `ID` | `lobbySortKeys` | Duels (1v1) |
-| `il` | `highlightGameMode` | Home page |
-| `iL` | `addEditorZone` |  |
-| `IP` | `selectedSkinTab` | Skin selector |
-| `iv` | `unloadArea` | Dots, lines and zones |
-| `iV` | `mapShape` | State |
-| `Iv` | `minimapFlashInterval` | Minimap |
-| `Iz` | `dotRadius` | State |
-| `j` | `borderLayer` | State |
-| `J` | `minimapImage` | State |
-| `jc` | `moveTouchStart` | Touch screen |
-| `Jc` | `onMouseDown` | The player is always in the middle of the screen. |
-| `jD` | `updateMapGeometry` | Geometry |
-| `JD` | `renderToasts` | Popups and short messages |
-| `jl` | `pixelsPerCm` | A CSS centimeter, for controls that should have the size of a thumb |
-| `jL` | `loadEditorSkin` | Skin editor (?skin-editor) |
-| `JL` | `commandsByButton` | Key bindings |
-| `Jv` | `formatPlayerName` | Colors and teams |
-| `JV` | `roundState` | State |
-| `K` | `inputState` | State |
-| `kc` | `resizeView` | Drawing |
-| `Kc` | `onMouseMove` | Mouse |
-| `kD` | `lobbySortOrder` | Duels (1v1) |
-| `KD` | `alertBanner`, a `Banner` |  |
-| `keys` | `keyNames` | Key bindings |
-| `KL` | `bindingSlot` | Key bindings |
-| `kv` | `minimapDrawTimeout` | Minimap |
-| `Kv` | `setMinimapPixel` |  |
-| `kz` | `playerRadius` | State |
-| `L` | `averagePing` | State |
-| `lastPingSentAtMs` | `lastInputSentAt` | Input |
-| `lc` | `areTeammateMarkersShown` | Markers of teammates outside of the screen |
-| `lD` | `scratchCanvas` | Skins |
-| `LD` | `tintCanvas` | Skins |
-| `lengthOfLine` | `maxLineLength` | State |
-| `LL` | `skinEditorImages` | Skin editor (?skin-editor) |
-| `lP` | `getCircleSegmentIntersection` |  |
-| `LP` | `bounceOffLine` | Bullets |
-| `lv` | `renderRoundCountdown` | Defuse |
-| `lV` | `visibleWidth` | State |
-| `Lv` | `addDotShield` | Dots, lines and zones |
-| `LV` | `isChatDisabled` | State |
-| `lz` | `currentTurn` | State |
-| `m` | `username` | State |
-| `M` | `buildButton` | State |
-| `mc` | `isAdminSpectator` | Connection |
-| `Mc` | `endCommand` | Input |
-| `mD` | `hexagonIntercepts` | Geometry |
-| `MD` | `roundEndMessages` | Defuse |
-| `mL` | `renderSkinEditor` | Skin editor (?skin-editor) |
-| `ML` | `getLineAngleFrom` | Map editor (?map-editor) |
-| `mP` | `getShakeOffset` | Drawing |
-| `mv` | `findExit`, `clipPolygon` |  |
-| `Mv` | `mapControlPercent` | Scores |
-| `MV` | `localTeam` | State |
-| `n` | `spectatePosition` | State |
-| `N` | `hasRequestedPlay` | State |
-| `nc` | `isOnBuildButton` | Touch screen |
-| `nD` | `alertBanner`, a `Banner` |  |
-| `ND` | `confettiInterval` | Effects |
-| `nl` | `isMobileSafari` | Device |
-| `nL` | `lastBindingSetAt` | Key bindings |
-| `nv` | `resetMinimap` | Minimap |
-| `nV` | `gridCellSize` | Constants |
-| `Nz` | `viewWidth` | State |
-| `o` | `bulletLayer` | State |
-| `O` | `isLeavingServer` | State |
-| `oc` | `lastTap` | Touch screen |
-| `oD` | `lastServerMessageAt` | Messages between client and server |
-| `OD` | `render1v1Lobby` | Duels (1v1) |
-| `oL` | `getBindingName` | Key bindings |
-| `Ol` | `handleMessage` | Messages between client and server |
-| `opcode` | the parameter `sessionToken` of `connectToServer` |  |
-| `ov` | `removeZone` | Dots, lines and zones |
-| `oV` | `areMinimapPlayersHidden` | State |
-| `Ov` | `renderSuperpowerLabel` | Superpowers |
-| `ownPlayer` | `activeDot` | Dots, lines and zones |
-| `Oz` | `mapWidth` | State |
-| `p` | `overlayLayer` | State |
-| `P` | `pingSentAt` | State |
-| `pc` | the parameter `touch` of `moveJoystickKnobTo` |  |
-| `Pc` | `buildDot` | Building |
-| `pD` | `smoothPosition` | Helicopters |
-| `PD` | `textureToDataUrl` | Skins |
-| `pingServer` | `connectToServer` | Connection |
-| `playerLine` | `previewLine` | State |
-| `players` | `playerNames` | State |
-| `possibleUpgrades` | `maxUpgrades` | State |
-| `pP` | `lastDrawAt` | Drawing |
-| `PP` | `bounceOffShield`, `bounceOffLine` |  |
-| `pv` | `isDotOutOfView` | Dots, lines and zones |
-| `Pv` | `handleDotAdded` | Dots, lines and zones |
-| `PV` | `isDarkTheme` | State |
-| `pz` | `zonesCaptured` | State |
-| `Pz` | `mapWallTeams` | State |
-| `q` | `socket` | State |
-| `Q` | `levelProgress` | State |
-| `qD` | `hexagonSlopes` | Geometry |
-| `QD` | `showFadeScreen` | Popups and short messages |
-| `qL` | `createRotorEditor` | Skin editor (?skin-editor) |
-| `QL` | `setBinding` | Key bindings |
-| `qP` | `updateGame` | Turns of the game |
-| `qv` | `isInside` |  |
-| `Qv` | `isDeathAnimationPlaying` | Deaths |
-| `QV` | `playerHitboxScale` | State |
-| `qz` | `gamesPlayed` | State |
-| `r` | `aimJoystickKnob` | State |
-| `R` | `controlsLayer` | State |
-| `rc` | `startCommand` | Input |
-| `rD` | `bombSpots` | Defuse |
-| `RD` | `chatHistory` | Chat |
-| `rL` | `getSquaredDistanceTo` |  |
-| `Rl` | `startSessionTimeout` | Connection |
-| `RL` | `nextEditorId` | Map editor (?map-editor) |
-| `rv` | `formatPercent` | Helpers |
-| `rV` | `localCloneId` | State |
-| `Rv` | `hasWallTeam` | Teams |
-| `rz` | `screenShakeStartedAt` | State |
-| `Rz` | `kills` | State |
-| `S` | `announcementLayer` | State |
-| `sc` | `hasPendingBuild` | Building |
-| `Sc` | `moveKeys` | Input |
-| `sD` | `toasts` | Popups and short messages |
-| `SD` | `recentChatMessages` | Chat |
-| `skinEditorPreview` | `openSkinEditor` |  |
-| `skinId` | `EDITOR_SKIN_ID` |  |
-| `Sl` | `serverListTimeout` | Connection |
-| `sv` | `removeTerritory` | Dots, lines and zones |
-| `Sv` | `teamListTimeout` | Teams |
-| `SV` | `isCreeperMode` | State |
-| `t` | `gridLayer` | State |
-| `T` | `playerLevel` | State |
-| `tc` | `sendInput` | Input |
-| `Tc` | `spectatePlayer` | Spectating |
-| `tD` | `mapArea` | Geometry |
-| `TD` | `lineTooLongCount` | Popups and short messages |
-| `tl` | `getPixelsPerCm` |  |
-| `tL` | `saveEditorSkin` | Skin editor (?skin-editor) |
-| `TL` | `onBindingKeyDown` | Key bindings |
-| `tP` | `hasConnectionIssue` | Drawing |
-| `TP` | `isLowFrameRate` | Drawing |
-| `tV` | `isKothMap` | State |
-| `Tv` | `handleDotDestroyed` | Dots, lines and zones |
-| `TV` | `playerAcceleration` | State |
-| `u` | `mouseMoveCircle` | State |
-| `U` | `world` | State |
-| `uc` | `onKeyDown` | Keyboard |
-| `uD` | `mapVoteCandidates` | Start of a game |
-| `UD` | `playerListInterval` | Teams |
-| `uL` | `getLinesOfDot` | Map editor (?map-editor) |
-| `Ul` | `pixelRatio` | Device |
-| `UL` | `closeSkinEditor` | Skin editor (?skin-editor) |
-| `UP` | `lastCameraPosition` | Drawing |
-| `updateZones` | `handleZoneBatch`, `handleZoneAdded` |  |
-| `uv` | `advanceBullets` | Bullets |
-| `uV` | `playerTeams` | State |
-| `Uv` | `readZone` | Dots, lines and zones |
-| `vc` | `projectToScreenEdge` | Markers of teammates outside of the screen |
-| `Vc` | `teammateMarkers` | Markers of teammates outside of the screen |
-| `vD` | `getScratchCanvas` | Skins |
-| `VD` | `createLine` | Dots, lines and zones |
-| `vl` | `superpowerCooldowns` | State |
-| `vL` | `skinEditorInterval` | Skin editor (?skin-editor) |
-| `vP` | `getSideOfLine` | Geometry |
-| `VP` | `getCellsOnLine` | Geometry |
-| `vv` | `isGameWon` | Scores |
-| `vV` | `moveWithMouseEnabled` | State |
-| `Vv` | `canChallengeSelectedPlayer` | Duels (1v1) |
-| `vz` | `mouseX` | State |
-| `Vz` | `serverTurn` | State |
-| `w` | `tourneyCountdownInterval` | State |
-| `Wc` | `requestRespawn` | Deaths |
-| `wD` | `is1v1LobbyReady` | Duels (1v1) |
-| `wL` | `startMapEditor` | Map editor (?map-editor) |
-| `WL` | `importSkinImage` | Skin editor (?skin-editor) |
-| `WP` | `moveEverything` |  |
+| `$L` | `onBindingMouseDown` | `input/key-bindings` |
+| `$P` | `endFrame` | `game/drawing` |
+| `$v` | `showBlast` | `game/effects` |
+| `$V` | `state.playerFriction` | `core/state` |
+| `_` | `state.lineGrid` | `core/state` |
+| `_c` | `onKeyUp` | `input/keyboard` |
+| `_D` | `show1v1Lobby` | `modes/duels` |
+| `_l` | `startPlaying` | `page/home-page` |
+| `_L` | `isLoopClockwise` | `editors/map-editor` |
+| `_v` | `handleZoneRemoved` | `game/territory` |
+| `_V` | `state.teamCount` | `core/state` |
+| `a` | `state.dotLayer` | `core/state` |
+| `ac` | the parameter `touch` of `moveJoystickKnobTo` | `input/touch` |
+| `aD` | `clampToMap` | `core/geometry` |
+| `AD` | `sortLobbyBy` | `modes/duels` |
+| `Al` | `state.spawnFailures` | `core/state` |
+| `aV` | `state.isColorBlindMode` | `core/state` |
+| `Av` | `maxLevelReachedAt` | `game/levels` |
+| `AV` | `state.teamColors` | `core/state` |
+| `Az` | `state.bulletRadius` | `core/state` |
+| `b` | `state.moveJoystickBase` | `core/state` |
+| `B` | `state.lineLayer` | `core/state` |
+| `bc` | `isTurningRight` | `input/input` |
+| `bD` | `renderChatHistory` | `page/chat` |
+| `BD` | `answerRedoUpgrades` | `game/levels` |
+| `bl` | `loadServerList` | `network/connection` |
+| `bL` | `editorSpawnAreas` | `editors/map-editor` |
+| `Bl` | `shadeColor` | `core/helpers` |
+| `bv` | `selectTeam` | `modes/teams` |
+| `BV` | `state.isTourney` | `core/state` |
+| `bz` | `state.roundsWon` | `core/state` |
+| `C` | `state.zoneLayer` | `core/state` |
+| `cachedSkins` | `state.playerSkins` | `core/state` |
+| `Cc` | `aimTouchStart` | `input/touch` |
+| `cD` | `textureDataUrls` | `skins/skins` |
+| `CD` | `applyTheme` | `page/settings` |
+| `cl` | `state.assignedColors` | `core/state` |
+| `cL` | `skinEditorRenderer` | `editors/skin-editor` |
+| `colorNamesNew` | `state.teamColorNames` | `core/state` |
+| `colors1` | `playerColors` | `core/constants` |
+| `colors2` | `defaultTeamColors` | `core/constants` |
+| `cP` | `bounceOffShield` | `game/bullets` |
+| `CP` | `state.isInterpolationEnabled` | `core/state` |
+| `cv` | `dominantPlayerId` | `game/scores` |
+| `cV` | `state.isMovingWithMouse` | `core/state` |
+| `CV` | `state.isEpicTourney` | `core/state` |
+| `cz` | `state.mouseY` | `core/state` |
+| `D` | the parameter `sessionToken` of `connectToServer` | `network/connection` |
+| `dc` | `state.lastBuildAt` | `core/state` |
+| `Dc` | `clearTeammateMarkers` | `game/teammate-markers` |
+| `dD` | `hideFadeScreen` | `page/popups` |
+| `dl` | `showAlertPopup` | `page/popups` |
+| `dL` | `commandsByCode` | `input/key-bindings` |
+| `Dl` | `state.superpowerDurations` | `core/state` |
+| `DP` | `moveHelicopter` | `game/turns` |
+| `dv` | `showAnnouncement` | `page/popups` |
+| `dV` | `state.lineThickness` | `core/state` |
+| `Dv` | `randomInteger` | `core/helpers` |
+| `DV` | `state.visibleHeight` | `core/state` |
+| `Dz` | `state.pendingServerUpdates` | `core/state` |
+| `e` | `state.gameState` | `core/state` |
+| `E` | `state.dotGrid` | `core/state` |
+| `ec` | `normalizeAngle` | `core/geometry` |
+| `Ec` | `moveWithMouseToggleCount` | `input/input` |
+| `eD` | `state.confetti` | `core/state` |
+| `ED` | `continueTo1v1Lobby` | `modes/duels` |
+| `el` | `recordPing` | `network/connection` |
+| `El` | `joinGame` | `network/connection` |
+| `EL` | `areDotsConnected` | `editors/map-editor` |
+| `Ev` | `advanceBullet` | `game/bullets` |
+| `EV` | `state.lobbyPlayers` | `core/state` |
+| `ez` | `state.mapHeight` | `core/state` |
+| `f` | `state.deathTurn` | `core/state` |
+| `F` | `state.textures` | `core/state` |
+| `fc` | `onTouch` | `input/touch` |
+| `Fc` | `hasUnsentInput` | `input/input` |
+| `fD` | `buildErrors` | `page/popups` |
+| `FD` | `buildErrorBanner`, a `Banner` | `page/popups` |
+| `FL` | `bindingCommand` | `input/key-bindings` |
+| `fv` | `handleMinimap` | `game/minimap` |
+| `fV` | `state.maxPlayerSpeed` | `core/state` |
+| `Fv` | `removeDotIfUnused` | `game/territory` |
+| `FV` | `state.areMinimapWallsProtected` | `core/state` |
+| `gc` | `spectateInDefuse` | `game/spectating` |
+| `Gc` | `state.gridVersion` | `core/state` |
+| `gD` | `createHelicopter` | `game/helicopters` |
+| `GD` | `lobbySortColumn` | `modes/duels` |
+| `generateColor` | `getPlayerColor` | `core/colors` |
+| `generateColorWithTeams` | `getTeamColor` | `core/colors` |
+| `getLocationWithBuildDistance` | `getBuildPosition` | `game/building` |
+| `getMap` | `getMapText` | `editors/map-editor` |
+| `gL` | `renderEditorHelicopter` | `editors/skin-editor` |
+| `GL` | `readSharedLink` | `page/home-page` |
+| `gP` | `isDotInZone` | `game/territory` |
+| `gv` | `handleLineAdded` | `game/territory` |
+| `gV` | `state.chatSize` | `core/state` |
+| `Gv` | `state.spectateHintTimeout` | `core/state` |
+| `GV` | `playerSpriteScale` | `core/state` |
+| `Gz` | `state.forcedSkins` | `core/state` |
+| `h` | `state.renderer` | `core/state` |
+| `H` | `state.aimJoystickBase` | `core/state` |
+| `hc` | `sendAdminCommand` | `network/connection` |
+| `Hc` | `isBuildKeyDown` | `input/input` |
+| `hD` | `state.followLeaderInterval` | `core/state` |
+| `HD` | `sendChatMessage` | `page/chat` |
+| `hl` | `getPixelsPerCm` | `core/device` |
+| `HL` | `placeSpawnArea` | `editors/map-editor` |
+| `hP` | `getScreenShake` | `game/drawing` |
+| `HP` | `toCssColor` | `core/helpers` |
+| `Hv` | `showExplosion` | `game/effects` |
+| `HV` | `state.localPlayerId` | `core/state` |
+| `Hz` | `state.isScreenShaking` | `core/state` |
+| `Ic` | `showFloatingText` | `page/popups` |
+| `iD` | `shrink1v1Result` | `modes/duels` |
+| `ID` | `lobbySortKeys` | `modes/duels` |
+| `il` | `highlightGameMode` | `page/home-page` |
+| `iL` | `addEditorZone` | `editors/map-editor` |
+| `IP` | `selectedSkinTab` | `skins/skin-selector` |
+| `iv` | `unloadArea` | `game/territory` |
+| `iV` | `state.mapShape` | `core/state` |
+| `Iv` | `minimapFlashInterval` | `game/minimap` |
+| `Iz` | `state.dotRadius` | `core/state` |
+| `j` | `state.borderLayer` | `core/state` |
+| `J` | `state.minimapImage` | `core/state` |
+| `jc` | `moveTouchStart` | `input/touch` |
+| `Jc` | `onMouseDown` | `input/mouse` |
+| `jD` | `updateMapGeometry` | `core/geometry` |
+| `JD` | `renderToasts` | `page/popups` |
+| `jl` | `state.pixelsPerCm` | `core/state` |
+| `jL` | `loadEditorSkin` | `editors/skin-editor` |
+| `JL` | `commandsByButton` | `input/key-bindings` |
+| `Jv` | `formatPlayerName` | `core/colors` |
+| `JV` | `state.roundState` | `core/state` |
+| `K` | `state.inputState` | `core/state` |
+| `kc` | `resizeView` | `game/drawing` |
+| `Kc` | `onMouseMove` | `input/mouse` |
+| `kD` | `lobbySortOrder` | `modes/duels` |
+| `KD` | `alertBanner`, a `Banner` | `page/popups` |
+| `keys` | `keyNames` | `input/key-bindings` |
+| `KL` | `bindingSlot` | `input/key-bindings` |
+| `kv` | `minimapDrawTimeout` | `game/minimap` |
+| `Kv` | `setMinimapPixel` | `game/minimap` |
+| `kz` | `state.playerRadius` | `core/state` |
+| `L` | `state.averagePing` | `core/state` |
+| `lastPingSentAtMs` | `lastInputSentAt` | `input/input` |
+| `lc` | `state.areTeammateMarkersShown` | `core/state` |
+| `lD` | `scratchCanvas` | `skins/skins` |
+| `LD` | `tintCanvas` | `skins/skins` |
+| `lengthOfLine` | `state.maxLineLength` | `core/state` |
+| `LL` | `skinEditorImages` | `editors/skin-editor` |
+| `lP` | `getCircleSegmentIntersection` | `core/geometry` |
+| `LP` | `bounceOffLine` | `game/bullets` |
+| `lv` | `renderRoundCountdown` | `modes/defuse` |
+| `lV` | `state.visibleWidth` | `core/state` |
+| `Lv` | `addDotShield` | `game/territory` |
+| `LV` | `state.isChatDisabled` | `core/state` |
+| `lz` | `state.currentTurn` | `core/state` |
+| `m` | `state.username` | `core/state` |
+| `M` | `state.buildButton` | `core/state` |
+| `mc` | `isAdminSpectator` | `network/connection` |
+| `Mc` | `endCommand` | `input/input` |
+| `mD` | `hexagonIntercepts` | `core/geometry` |
+| `MD` | `roundEndMessages` | `modes/defuse` |
+| `mL` | `renderSkinEditor` | `editors/skin-editor` |
+| `ML` | `getLineAngleFrom` | `editors/map-editor` |
+| `mP` | `getShakeOffset` | `game/drawing` |
+| `mv` | `findExit`, `clipPolygon` | `core/geometry` |
+| `Mv` | `mapControlPercent` | `game/scores` |
+| `MV` | `state.localTeam` | `core/state` |
+| `n` | `state.spectatePosition` | `core/state` |
+| `N` | `state.hasRequestedPlay` | `core/state` |
+| `nc` | `isOnBuildButton` | `input/touch` |
+| `nD` | `alertBanner`, a `Banner` | `page/popups` |
+| `ND` | `confettiInterval` | `game/effects` |
+| `nl` | `isMobileSafari` | `core/device` |
+| `nL` | `lastBindingSetAt` | `input/key-bindings` |
+| `nv` | `resetMinimap` | `game/minimap` |
+| `nV` | `gridCellSize` | `core/constants` |
+| `Nz` | `state.viewWidth` | `core/state` |
+| `o` | `state.bulletLayer` | `core/state` |
+| `O` | `state.isLeavingServer` | `core/state` |
+| `oc` | `lastTap` | `input/touch` |
+| `oD` | `state.lastServerMessageAt` | `core/state` |
+| `OD` | `render1v1Lobby` | `modes/duels` |
+| `oL` | `getBindingName` | `input/key-bindings` |
+| `Ol` | `handleMessage` | `network/messages` |
+| `opcode` | the parameter `sessionToken` of `connectToServer` | `network/connection` |
+| `ov` | `removeZone` | `game/territory` |
+| `oV` | `state.areMinimapPlayersHidden` | `core/state` |
+| `Ov` | `renderSuperpowerLabel` | `game/superpowers` |
+| `ownPlayer` | `state.activeDot` | `core/state` |
+| `Oz` | `state.mapWidth` | `core/state` |
+| `p` | `state.overlayLayer` | `core/state` |
+| `P` | `state.pingSentAt` | `core/state` |
+| `pc` | the parameter `touch` of `moveJoystickKnobTo` | `input/touch` |
+| `Pc` | `buildDot` | `game/building` |
+| `pD` | `smoothPosition` | `game/helicopters` |
+| `PD` | `textureToDataUrl` | `skins/skins` |
+| `pingServer` | `connectToServer` | `network/connection` |
+| `playerLine` | `state.previewLine` | `core/state` |
+| `players` | `state.playerNames` | `core/state` |
+| `possibleUpgrades` | `state.maxUpgrades` | `core/state` |
+| `pP` | `lastDrawAt` | `game/drawing` |
+| `PP` | `bounceOffShield`, `bounceOffLine` | `game/bullets` |
+| `pv` | `isDotOutOfView` | `game/territory` |
+| `Pv` | `handleDotAdded` | `game/territory` |
+| `PV` | `state.isDarkTheme` | `core/state` |
+| `pz` | `state.zonesCaptured` | `core/state` |
+| `Pz` | `state.mapWallTeams` | `core/state` |
+| `q` | `state.socket` | `core/state` |
+| `Q` | `state.levelProgress` | `core/state` |
+| `qD` | `hexagonSlopes` | `core/geometry` |
+| `QD` | `showFadeScreen` | `page/popups` |
+| `qL` | `createRotorEditor` | `editors/skin-editor` |
+| `QL` | `setBinding` | `input/key-bindings` |
+| `qP` | `updateGame` | `game/turns` |
+| `qv` | `isInside` | `core/geometry` |
+| `Qv` | `isDeathAnimationPlaying` | `game/deaths` |
+| `QV` | `state.playerHitboxScale` | `core/state` |
+| `qz` | `state.gamesPlayed` | `core/state` |
+| `r` | `state.aimJoystickKnob` | `core/state` |
+| `R` | `state.controlsLayer` | `core/state` |
+| `rc` | `startCommand` | `input/input` |
+| `rD` | `state.bombSpots` | `core/state` |
+| `RD` | `chatHistory` | `page/chat` |
+| `rL` | `getSquaredDistanceTo` | `editors/map-editor` |
+| `Rl` | `state.startSessionTimeout` | `core/state` |
+| `RL` | `nextEditorId` | `editors/map-editor` |
+| `rv` | `formatPercent` | `core/helpers` |
+| `rV` | `state.localCloneId` | `core/state` |
+| `Rv` | `hasWallTeam` | `modes/teams` |
+| `rz` | `state.screenShakeStartedAt` | `core/state` |
+| `Rz` | `state.kills` | `core/state` |
+| `S` | `state.announcementLayer` | `core/state` |
+| `sc` | `state.hasPendingBuild` | `core/state` |
+| `Sc` | `moveKeys` | `input/input` |
+| `sD` | `toasts` | `page/popups` |
+| `SD` | `recentChatMessages` | `page/chat` |
+| `skinEditorPreview` | `openSkinEditor` | `editors/skin-editor` |
+| `skinId` | `EDITOR_SKIN_ID` | `editors/skin-editor` |
+| `Sl` | `serverListTimeout` | `network/connection` |
+| `sv` | `removeTerritory` | `game/territory` |
+| `Sv` | `teamListTimeout` | `modes/teams` |
+| `t` | `state.gridLayer` | `core/state` |
+| `T` | `state.playerLevel` | `core/state` |
+| `tc` | `sendInput` | `input/input` |
+| `Tc` | `spectatePlayer` | `game/spectating` |
+| `tD` | `mapArea` | `core/geometry` |
+| `TD` | `lineTooLongCount` | `page/popups` |
+| `tl` | `getPixelsPerCm` | `core/device` |
+| `tL` | `saveEditorSkin` | `editors/skin-editor` |
+| `TL` | `onBindingKeyDown` | `input/key-bindings` |
+| `tP` | `state.hasConnectionIssue` | `core/state` |
+| `TP` | `isLowFrameRate` | `game/drawing` |
+| `tV` | `state.isKothMap` | `core/state` |
+| `Tv` | `handleDotDestroyed` | `game/territory` |
+| `TV` | `state.playerAcceleration` | `core/state` |
+| `u` | `state.mouseMoveCircle` | `core/state` |
+| `U` | `state.world` | `core/state` |
+| `uc` | `onKeyDown` | `input/keyboard` |
+| `uD` | `mapVoteCandidates` | `game/spawn` |
+| `UD` | `playerListInterval` | `modes/teams` |
+| `uL` | `getLinesOfDot` | `editors/map-editor` |
+| `Ul` | `pixelRatio` | `core/device` |
+| `UL` | `closeSkinEditor` | `editors/skin-editor` |
+| `UP` | `lastCameraPosition` | `game/drawing` |
+| `updateZones` | `handleZoneBatch`, `handleZoneAdded` | `game/territory` |
+| `uv` | `advanceBullets` | `game/bullets` |
+| `uV` | `state.playerTeams` | `core/state` |
+| `Uv` | `readZone` | `game/territory` |
+| `vc` | `projectToScreenEdge` | `game/teammate-markers` |
+| `Vc` | `teammateMarkers` | `game/teammate-markers` |
+| `vD` | `getScratchCanvas` | `skins/skins` |
+| `VD` | `createLine` | `game/territory` |
+| `vl` | `state.superpowerCooldowns` | `core/state` |
+| `vL` | `skinEditorInterval` | `editors/skin-editor` |
+| `vP` | `getSideOfLine` | `core/geometry` |
+| `VP` | `getCellsOnLine` | `core/geometry` |
+| `vv` | `isGameWon` | `game/scores` |
+| `vV` | `state.moveWithMouseEnabled` | `core/state` |
+| `Vv` | `canChallengeSelectedPlayer` | `modes/duels` |
+| `vz` | `state.mouseX` | `core/state` |
+| `Vz` | `state.serverTurn` | `core/state` |
+| `w` | `state.tourneyCountdownInterval` | `core/state` |
+| `Wc` | `requestRespawn` | `game/deaths` |
+| `wD` | `is1v1LobbyReady` | `modes/duels` |
+| `wL` | `startMapEditor` | `editors/map-editor` |
+| `WL` | `importSkinImage` | `editors/skin-editor` |
+| `WP` | `moveEverything` | `game/turns` |
 | `wv` | `"…".repeat()` |  |
-| `wV` | `viewCellSize` | Constants |
-| `Wv` | `getDotTextureName` | Dots, lines and zones |
-| `WV` | `isInfoLogDisabled` | State |
-| `wz` | `previewDot` | State |
-| `x` | `previousMinimapImage` | State |
-| `X` | `moveJoystickKnob` | State |
-| `xc` | `onMouseUp` | The player is always in the middle of the screen. |
-| `Xc` | `updateMoveDirection` | Input |
-| `xD` | `showToast` | Popups and short messages |
-| `XD` | `addChatMessage` | Chat |
-| `xL` | `updateCommandMaps` | Key bindings |
-| `XL` | `placeBombSpot` | Map editor (?map-editor) |
-| `xv` | `handlePlayerDeath` | Deaths |
-| `xV` | `roundTimeLeft` | State |
-| `Xv` | `requestTeamList` | Teams |
-| `XV` | `helicopters` | State |
-| `xz` | `wasKickedForInactivity` | State |
-| `Xz` | `roundsPlayed` | State |
-| `Y` | `nameLayer` | State |
-| `yc` | `isTurningLeft` | Input |
-| `Yc` | `lastTouchStart` | Touch screen |
-| `yD` | `renderRecentChat` | Chat |
-| `YD` | `applyPlayerUpdate` | Helicopters |
-| `yl` | `serverListRetries` | Connection |
-| `yL` | `editorBombSpots` | Map editor (?map-editor) |
-| `YP` | `drawGame` | Drawing |
-| `yv` | `requestedTeam` | Teams |
-| `Yv` | `playShieldBlast` | Dots, lines and zones |
-| `YV` | `hasRequestedTourney` | State |
-| `yz` | `deaths` | State |
-| `Yz` | `dotsDestroyed` | State |
-| `z` | `sharedServer` | State |
-| `Z` | `helicopterLayer` | State |
-| `zc` | `recreateHelicopter` | Helicopters |
-| `Zc` | `lastAimSentAt` | Input |
-| `ZD` | `buildErrorBanner`, a `Banner` |  |
-| `zl` | `hasCustomTeamNames` | Colors and teams |
-| `zL` | `createSkinTab` | Skin selector |
-| `ZL` | `bindingElement` | Key bindings |
-| `zP` | `SpatialGrid` | Geometry |
-| `zv` | `selected1v1PlayerId` | Duels (1v1) |
-| `zV` | `viewHeight` | State |
-| `Zv` | `createHealthBar` | Dots, lines and zones |
-| `ZV` | `duelOpponentId` | State |
-| `zz` | `quality` | State |
+| `wV` | `viewCellSize` | `core/constants` |
+| `Wv` | `getDotTextureName` | `game/territory` |
+| `WV` | `state.isInfoLogDisabled` | `core/state` |
+| `wz` | `state.previewDot` | `core/state` |
+| `x` | `state.previousMinimapImage` | `core/state` |
+| `X` | `state.moveJoystickKnob` | `core/state` |
+| `xc` | `onMouseUp` | `input/mouse` |
+| `Xc` | `updateMoveDirection` | `input/input` |
+| `xD` | `showToast` | `page/popups` |
+| `XD` | `addChatMessage` | `page/chat` |
+| `xL` | `updateCommandMaps` | `input/key-bindings` |
+| `XL` | `placeBombSpot` | `editors/map-editor` |
+| `xv` | `handlePlayerDeath` | `game/deaths` |
+| `xV` | `state.roundTimeLeft` | `core/state` |
+| `Xv` | `requestTeamList` | `modes/teams` |
+| `XV` | `state.helicopters` | `core/state` |
+| `xz` | `state.wasKickedForInactivity` | `core/state` |
+| `Xz` | `state.roundsPlayed` | `core/state` |
+| `Y` | `state.nameLayer` | `core/state` |
+| `yc` | `isTurningLeft` | `input/input` |
+| `Yc` | `lastTouchStart` | `input/touch` |
+| `yD` | `renderRecentChat` | `page/chat` |
+| `YD` | `applyPlayerUpdate` | `game/helicopters` |
+| `yl` | `serverListRetries` | `network/connection` |
+| `yL` | `editorBombSpots` | `editors/map-editor` |
+| `YP` | `drawGame` | `game/drawing` |
+| `yv` | `requestedTeam` | `modes/teams` |
+| `Yv` | `playShieldBlast` | `game/territory` |
+| `YV` | `state.hasRequestedTourney` | `core/state` |
+| `yz` | `state.deaths` | `core/state` |
+| `Yz` | `state.dotsDestroyed` | `core/state` |
+| `z` | `state.sharedServer` | `core/state` |
+| `Z` | `state.helicopterLayer` | `core/state` |
+| `zc` | `recreateHelicopter` | `game/helicopters` |
+| `Zc` | `lastAimSentAt` | `input/input` |
+| `ZD` | `buildErrorBanner`, a `Banner` | `page/popups` |
+| `zl` | `state.hasCustomTeamNames` | `core/state` |
+| `zL` | `createSkinTab` | `skins/skin-selector` |
+| `ZL` | `bindingElement` | `input/key-bindings` |
+| `zP` | `SpatialGrid` | `core/geometry` |
+| `zv` | `selected1v1PlayerId` | `modes/duels` |
+| `zV` | `state.viewHeight` | `core/state` |
+| `Zv` | `createHealthBar` | `game/territory` |
+| `ZV` | `state.duelOpponentId` | `core/state` |
+| `zz` | `state.quality` | `core/state` |
 
 Gone without a replacement, as nothing read them or they never changed: `V`, `v`, `W`, `g`, `gz`, `gameTimeElapsed`, `sV`, `ml`, `pl`, `Yl`, `sl`, `Ml`, `ul`, `Bc`, `Rc`, `wc`, `Ac`, `Oc`, `jP`, `aP`, `BP`, `sL`.
+
+Removed together with what it was for: `SV` (Creeper mode).
